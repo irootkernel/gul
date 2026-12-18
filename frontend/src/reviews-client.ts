@@ -1,4 +1,5 @@
 import {InvokeQueueFull, type CockpitInvokeQueue, type InvokeClass} from "./cockpit-invoke-queue";
+import {clientErrorMetadata, extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, text, type CockpitFocus, type CockpitRequest, type MulgaeInvoke} from "./platform/library-transport";
 import {
   parseContent, parseFindingsPage, parseInspection, parseNext, parseObservedAt, parseRunsPage, parseStatus, ShapeError,
@@ -13,7 +14,7 @@ export type ReviewFailure =
   | "unavailable" | "incompatible" | "cadence" | "busy" | "invalid";
 export type ReadOutcome<T> =
   | {ok: true; value: T; observedAt: string; next: string | null; localIngress: boolean}
-  | {ok: false; failure: ReviewFailure; code: string; retryAfter?: number | undefined};
+  | {ok: false; failure: ReviewFailure; code: string; retryAfter?: number | undefined; errorMeta?: ObservedErrorMetadata | undefined};
 
 /** A declared action class (frame error or Invoke body) to one failure. */
 export function failureFromClass(action: string): ReviewFailure {
@@ -59,25 +60,44 @@ function retryAfter(response: Response) {
   return Number.isSafeInteger(seconds) && seconds > 0 ? Math.min(seconds, retryCap) : undefined;
 }
 
-async function settle<T>(response: Promise<Response>, parse: (data: unknown) => T, signal: AbortSignal): Promise<ReadOutcome<T>> {
+async function settle<T>(
+  response: Promise<Response>,
+  parse: (data: unknown) => T,
+  signal: AbortSignal,
+  opName: string,
+): Promise<ReadOutcome<T>> {
   let reply: Response;
   try {
     reply = await response;
   } catch (error) {
     if (signal.aborted) throw error;
-    return {ok: false, failure: error instanceof InvokeQueueFull ? "busy" : "unavailable", code: ""};
+    return {
+      ok: false,
+      failure: error instanceof InvokeQueueFull ? "busy" : "unavailable",
+      code: "",
+      errorMeta: clientErrorMetadata(opName, error instanceof InvokeQueueFull ? "busy" : "unavailable"),
+    };
   }
   const body = object(await reply.json().catch(() => null));
   signal.throwIfAborted();
   if (!reply.ok) {
     const failure = classifyInvoke(reply.status, body);
-    return {ok: false, failure, code: text(body?.code), ...(failure === "cadence" ? {retryAfter: retryAfter(reply)} : {})};
+    return {
+      ok: false,
+      failure,
+      code: text(body?.code),
+      ...(failure === "cadence" ? {retryAfter: retryAfter(reply)} : {}),
+      errorMeta: extractResponseErrorMetadata(reply, opName, body),
+    };
   }
   try {
     const observedAt = parseObservedAt(body?.observed_at);
     return {ok: true, value: parse(body?.data), observedAt, next: parseNext(body?.page), localIngress: body?.local_ingress === true};
   } catch (error) {
-    if (error instanceof ShapeError) return {ok: false, failure: "incompatible", code: ""};
+    if (error instanceof ShapeError) {
+      const base = extractResponseErrorMetadata(reply, opName, body);
+      return {ok: false, failure: "incompatible", code: "", errorMeta: {...base, code: "incompatible"}};
+    }
     throw error;
   }
 }
@@ -111,7 +131,7 @@ export const reviewsRequests = {
 
 export function createReviewsClient(queue: CockpitInvokeQueue, request: CockpitRequest) {
   const read = <T>(cls: InvokeClass, input: MulgaeInvoke, parse: (data: unknown) => T, signal: AbortSignal) =>
-    settle(queue.invoke(cls, input, signal), parse, signal);
+    settle(queue.invoke(cls, input, signal), parse, signal, `mulgae.${input.operation}`);
   return {
     runs(workspace: string, signal: AbortSignal, cursor?: string): Promise<ReadOutcome<RunsPage>> {
       return read(cursor ? "backfill" : "list", reviewsRequests.runs(workspace, cursor), parseRunsPage, signal);

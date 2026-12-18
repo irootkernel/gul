@@ -159,3 +159,22 @@ test("Usage applies returned interruption snapshots and preserves rows and time 
     }
   `);
 });
+
+test("R13: UsageView surfaces ListTools error metadata through ErrorCard", () => {
+  runCockpitView(`
+    const {ConnectError, Code} = await import("@connectrpc/connect");
+    const {UsageView} = await import("./frontend/src/usage-view.tsx");
+    const {createUsageClient} = await import("./frontend/src/usage-client.ts");
+    const clients = {settings: {async listTools() {
+      throw new ConnectError("tools unavailable", Code.Unavailable, new Headers({
+        "x-gul-request-id": "66666666-7777-8888-9999-aaaaaaaaaaaa",
+        "x-gul-error-code": "unavailable",
+        "x-gul-error-reason": "provider_offline",
+      }));
+    }}};
+    const client = createUsageClient(async () => usageReply("empty"));
+    const page = await draw(react.createElement(UsageView, {client, clients}));
+    assert.ok(page.includes("66666666-7777-8888-9999-aaaaaaaaaaaa"), page);
+    assert.ok(page.includes("503") && page.includes("provider_offline") && page.includes("gul.v2.SettingsService/ListTools"), page);
+  `);
+});

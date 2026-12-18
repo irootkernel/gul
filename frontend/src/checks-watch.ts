@@ -1,4 +1,5 @@
 import {ChecksError, readChecksFrames, type ChecksClient, type ChecksInventory, type ChecksSnapshot, type ChecksWorktree} from "./checks-client";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {CockpitFocus} from "./platform/library-transport";
 
 // The visible refs and focused ref must fit the Watch route's 4096-byte request limit.
@@ -10,6 +11,7 @@ export type ChecksWatchState = {
   visible: ChecksWorktree[];
   observations: ReadonlyMap<string, Observation>;
   status: "loading" | "ready" | "resync" | "reattach" | "unavailable" | "incompatible";
+  error?: ObservedErrorMetadata | undefined;
 };
 export const initialChecksWatch: ChecksWatchState = {selected: "", visible: [], observations: new Map(), status: "loading"};
 
@@ -71,9 +73,9 @@ export class ChecksWatch {
     this.publish({inventory, selected, visible, observations});
   }
 
-  private requireReattach() {
+  private requireReattach(error?: ObservedErrorMetadata) {
     this.cursor = "";
-    this.publish({status: "reattach", selected: "", visible: [], observations: new Map()});
+    this.publish({status: "reattach", selected: "", visible: [], observations: new Map(), error});
   }
 
   private async revalidate(signal: AbortSignal, recovering: boolean) {
@@ -83,8 +85,9 @@ export class ChecksWatch {
       this.applyInventory(inventory, this.state.selected);
     } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof ChecksError && (error.status === 409 || recovering && error.status === 403)) this.requireReattach();
-      else this.publish({status: "unavailable", observations: new Map()});
+      const metadata = error instanceof ChecksError ? error.metadata : undefined;
+      if (error instanceof ChecksError && (error.status === 409 || recovering && error.status === 403)) this.requireReattach(metadata);
+      else this.publish({status: "unavailable", observations: new Map(), error: metadata});
       return false;
     }
     return this.state.selected !== "";
@@ -123,37 +126,50 @@ export class ChecksWatch {
       };
       this.sendFocus = focus;
       let reopen = false;
+      let lastError: ObservedErrorMetadata | undefined;
       try {
         const response = await this.client.watch(this.workspace, selected, refs, after, this.focusValue, lifetime);
         lifetime.throwIfAborted();
         if (response.status === 409) {
-          this.requireReattach();
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          this.requireReattach(extractResponseErrorMetadata(response, "cockpit.Watch", body));
           return;
         }
         if (response.status === 400) {
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          lastError = extractResponseErrorMetadata(response, "cockpit.Watch", body);
           lifetime.throwIfAborted();
           this.beginResync(refs);
           if (!await this.revalidate(signal, true)) return;
           if (repairedSelection) {
-            this.publish({status: "unavailable"});
+            this.publish({status: "unavailable", error: lastError});
             return;
           }
           repairedSelection = true;
           continue;
         }
         if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          lastError = !response.ok ? extractResponseErrorMetadata(response, "cockpit.Watch", body) : undefined;
         } else {
+          lastError = undefined;
           for await (const frame of readChecksFrames(response.body, lifetime)) {
             if (frame.type === "ready") {
               subscription = frame.subscription;
               focus();
               repairedSelection = false;
-              if (this.state.status !== "resync") this.publish({status: "ready"});
+              if (this.state.status !== "resync") this.publish({status: "ready", error: undefined});
             } else if (frame.type === "incompatible") {
-              this.publish({status: "incompatible", observations: new Map()});
+              this.publish({status: "incompatible", observations: new Map(), error: undefined});
               return;
             } else if (frame.type === "resync") {
               this.beginResync(refs);
@@ -162,12 +178,12 @@ export class ChecksWatch {
               reopen = !reopenedForResync || selected !== this.state.selected ||
                 !sameRefs(refs, this.state.visible.map(row => row.ref));
               if (reopen) break;
-              this.publish({status: "ready"});
+              this.publish({status: "ready", error: undefined});
             } else if (frame.type === "snapshot" && refs.includes(frame.ref)) {
               reopenedForResync = false;
               delay = 500;
               if (frame.cursor) this.cursor = frame.cursor;
-              this.publish({status: "ready", observations: new Map(this.state.observations).set(frame.ref, frame)});
+              this.publish({status: "ready", observations: new Map(this.state.observations).set(frame.ref, frame), error: undefined});
             }
           }
         }
@@ -185,7 +201,7 @@ export class ChecksWatch {
         if (!("type" in row) || row.state !== "current") continue;
         observations.set(ref, {...row, state: "stale"});
       }
-      this.publish({status: "unavailable", observations});
+      this.publish({status: "unavailable", observations, error: lastError});
       await pause(delay, signal);
       delay = Math.min(delay * 2, 5000);
     }

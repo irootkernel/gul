@@ -36,12 +36,15 @@ var errUnsafeServe = errors.New("tailnet Serve evidence is unsafe")
 type remoteGate struct {
 	refreshMu sync.Mutex
 	mu        sync.RWMutex
+	disabled  bool
 	hostPort  string
 	port      uint16
 	inspector ServeInspector
+	checked   bool
 	lastGood  time.Time
 	version   string
 	err       error
+	reason    string
 }
 
 func headerPresent(headers http.Header, name string) bool {
@@ -60,24 +63,50 @@ func (g *remoteGate) verify(ctx context.Context) error {
 	defer g.refreshMu.Unlock()
 	var err error
 	var version string
+	var reason string
 	if g.inspector == nil {
 		err = errUnsafeServe
+		reason = "serve_unsafe"
 	} else {
 		var evidence ServeEvidence
 		evidence, err = g.inspector.Inspect(ctx)
 		version = evidence.Version
-		if err == nil && len(evidence.NodeAddresses) == 0 {
-			err = errors.Join(errUnsafeServe, errors.New("Tailscale node addresses are missing"))
-		}
-		if err == nil {
-			if invalid := deployment.ValidateServeStatus(evidence.Status, deployment.ServeExpectation{HostPort: g.hostPort, LoopbackPort: g.port, NodeAddresses: evidence.NodeAddresses, Authenticated: true, LocalCertificateVerified: true, NoServiceRoutesVerified: evidence.Complete}); invalid != nil {
-				err = errors.Join(errUnsafeServe, invalid)
+		if g.disabled {
+			if err == nil {
+				if invalid := deployment.ValidateServeDisabled(evidence.Status, g.port); invalid != nil {
+					err = errors.Join(errUnsafeServe, invalid)
+					reason = deployment.ServeFailureReason(invalid)
+				} else {
+					reason = "disabled_clean"
+				}
+			} else if errors.Is(err, ErrTailscaleUnavailable) {
+				err = nil
+				reason = "tailscale_unavailable"
+			} else {
+				reason = classifyServeReason(err)
+			}
+		} else {
+			if err == nil && len(evidence.NodeAddresses) == 0 {
+				err = errors.Join(errUnsafeServe, errors.New("Tailscale node addresses are missing"))
+				reason = "node_mismatch"
+			}
+			if err == nil {
+				if invalid := deployment.ValidateServeStatus(evidence.Status, deployment.ServeExpectation{HostPort: g.hostPort, LoopbackPort: g.port, NodeAddresses: evidence.NodeAddresses, Authenticated: true, LocalCertificateVerified: true, NoServiceRoutesVerified: evidence.Complete}); invalid != nil {
+					err = errors.Join(errUnsafeServe, invalid)
+					reason = deployment.ServeFailureReason(invalid)
+				} else {
+					reason = "verified"
+				}
+			} else {
+				reason = classifyServeReason(err)
 			}
 		}
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.checked = true
 	g.err = err
+	g.reason = reason
 	if err == nil {
 		g.lastGood = time.Now()
 		g.version = version
@@ -88,9 +117,28 @@ func (g *remoteGate) verify(ctx context.Context) error {
 	return err
 }
 
+func classifyServeReason(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ErrTailscaleUnavailable):
+		return "tailscale_unavailable"
+	case strings.Contains(err.Error(), "does not match"):
+		return "node_mismatch"
+	default:
+		if r := deployment.ServeFailureReason(err); r != "serve_unsafe" {
+			return r
+		}
+		return "serve_unsafe"
+	}
+}
+
 func (g *remoteGate) admission() error {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+	if g.disabled {
+		return errors.New("remote access disabled")
+	}
 	now := time.Now()
 	// Also bound wall age: monotonic time may pause during system sleep.
 	wallAge := now.Round(0).Sub(g.lastGood.Round(0))
@@ -101,6 +149,12 @@ func (g *remoteGate) admission() error {
 		return g.err
 	}
 	return errors.New("tailnet Serve proof is missing or expired")
+}
+
+func (g *remoteGate) diagnosticState() (checked, unsafe bool, version, reason string) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.checked, g.err != nil && errors.Is(g.err, errUnsafeServe), g.version, g.reason
 }
 
 func (g *remoteGate) start(ctx context.Context) <-chan struct{} {
@@ -127,12 +181,13 @@ func (g *remoteGate) start(ctx context.Context) <-chan struct{} {
 func protectIngress(localHost, remoteOrigin string, remote *remoteGate, next http.Handler) http.Handler {
 	remoteHost := strings.TrimPrefix(remoteOrigin, "https://")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		deny := func(status int, message string) {
+		deny := func(status int, code, reason, ingressClass, message string) {
+			api.ObserveRejection(r.Context(), code, reason, ingressClass)
 			w.Header().Set("Cache-Control", "no-store")
 			http.Error(w, message, status)
 		}
 		if headerPresent(r.Header, "Tailscale-Funnel-Request") {
-			deny(http.StatusForbidden, "Funnel access is forbidden")
+			deny(http.StatusForbidden, "permission_denied", "funnel_forbidden", "remote", "Funnel access is forbidden")
 			return
 		}
 		origins := r.Header.Values("Origin")
@@ -141,15 +196,17 @@ func protectIngress(localHost, remoteOrigin string, remote *remoteGate, next htt
 		}
 		switch {
 		case r.Host == localHost && api.DirectLoopbackTLS(r) && sameOrigin("https://"+localHost):
+			api.SetIngressClass(r.Context(), "local")
 			next.ServeHTTP(w, r)
-		case remote != nil && r.TLS != nil && r.Host == remoteHost && sameOrigin(remoteOrigin):
+		case remote != nil && !remote.disabled && remoteOrigin != "" && r.TLS != nil && r.Host == remoteHost && sameOrigin(remoteOrigin):
+			api.SetIngressClass(r.Context(), "remote")
 			if remote.admission() != nil {
-				deny(http.StatusServiceUnavailable, "tailnet access unavailable; verify Serve and disable Funnel for Gul")
+				deny(http.StatusServiceUnavailable, "unavailable", "tailnet_serve_unavailable", "remote", "tailnet access unavailable; verify Serve and disable Funnel for Gul")
 				return
 			}
 			next.ServeHTTP(w, api.WithVerifiedServe(r))
 		default:
-			deny(http.StatusForbidden, "Gul host unavailable")
+			deny(http.StatusForbidden, "permission_denied", "origin_or_host_denied", "", "Gul host unavailable")
 		}
 	})
 }

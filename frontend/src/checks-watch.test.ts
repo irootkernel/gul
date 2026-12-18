@@ -188,3 +188,30 @@ for (const expired of [false, true]) test(`ready leaves rows stale until ${expir
     }
   } finally {h.watch.stop();}
 });
+
+test("R18: JSON 409 Watch rejection preserves request_id without locked-stream TypeError", async () => {
+  const reqId = "11111111-4090-4090-4090-111111111111";
+  let state = initialChecksWatch;
+  const client = createChecksClient(async method => {
+    if (method === "ListWorktrees") {
+      return Response.json({workspace: "work", repo_ref: "aq:git:repo:same", current_worktree_ref: main, worktrees: [{worktree_ref: main}]});
+    }
+    return Response.json(
+      {code: "reattach_required", class: "target_missing"},
+      {status: 409, headers: {"X-Gul-Request-Id": reqId}},
+    );
+  });
+  const watch = new ChecksWatch(client, "work", "visible", update => {state = update;});
+  try {
+    watch.start();
+    await until(() => state.status === "reattach");
+    expect(state.error).toEqual({
+      operation: "cockpit.Watch",
+      status: 409,
+      code: "reattach_required",
+      reason: "target_missing",
+      request_id: reqId,
+      source: "api",
+    });
+  } finally {watch.stop();}
+});

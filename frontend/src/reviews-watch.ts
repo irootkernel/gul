@@ -1,4 +1,5 @@
 import {defaultQueueTimers, type CockpitInvokeQueue, type QueueTimers} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {cockpitObservedAt, object, readCockpitLines, text, type CockpitFocus} from "./platform/library-transport";
 import {failureFromClass, runPanelState, type ContentSelector, type ReadOutcome, type ReviewFailure, type ReviewsClient} from "./reviews-client";
 import {
@@ -60,6 +61,7 @@ export type RunsSection = {
 };
 export type RunPanel = {
   run: string; state: RunPanelState; code?: string | undefined; hint?: "mac" | "reattach" | undefined;
+  error?: ObservedErrorMetadata | undefined;
   status?: RunStatus | undefined; statusAt?: string | undefined; stale: boolean; receipt?: string | undefined;
   inspection?: Inspection | undefined; inspectionAt?: string | undefined; inspecting: boolean;
   findings: Finding[]; findingsNext: string | null; findingsPages: number; findingsLimit: boolean; findingsNotice?: Notice | undefined;
@@ -69,11 +71,13 @@ export type ContentPanel = {
   selector: ContentSelector; state: ContentState; raw: string; lines: string[]; limited: boolean; sha256?: string | undefined;
   totalBytes?: number | null | undefined; returnedBytes?: number | null | undefined; mediaType?: string | null | undefined;
   encoding?: string | null | undefined; next: number | null; observedAt?: string | undefined;
+  error?: ObservedErrorMetadata | undefined;
 };
 export type ReviewsState = {
   workspace?: string | undefined;
   connection: Connection;
   failure?: "denied" | "unavailable" | undefined;
+  error?: ObservedErrorMetadata | undefined;
   target?: "targetMissing" | "targetIncompatible" | undefined;
   incompatible: boolean;
   sawFrame: boolean;
@@ -416,13 +420,13 @@ export class ReviewsWatch {
 
   private pageFailure(outcome: Extract<ReadOutcome<unknown>, {ok: false}>) {
     switch (outcome.failure) {
-      case "cadence": this.cadence(outcome.retryAfter); return;
-      case "incompatible": this.publish({incompatible: true}); return;
-      case "targetMissing": case "targetIncompatible": this.publish({target: outcome.failure, notice: "pageUnavailable"}); return;
-      case "refresh": this.dropPages("listChanged"); return;
+      case "cadence": this.cadence(outcome.retryAfter); if (outcome.errorMeta) this.publish({error: outcome.errorMeta}); return;
+      case "incompatible": this.publish({incompatible: true, error: outcome.errorMeta}); return;
+      case "targetMissing": case "targetIncompatible": this.publish({target: outcome.failure, notice: "pageUnavailable", error: outcome.errorMeta}); return;
+      case "refresh": this.dropPages("listChanged"); if (outcome.errorMeta) this.publish({error: outcome.errorMeta}); return;
       case "resultGone": this.publish({runs: {...this.state.runs, next: null, noMore: true}, notice: "noMore"}); return;
-      case "busy": this.publish({notice: "busy"}); return;
-      default: this.publish({notice: "pageUnavailable"});
+      case "busy": this.publish({notice: "busy", error: outcome.errorMeta}); return;
+      default: this.publish({notice: "pageUnavailable", error: outcome.errorMeta});
     }
   }
 
@@ -438,40 +442,41 @@ export class ReviewsWatch {
     const content = this.state.content;
     if (!content) return;
     switch (outcome.failure) {
-      case "cadence": this.cadence(outcome.retryAfter); this.publish({content: {...content, state: "unavailable"}}); return;
-      case "incompatible": this.publish({incompatible: true, content: undefined}); return;
-      case "targetMissing": this.publish({content: {...content, state: "missing"}}); return;
-      case "refresh": this.publish({content: {...content, state: "refresh", next: null}}); return;
-      case "denied": this.publish({content: {...content, state: "denied"}}); return;
-      case "resultGone": this.publish({content: {...content, state: "resultGone"}}); return;
-      default: this.publish({content: {...content, state: "unavailable"}});
+      case "cadence": this.cadence(outcome.retryAfter); this.publish({content: {...content, state: "unavailable", error: outcome.errorMeta}}); return;
+      case "incompatible": this.publish({incompatible: true, error: outcome.errorMeta, content: undefined}); return;
+      case "targetMissing": this.publish({content: {...content, state: "missing", error: outcome.errorMeta}}); return;
+      case "refresh": this.publish({content: {...content, state: "refresh", next: null, error: outcome.errorMeta}}); return;
+      case "denied": this.publish({content: {...content, state: "denied", error: outcome.errorMeta}}); return;
+      case "resultGone": this.publish({content: {...content, state: "resultGone", error: outcome.errorMeta}}); return;
+      default: this.publish({content: {...content, state: "unavailable", error: outcome.errorMeta}});
     }
   }
 
-  private panelFailure(failure: ReviewFailure, code: string) {
+  private panelFailure(failure: ReviewFailure, code: string, error?: ObservedErrorMetadata) {
     const state = runPanelState(failure);
     if (state === "incompatible") {
-      this.publish({incompatible: true});
+      this.publish({incompatible: true, error});
       return;
     }
     if (failure === "cadence") {
+      if (error) this.publish({error});
       this.cadence();
       return;
     }
     const hint = failure === "operatorRepair" || failure === "unavailable" ? "mac" as const : failure === "invalid" ? "reattach" as const : undefined;
     switch (state) {
       case "runMissing": case "resultGone":
-        this.updatePanel({state, code, hint, status: undefined, statusAt: undefined, receipt: undefined, inspection: undefined,
+        this.updatePanel({state, code, hint, error, status: undefined, statusAt: undefined, receipt: undefined, inspection: undefined,
           findings: [], findingsNext: null, findingsPages: 0});
         this.publish({content: undefined});
         return;
       case "refresh":
         this.inspected = new Set();
-        this.updatePanel({state, code, hint, receipt: undefined, inspection: undefined, findings: [], findingsNext: null, findingsPages: 0});
+        this.updatePanel({state, code, hint, error, receipt: undefined, inspection: undefined, findings: [], findingsNext: null, findingsPages: 0});
         this.publish({content: undefined});
         return;
       default:
-        this.updatePanel({state, code: code || undefined, hint, stale: this.state.panel?.status !== undefined});
+        this.updatePanel({state, code: code || undefined, hint, error, stale: this.state.panel?.status !== undefined});
     }
   }
 
@@ -482,7 +487,7 @@ export class ReviewsWatch {
     const outcome = await this.deps.client.status(workspace, run, signal).catch(() => undefined);
     if (!outcome || signal.aborted || generation !== this.generation || this.state.panel?.run !== run) return;
     if (!outcome.ok) {
-      this.panelFailure(outcome.failure, outcome.code);
+      this.panelFailure(outcome.failure, outcome.code, outcome.errorMeta);
       return;
     }
     this.ingress(outcome);
@@ -497,7 +502,7 @@ export class ReviewsWatch {
     if (!older) this.updatePanel({status, statusAt: observedAt, stale: false});
     // A Watch frame is live; an Invoke result ends only loading or refresh.
     const state = this.state.panel!.state;
-    if (watch || state === "loading" || state === "refresh") this.updatePanel({state: "live", code: undefined, hint: undefined});
+    if (watch || state === "loading" || state === "refresh") this.updatePanel({state: "live", code: undefined, hint: undefined, error: undefined});
     const latest = this.state.panel!.status;
     if (latest && isTerminal(latest.run_state) && latest.publication_receipt) void this.inspect(latest.publication_receipt);
   }
@@ -519,7 +524,7 @@ export class ReviewsWatch {
     }
     if (!outcome.ok) {
       this.updatePanel({inspecting: false});
-      this.panelFailure(outcome.failure, outcome.code);
+      this.panelFailure(outcome.failure, outcome.code, outcome.errorMeta);
       return;
     }
     this.ingress(outcome);
@@ -539,7 +544,7 @@ export class ReviewsWatch {
     this.closeStream();
     this.reopen?.();
     this.reopen = undefined;
-    this.publish({connection: "idle", failure: undefined, resyncing: false});
+    this.publish({connection: "idle", failure: undefined, error: undefined, resyncing: false});
   }
 
   private closeStream() {
@@ -562,7 +567,7 @@ export class ReviewsWatch {
     const stream = new AbortController();
     this.stream = stream;
     this.release = this.deps.queue.watchOpened();
-    this.publish({connection: "connecting", failure: undefined, resyncing: false, target: undefined});
+    this.publish({connection: "connecting", failure: undefined, error: undefined, resyncing: false, target: undefined});
     // The Watch body carries the focus, so Focus is sent only on a change.
     this.sentFocus = this.deps.focus();
     void this.follow(stream.signal, workspace, this.state.panel?.run, this.generation, this.sentFocus);
@@ -602,17 +607,17 @@ export class ReviewsWatch {
     }, at - now);
   }
 
-  private lost(connection: "waiting" | "busy") {
+  private lost(connection: "waiting" | "busy", error?: ObservedErrorMetadata) {
     this.closeStream();
-    this.publish({connection, resyncing: false, runs: {...this.state.runs, stale: this.state.runs.loaded}});
+    this.publish({connection, resyncing: false, error, runs: {...this.state.runs, stale: this.state.runs.loaded}});
     if (connection === "waiting") this.healthOnce();
     this.schedule(connection === "busy" ? busyDelays : waitingDelays);
   }
 
-  private incompatible(open: boolean) {
+  private incompatible(open: boolean, error?: ObservedErrorMetadata) {
     if (!open) this.closeStream();
     this.resyncPending = false;
-    this.publish({connection: open ? "incompatibleOpen" : "incompatibleClosed", resyncing: false, sawFrame: true, runs: emptyRuns,
+    this.publish({connection: open ? "incompatibleOpen" : "incompatibleClosed", resyncing: false, error, sawFrame: true, runs: emptyRuns,
       panel: this.state.panel && {...this.state.panel, status: undefined, inspection: undefined, findings: [], receipt: undefined},
       content: undefined});
     this.inspected = new Set();
@@ -620,12 +625,12 @@ export class ReviewsWatch {
   }
 
   /** E26-FB-008: Watch 409 reattach_required maps to Workspace reattach, not Mulgae incompatible. */
-  private reattachRequired() {
+  private reattachRequired(error?: ObservedErrorMetadata) {
     this.newGeneration();
     this.pagesEpoch++;
     this.closeStream();
     this.resyncPending = false;
-    this.publish({connection: "idle", failure: undefined, target: "targetMissing", incompatible: false, resyncing: false, sawFrame: true,
+    this.publish({connection: "idle", failure: undefined, target: "targetMissing", error, incompatible: false, resyncing: false, sawFrame: true,
       runs: emptyRuns, panel: undefined, content: undefined});
     this.healthOnce();
   }
@@ -643,15 +648,11 @@ export class ReviewsWatch {
       return;
     }
     if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
-      let code = "";
-      if (response.status === 409) {
-        const body = await response.json().catch(() => undefined);
-        code = text(object(body)?.code);
-      } else {
-        void response.body?.cancel().catch(() => {});
-      }
+      const body = response.ok ? undefined : await response.json().catch(() => null);
+      const code = text(object(body)?.code);
+      if (response.ok) void response.body?.cancel().catch(() => {});
       if (signal.aborted) return;
-      this.refused(response.status, code);
+      this.refused(response, body, code);
       return;
     }
     try {
@@ -666,22 +667,23 @@ export class ReviewsWatch {
     if (!signal.aborted && this.stream?.signal === signal) this.lost("waiting");
   }
 
-  private refused(status: number, code = "") {
-    switch (status) {
+  private refused(response: Response, body: unknown, code = "") {
+    const error = extractResponseErrorMetadata(response, "mulgae.watch", body);
+    switch (response.status) {
       case 409:
-        if (code === "reattach_required") this.reattachRequired();
-        else this.incompatible(false);
+        if (code === "reattach_required") this.reattachRequired(error);
+        else this.incompatible(false, error);
         return;
-      case 429: this.lost("busy"); return;
-      case 400: this.stopWith("unavailable"); return;
-      case 401: case 403: this.stopWith("denied"); return;
-      default: this.lost("waiting");
+      case 429: this.lost("busy", error); return;
+      case 400: this.stopWith("unavailable", error); return;
+      case 401: case 403: this.stopWith("denied", error); return;
+      default: this.lost("waiting", error);
     }
   }
 
-  private stopWith(failure: "denied" | "unavailable") {
+  private stopWith(failure: "denied" | "unavailable", error?: ObservedErrorMetadata) {
     this.closeStream();
-    this.publish({connection: "idle", failure, resyncing: false});
+    this.publish({connection: "idle", failure, error, resyncing: false});
   }
 
   private frame(frame: ReviewsFrame, generation: number) {
@@ -738,7 +740,7 @@ export class ReviewsWatch {
         const changed = !sameRuns(page.runs, this.state.runs.rows);
         if (changed) this.dropPages();
         this.publish({
-          connection: "live", sawFrame: true, target: undefined,
+          connection: "live", error: undefined, sawFrame: true, target: undefined,
           runs: {...this.state.runs, rows: page.runs, omitted: page.omitted_count, observedAt: frame.observedAt, stale: false, loaded: true},
           ...(resync ? {resyncing: false, resyncedAt: new Date(this.timers.now()).toISOString(), incompatible: false} : {resyncedAt: undefined}),
         });

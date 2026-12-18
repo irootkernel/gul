@@ -43,20 +43,25 @@ func panelStream(path string) bool {
 	return ok && strings.HasPrefix(path, LibraryPanelPrefix) && route.stream
 }
 
-func writePanelFailure(w http.ResponseWriter, failure *router.Failure) {
+func writePanelFailure(w http.ResponseWriter, r *http.Request, failure *router.Failure) {
+	ObserveRejection(r.Context(), failure.Error.Code, safeCockpitReason(failure.Error), "")
 	writeCockpitJSON(w, failure.Status, failure.Error)
 }
 
 func denyPanelAuth(w http.ResponseWriter, err error) {
 	switch connect.CodeOf(err) {
 	case connect.CodeUnauthenticated:
-		writePanelFailure(w, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
+		writeCockpitJSON(w, 401, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied).Error)
 	case connect.CodeResourceExhausted:
 		failure := consoleFailure(429, "BUSY", contracts.ActionRetry)
 		failure.Error.Retryable = true
-		writePanelFailure(w, failure)
+		writeCockpitJSON(w, 429, failure.Error)
+	case connect.CodeUnavailable:
+		failure := consoleFailure(503, "UNAVAILABLE", contracts.ActionRetry)
+		failure.Error.Retryable = true
+		writeCockpitJSON(w, 503, failure.Error)
 	default:
-		writePanelFailure(w, consoleFailure(403, "DENIED", contracts.ActionDenied))
+		writeCockpitJSON(w, 403, consoleFailure(403, "DENIED", contracts.ActionDenied).Error)
 	}
 }
 
@@ -65,16 +70,16 @@ func (b *BrowserBoundary) libraryPanel(method string, route libraryPanelRoute, r
 		ctx := r.Context()
 		state, ok := ctx.Value(authRequestKey{}).(*authRequest)
 		if !ok || state.owner != b {
-			writePanelFailure(w, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
+			writePanelFailure(w, r, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
 			return
 		}
 		if routes == nil || state.ingress != desktopIngress && state.ingress != remoteIngress || route.desktop && !b.DesktopAllowed(ctx) {
-			writePanelFailure(w, consoleFailure(403, "DENIED", contracts.ActionDenied))
+			writePanelFailure(w, r, consoleFailure(403, "DENIED", contracts.ActionDenied))
 			return
 		}
 		if r.Method != http.MethodPost || r.URL.Path != LibraryPanelPrefix+method || r.URL.RawPath != "" ||
 			r.URL.RawQuery != "" || r.URL.ForceQuery || r.TLS == nil || len(r.Header.Values("Content-Encoding")) != 0 {
-			writePanelFailure(w, consoleFailure(400, "INVALID_REQUEST", contracts.ActionFixRequest))
+			writePanelFailure(w, r, consoleFailure(400, "INVALID_REQUEST", contracts.ActionFixRequest))
 			return
 		}
 		access := b.cockpitAccess(state)
@@ -82,16 +87,18 @@ func (b *BrowserBoundary) libraryPanel(method string, route libraryPanelRoute, r
 		if route.stream || method == "CancelNativeTransfer" {
 			var input libraryNativeRequest
 			if !boundedCockpitJSON(w, r, &input, 8192, fields...) || !input.valid(method) {
-				writePanelFailure(w, consoleFailure(400, "INVALID_REQUEST", contracts.ActionFixRequest))
+				writePanelFailure(w, r, consoleFailure(400, "INVALID_REQUEST", contracts.ActionFixRequest))
 				return
 			}
 			if err := b.chargeProduct(ctx, route.read); err != nil {
+				observeConnectError(ctx, b, err)
 				denyPanelAuth(w, err)
 				return
 			}
 			if route.stream {
 				release, err := b.reserveStream(ctx)
 				if err != nil {
+					observeConnectError(ctx, b, err)
 					denyPanelAuth(w, err)
 					return
 				}
@@ -104,10 +111,11 @@ func (b *BrowserBoundary) libraryPanel(method string, route libraryPanelRoute, r
 		}
 		var input router.LibraryPanelRequest
 		if !boundedCockpitJSON(w, r, &input, 8192, fields...) || input.Workspace != "" && !contracts.ConsoleUUID(input.Workspace) {
-			writePanelFailure(w, consoleFailure(400, "INVALID_REQUEST", contracts.ActionFixRequest))
+			writePanelFailure(w, r, consoleFailure(400, "INVALID_REQUEST", contracts.ActionFixRequest))
 			return
 		}
 		if err := b.chargeProduct(ctx, route.read); err != nil {
+			observeConnectError(ctx, b, err)
 			denyPanelAuth(w, err)
 			return
 		}
@@ -115,7 +123,7 @@ func (b *BrowserBoundary) libraryPanel(method string, route libraryPanelRoute, r
 		defer cancel()
 		result, failure := routes.LibraryPanel(ctx, access, method, input, native.importPicker != nil, native.savePicker != nil)
 		if failure != nil {
-			writePanelFailure(w, failure)
+			writePanelFailure(w, r, failure)
 			return
 		}
 		writeCockpitJSON(w, result.Status, result.Data)

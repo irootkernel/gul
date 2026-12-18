@@ -1,4 +1,5 @@
 import {defaultQueueTimers, type CockpitInvokeQueue, type QueueTimers} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {cockpitObservedAt, object, readCockpitLines, text, type CockpitFocus} from "./platform/library-transport";
 import type {HandoffFailureKind, HandoffOutcome, HandoffsClient} from "./handoffs-client";
 import {
@@ -107,6 +108,7 @@ export type HandoffListState = {
   loadingMore: boolean;
   stale: boolean;
   observedAt?: string | undefined;
+  error?: ObservedErrorMetadata | undefined;
 };
 
 export type HandoffDetailState = {
@@ -118,10 +120,12 @@ export type HandoffDetailState = {
   reviewNote?: HandoffReviewNote | null | undefined;
   reviewNoteStatus: HandoffReviewNoteStatus;
   reviewNoteError?: HandoffFailureKind | undefined;
+  reviewNoteErrorMeta?: ObservedErrorMetadata | undefined;
   events: HandoffEvent[];
   eventsLoaded: boolean;
   stale: boolean;
   refreshing: boolean;
+  error?: ObservedErrorMetadata | undefined;
 };
 
 export type HandoffsNotice = "cursorReset" | "newUpdates";
@@ -130,6 +134,7 @@ export type HandoffsState = {
   connection: HandoffsConnection;
   failure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
   streamFailure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
+  error?: ObservedErrorMetadata | undefined;
   sawFrame: boolean;
   resyncing: boolean;
   resyncedAt?: string | undefined;
@@ -159,6 +164,7 @@ export const initialHandoffsState: HandoffsState = {
 export type SorageWatchSnapshot = {
   connection: HandoffsConnection;
   streamFailure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
+  error?: ObservedErrorMetadata | undefined;
   sawFrame: boolean;
   resyncing: boolean;
   resyncedAt?: string | undefined;
@@ -283,6 +289,7 @@ export class HandoffsWatch {
     return {
       connection: this.state.connection,
       streamFailure: this.state.streamFailure,
+      error: this.state.error,
       sawFrame: this.state.sawFrame,
       resyncing: this.state.resyncing,
       resyncedAt: this.state.resyncedAt,
@@ -492,6 +499,7 @@ export class HandoffsWatch {
         loadingMore: false,
         status: listFailureStatus(outcome.failure),
         stale: true,
+        error: outcome.errorMeta,
       },
     });
   }
@@ -580,6 +588,7 @@ export class HandoffsWatch {
     if (
       prev.connection !== this.state.connection ||
       prev.streamFailure !== this.state.streamFailure ||
+      prev.error !== this.state.error ||
       prev.sawFrame !== this.state.sawFrame ||
       prev.resyncing !== this.state.resyncing ||
       prev.resyncedAt !== this.state.resyncedAt
@@ -624,6 +633,7 @@ export class HandoffsWatch {
       connection: "idle",
       failure: undefined,
       streamFailure: undefined,
+      error: undefined,
       resyncing: false,
       list,
       ...(detail ? {detail} : {}),
@@ -649,7 +659,7 @@ export class HandoffsWatch {
     const stream = new AbortController();
     this.stream = stream;
     this.release = this.deps.queue.watchOpened();
-    this.publish({connection: "connecting", failure: undefined, streamFailure: undefined, resyncing: false});
+    this.publish({connection: "connecting", failure: undefined, streamFailure: undefined, error: undefined, resyncing: false});
     this.sentFocus = this.deps.focus();
     void this.follow(stream.signal, this.sentFocus);
   }
@@ -676,11 +686,12 @@ export class HandoffsWatch {
     }, delay);
   }
 
-  private lost(connection: "waiting" | "busy") {
+  private lost(connection: "waiting" | "busy", error?: ObservedErrorMetadata) {
     this.closeStream();
     this.publish({
       connection,
       ...(this.state.streamFailure === "incompatible" ? {streamFailure: undefined} : {}),
+      error,
       resyncing: false,
       list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
     });
@@ -688,7 +699,7 @@ export class HandoffsWatch {
     this.schedule(connection === "busy" ? handoffsBusyDelays : handoffsWaitingDelays);
   }
 
-  private incompatible(open: boolean) {
+  private incompatible(open: boolean, error?: ObservedErrorMetadata) {
     if (!open) this.closeStream();
     this.resyncPending = false;
     if (this.state.detail) {
@@ -698,16 +709,17 @@ export class HandoffsWatch {
       connection: open ? "incompatibleOpen" : "incompatibleClosed",
       failure: "incompatible",
       streamFailure: "incompatible",
+      error,
       resyncing: false,
       sawFrame: true,
-      list: {status: "incompatible", rows: [], nextCursor: null, pages: 0, loadingMore: false, stale: false},
+      list: {status: "incompatible", rows: [], nextCursor: null, pages: 0, loadingMore: false, stale: false, error},
     });
     this.healthOnce();
   }
 
-  private stopWith(failure: "denied" | "unavailable") {
+  private stopWith(failure: "denied" | "unavailable", error?: ObservedErrorMetadata) {
     this.closeStream();
-    this.publish({connection: "idle", failure, streamFailure: failure, resyncing: false});
+    this.publish({connection: "idle", failure, streamFailure: failure, error, resyncing: false});
   }
 
   private async follow(signal: AbortSignal, focus: CockpitFocus) {
@@ -723,8 +735,10 @@ export class HandoffsWatch {
       return;
     }
     if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
-      void response.body?.cancel().catch(() => {});
-      this.refused(response.status);
+      const body = response.ok ? undefined : await response.json().catch(() => null);
+      if (response.ok) void response.body?.cancel().catch(() => {});
+      if (signal.aborted) return;
+      this.refused(response, body);
       return;
     }
     try {
@@ -739,23 +753,24 @@ export class HandoffsWatch {
     if (!signal.aborted && this.stream?.signal === signal) this.lost("waiting");
   }
 
-  private refused(status: number) {
-    switch (status) {
+  private refused(response: Response, body: unknown) {
+    const error = extractResponseErrorMetadata(response, "sorage.watch", body);
+    switch (response.status) {
       case 409:
-        this.incompatible(false);
+        this.incompatible(false, error);
         return;
       case 429:
-        this.lost("busy");
+        this.lost("busy", error);
         return;
       case 401:
       case 400:
-        this.stopWith("unavailable");
+        this.stopWith("unavailable", error);
         return;
       case 403:
-        this.stopWith("denied");
+        this.stopWith("denied", error);
         return;
       default:
-        this.lost("waiting");
+        this.lost("waiting", error);
     }
   }
 
@@ -848,6 +863,7 @@ export class HandoffsWatch {
         connection: "live",
         failure: undefined,
         streamFailure: undefined,
+        error: undefined,
         sawFrame: true,
         ...resyncedPatch,
         ...(clearStale ? {list: {...this.state.list, stale: false, observedAt}} : {}),
@@ -868,6 +884,7 @@ export class HandoffsWatch {
         connection: "live",
         failure: undefined,
         streamFailure: undefined,
+        error: undefined,
         sawFrame: true,
         ...resyncedPatch,
         ...(clearStale ? {list: {...this.state.list, stale: false, observedAt}} : {}),
@@ -941,6 +958,7 @@ export class HandoffsWatch {
       }
       this.publish({
         failure: undefined,
+        error: undefined,
         notice: superseded
           ? "newUpdates"
           : (this.state.notice === "newUpdates" ? undefined : this.state.notice),
@@ -952,6 +970,7 @@ export class HandoffsWatch {
           loadingMore: false,
           stale: superseded,
           observedAt: observedAt ?? new Date(this.timers.now()).toISOString(),
+          error: undefined,
         },
         ...(detail ? {detail} : {}),
       });
@@ -959,12 +978,13 @@ export class HandoffsWatch {
     }
     const status = listFailureStatus(outcome.failure);
     this.publish({
-      ...(status === "denied" || status === "incompatible" ? {failure: status} : {}),
+      ...(status === "denied" || status === "incompatible" ? {failure: status, error: outcome.errorMeta} : {}),
       list: {
         ...this.state.list,
         status,
         loadingMore: false,
         stale: this.state.list.rows.length > 0,
+        error: outcome.errorMeta,
       },
     });
   }
@@ -992,6 +1012,7 @@ export class HandoffsWatch {
           reviewNoteStatus: this.state.detail.reviewNoteStatus === "loading" ? "idle" : this.state.detail.reviewNoteStatus,
           stale: true,
           refreshing: false,
+          error: handoffOut.errorMeta,
         },
       });
       return undefined;
@@ -1027,6 +1048,7 @@ export class HandoffsWatch {
     const reviewNote = noteOut.ok ? noteOut.value : undefined;
     const reviewNoteStatus: HandoffReviewNoteStatus = noteOut.ok ? "ready" : "error";
     const reviewNoteError = noteOut.ok ? undefined : noteOut.failure;
+    const reviewNoteErrorMeta = noteOut.ok ? undefined : noteOut.errorMeta;
     const events = eventsOut.ok ? eventsOut.value : this.state.detail.events;
     const listRows = listRowIsNewer || artifactMismatch
       ? this.state.list.rows
@@ -1042,10 +1064,12 @@ export class HandoffsWatch {
         reviewNote,
         reviewNoteStatus,
         reviewNoteError,
+        reviewNoteErrorMeta,
         events,
         eventsLoaded: eventsOut.ok,
         stale: listRowIsNewer || artifactMismatch,
         refreshing: false,
+        error: undefined,
       },
     });
     return handoff;

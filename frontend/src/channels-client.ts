@@ -1,4 +1,5 @@
 import {InvokeQueueFull, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {classifySorageFailure, type HandoffFailureKind} from "./handoffs-client";
 import {object} from "./platform/library-transport";
 import {
@@ -19,7 +20,7 @@ export type ChannelFailureKind = HandoffFailureKind;
 
 export type ChannelOutcome<T> =
   | {ok: true; value: T}
-  | {ok: false; failure: ChannelFailureKind; code: string; status: number};
+  | {ok: false; failure: ChannelFailureKind; code: string; status: number; errorMeta?: ObservedErrorMetadata | undefined};
 
 function pageNextCursor(body: Record<string, unknown> | undefined): string | null | undefined {
   const page = object(body?.page);
@@ -34,27 +35,50 @@ async function settleJSON<T>(
   pending: Promise<Response>,
   parse: (data: unknown, body: Record<string, unknown> | undefined) => T,
   signal: AbortSignal,
+  operation: string,
 ): Promise<ChannelOutcome<T>> {
   let reply: Response;
   try {
     reply = await pending;
   } catch (error) {
     if (signal.aborted) throw error;
-    return {ok: false, failure: error instanceof InvokeQueueFull ? "busy" : "unavailable", code: "", status: 0};
+    return {
+      ok: false,
+      failure: error instanceof InvokeQueueFull ? "busy" : "unavailable",
+      code: "",
+      status: 0,
+      errorMeta: {operation, code: error instanceof InvokeQueueFull ? "busy" : "unavailable", source: "client"},
+    };
   }
   const body = object(await reply.json().catch(() => null));
   signal.throwIfAborted();
   if (!reply.ok) {
-    return {ok: false, ...classifySorageFailure(reply.status, body)};
+    return {
+      ok: false,
+      ...classifySorageFailure(reply.status, body),
+      errorMeta: extractResponseErrorMetadata(reply, operation, body),
+    };
   }
   if (!body || !("data" in body)) {
-    return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+    return {
+      ok: false,
+      failure: "incompatible",
+      code: "invalid_tool_response",
+      status: reply.status,
+      errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+    };
   }
   try {
     return {ok: true, value: parse(body.data, body)};
   } catch (error) {
     if (error instanceof ChannelShapeError) {
-      return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+      return {
+        ok: false,
+        failure: "incompatible",
+        code: "invalid_tool_response",
+        status: reply.status,
+        errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+      };
     }
     throw error;
   }
@@ -110,6 +134,7 @@ export function createChannelsClient(queue: CockpitInvokeQueue) {
         queue.invoke(cursor ? "backfill" : "list", {tool: "sorage", operation: "channel.list", arguments: {query}}, signal),
         (data, body) => parseChannelList(data, pageNextCursor(body)),
         signal,
+        "sorage.channel.list",
       );
     },
 
@@ -118,6 +143,7 @@ export function createChannelsClient(queue: CockpitInvokeQueue) {
         queue.invoke("inspect", {tool: "sorage", operation: "channel.get", arguments: {params: {channel}}}, signal),
         data => parseChannelDetail(data),
         signal,
+        "sorage.channel.get",
       );
     },
 
@@ -136,6 +162,7 @@ export function createChannelsClient(queue: CockpitInvokeQueue) {
         ),
         data => parseChannelMessages(data),
         signal,
+        "sorage.channel.messages",
       );
     },
   };

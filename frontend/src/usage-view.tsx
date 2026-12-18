@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from "react";
+import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
 import {cockpitCopy, manualToolCopy, toolRegistryCopy, usageCopy as copy} from "./i18n/ko";
 import {text} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -106,16 +107,17 @@ export function UsageView({clients, client}: {clients: ReadClients; client: Usag
       <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
       <button type="button" disabled={!readable || pending === "refresh"} onClick={() => void load("refresh")}>{copy.refresh}</button>
     </div>
-    {health && <p className="read-banner" role="status">{manualToolCopy[health]}</p>}
+    {health && (tools.isError
+      ? <ErrorCard message={manualToolCopy[health]} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
+      : <p className="read-banner" role="status">{manualToolCopy[health]}</p>)}
     {pending && <p role="status">{pending === "refresh" ? copy.refreshing : copy.loading}</p>}
     {!snapshot && notice === "empty" && <p role="status">{copy.empty}</p>}
     {(notice === "timeout" || notice === "cancelled") && <p className="read-banner" role="status">{copy[notice]}</p>}
-    {notice instanceof UsageError && <p className="read-error" role="status">
-      {errorMessage(notice)}
-      {notice.status === 429 && notice.code === "usage_cooldown" && notice.fetchedAt && <><br />{copy.lastFetchedAt}{" "}
+    {notice instanceof UsageError && <ErrorCard message={errorMessage(notice)} error={notice.metadata}>
+      {notice.status === 429 && notice.code === "usage_cooldown" && notice.fetchedAt && <p>{copy.lastFetchedAt}{" "}
         <time dateTime={notice.fetchedAt}><UntrustedText text={notice.fetchedAt} /></time>
-      </>}
-    </p>}
+      </p>}
+    </ErrorCard>}
     {snapshot && <UsageRows snapshot={snapshot} />}
   </section>;
 }

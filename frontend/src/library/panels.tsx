@@ -1,5 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState, type FormEvent} from "react";
 import {AuthFailure} from "../auth-client";
+import {ErrorCard, type ObservedErrorMetadata} from "../components/error-card";
 import {useImeSubmitGuard} from "../ime-submit";
 import {libraryConsoleCopy as copy} from "../i18n/ko";
 import {consolePage, k2Id} from "../read-router";
@@ -77,7 +78,8 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
   const [outcome,setOutcome] = useState(false);
   const [grant,setGrant] = useState<"required"|"verified">();
   const [status,setStatus] = useState("");
-  const [error,setError] = useState("");
+  const [error,setErrorState] = useState<{message: string; meta?: ObservedErrorMetadata | undefined}>();
+  const setError = (value: string, meta?: ObservedErrorMetadata) => setErrorState(value ? {message: value, ...(meta ? {meta} : {})} : undefined);
   const [busy,setBusy] = useState(false);
   const pending = useRef(false);
   const lifetime = useRef<AbortController>(undefined);
@@ -106,7 +108,7 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
     setTrash(previous => ({...result,items:cursor ? [...previous?.items ?? [],...result.items] : result.items}));
   }
   useEffect(() => register(async () => {
-    if (expanded === "trash") await loadTrash().catch(() => setError("휴지통을 불러오지 못했습니다."));
+    if (expanded === "trash") await loadTrash().catch(failure => setError("휴지통을 불러오지 못했습니다.", failure instanceof LibraryReadError ? failure.metadata : undefined));
   }),[register, expanded, api]);
 
   async function operation(run: (scope: AbortSignal) => Promise<void>, committing = false) {
@@ -127,7 +129,7 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
           if (intent?.kind === "config") void api.call("GetConfiguration",{}).then(setConfig).catch(() => {});
           changed();
         }
-        setError(errorCopy(failure,intent));
+        setError(errorCopy(failure,intent), failure instanceof LibraryReadError ? failure.metadata : undefined);
       }
     } finally { pending.current = false; if (!scope.aborted) setBusy(false); }
   }
@@ -141,7 +143,8 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
       try { await stepUp(secret); setGrant("verified"); }
       catch (failure) {
         setError(failure instanceof AuthFailure && failure.kind === "credentials" ? "비밀번호가 일치하지 않습니다." :
-          failure instanceof AuthFailure && failure.kind === "rate-limit" ? "잠시 후 다시 시도해 주세요." : "비밀번호를 확인할 수 없습니다.");
+          failure instanceof AuthFailure && failure.kind === "rate-limit" ? "잠시 후 다시 시도해 주세요." : "비밀번호를 확인할 수 없습니다.",
+          failure instanceof AuthFailure ? failure.metadata : undefined);
       }
     });
   }
@@ -316,7 +319,7 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
     </section>}
     {transfer && <p role="status">{transferLabel(transfer.phase)}
       {transfer.accepted_bytes !== undefined && <span> {transfer.accepted_bytes} B</span>}</p>}
-    {transferring && transfer && <button type="button" onClick={() => void api.call("CancelNativeTransfer",{reference:transfer.reference}).catch(error => setError(errorCopy(error)))}>{copy.cancel}</button>}
+    {transferring && transfer && <button type="button" onClick={() => void api.call("CancelNativeTransfer",{reference:transfer.reference}).catch(failure => setError(errorCopy(failure), failure instanceof LibraryReadError ? failure.metadata : undefined))}>{copy.cancel}</button>}
     {intent && <section aria-label={labels[intent.kind].preview}>
       {preview?.kind === "note" && <><h2>이 노트를 삭제할까요?</h2><p className="library-note-text">{preview.body}</p></>}
       {preview?.kind === "impact" && <><h2>{labels[intent.kind].preview}</h2>
@@ -336,7 +339,7 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
       <button type="button" disabled={busy} onClick={() => select(undefined)}>{copy.cancel}</button>
     </section>}
     {status && <p role="status">{status}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <ErrorCard message={error.message} error={error.meta} />}
   </section>;
 }
 

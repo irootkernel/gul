@@ -58,9 +58,11 @@ func libraryHandler(boundary *api.BrowserBoundary, routes, console *router.Route
 	consoleRPC := boundary.ProtectLibrary(boundary.LibraryConsole(console, nil), false)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || r.TLS != nil || !api.DirectLoopback(r) {
+			api.ObserveRejection(r.Context(), "permission_denied", "library_origin_denied", "desktop_library")
 			http.Error(w, "Library listener unavailable", http.StatusForbidden)
 			return
 		}
+		api.SetIngressClass(r.Context(), "desktop_library")
 		switch {
 		case isLibraryDocument(r.URL.Path):
 			document.ServeHTTP(w, r)
@@ -72,6 +74,7 @@ func libraryHandler(boundary *api.BrowserBoundary, routes, console *router.Route
 			(r.Method == http.MethodGet || r.Method == http.MethodHead):
 			assets.ServeHTTP(w, r)
 		default:
+			api.ObserveRejection(r.Context(), "not_found", "route_not_found", "desktop_library")
 			http.NotFound(w, r)
 		}
 	})
@@ -82,6 +85,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'none'; frame-ancestors 'none'")
 		if req.Method != http.MethodGet || req.URL.RawPath != "" {
+			api.ObserveRejection(req.Context(), "not_found", "route_not_found", "")
 			http.NotFound(w, req)
 			return
 		}
@@ -100,6 +104,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 		logical := strings.HasPrefix(req.URL.Path, contracts.LibraryLogicalPrefix)
 		if logical {
 			if !authenticated {
+				api.ObserveRejection(req.Context(), "not_found", "route_not_found", "")
 				http.NotFound(w, req)
 				return
 			}
@@ -113,6 +118,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 			query, err = libraryLogicalSelection(req, api.LibraryGrantWorkspace(req.Context()))
 		}
 		if err != nil || !validLibraryViewQuery(query) {
+			api.ObserveRejection(req.Context(), "not_found", "route_not_found", "")
 			http.NotFound(w, req)
 			return
 		}

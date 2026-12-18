@@ -79,6 +79,16 @@ func TestDiagnosticsUsesHeldFactsAndClosesUntrustedStrings(t *testing.T) {
 		t.Fatalf("cached qualified status: %v %v probes=%d", response, err, provider.probes)
 	}
 
+	prevHostFacts := h.HostFacts
+	h.HostFacts = func() DiagnosticHostFacts {
+		return DiagnosticHostFacts{Certificate: pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_READY, Serve: pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_NOT_PRESENT, ServeReason: "not_tested"}
+	}
+	notTestedResp, err := h.GetSummary(t.Context(), connect.NewRequest(&pb.GetSummaryRequest{}))
+	if err != nil || notTestedResp.Msg.ServeReason != "not_tested" {
+		t.Fatalf("not_tested serve reason dropped: %v err=%v", notTestedResp.Msg.GetServeReason(), err)
+	}
+	h.HostFacts = prevHostFacts
+
 	fixture := newAuthFixture(t, true)
 	h.Store = fixture.store
 	if err := fixture.store.Close(); err != nil {

@@ -10,7 +10,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,7 +34,58 @@ const (
 	HostStopped    Event = "host.stopped"
 	HostFailed     Event = "host.failed"
 	ProviderStderr Event = "provider.stderr [redacted]"
+	HTTPRejected   Event = "http.rejected"
 )
+
+type HTTPRejectedMetadata struct {
+	Status       int
+	Code         string
+	Reason       string
+	RequestID    string
+	RoutePattern string
+	IngressClass string
+}
+
+var (
+	safeRequestIDPattern    = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+	safeCodePattern         = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	safeReasonPattern       = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
+	safeRoutePatternPattern = regexp.MustCompile(`^/[A-Za-z0-9_./*-]{0,95}$`)
+)
+
+func ShouldRecordHTTPRejection(status int) bool {
+	switch status {
+	case 401, 403, 404, 409, 410, 429, 503:
+		return true
+	default:
+		return false
+	}
+}
+
+func scrubToken(value string, pattern *regexp.Regexp, fallback string) string {
+	if pattern.MatchString(value) {
+		return value
+	}
+	return fallback
+}
+
+func scrubRoutePattern(value string) string {
+	if strings.Contains(value, "..") || !safeRoutePatternPattern.MatchString(value) {
+		return "/unmatched"
+	}
+	return value
+}
+
+func scrubIngressClass(value string) string {
+	switch value {
+	case "desktop-library":
+		return "desktop_library"
+	case "local", "desktop", "remote", "desktop_library", "native":
+		return value
+	default:
+		return "unknown"
+	}
+}
 
 type Logger struct {
 	mu        sync.Mutex
@@ -197,12 +250,6 @@ func (l *Logger) Record(event Event) error {
 	default:
 		return errors.New("unsupported Gul diagnostic event")
 	}
-	if l.err != nil {
-		return l.err
-	}
-	if l.file == nil {
-		return ErrWrite
-	}
 	// References come only from this log owner and the local process. Neither
 	// caller fields nor provider text can become diagnostic metadata.
 	data, err := json.Marshal(struct {
@@ -218,6 +265,59 @@ func (l *Logger) Record(event Event) error {
 		RuntimeReference: l.runtimeReference, CorrelationID: l.correlationID,
 	})
 	if err != nil {
+		return ErrWrite
+	}
+	return l.writeLineLocked(data)
+}
+
+func (l *Logger) RecordHTTPRejected(meta HTTPRejectedMetadata) error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	status := meta.Status
+	if status < 400 || status > 599 {
+		status = 0
+	}
+	data, err := json.Marshal(struct {
+		Timestamp        string `json:"timestamp"`
+		Event            Event  `json:"event"`
+		Gul              string `json:"gul"`
+		Provider         string `json:"provider"`
+		RuntimeReference string `json:"runtime_reference"`
+		CorrelationID    string `json:"correlation_id"`
+		Status           int    `json:"status"`
+		Code             string `json:"code"`
+		Reason           string `json:"reason"`
+		RequestID        string `json:"request_id"`
+		RoutePattern     string `json:"route_pattern"`
+		IngressClass     string `json:"ingress_class"`
+	}{
+		Timestamp:        time.Now().UTC().Format(time.RFC3339Nano),
+		Event:            HTTPRejected,
+		Gul:              "gul",
+		Provider:         "dolgorae",
+		RuntimeReference: l.runtimeReference,
+		CorrelationID:    l.correlationID,
+		Status:           status,
+		Code:             scrubToken(meta.Code, safeCodePattern, "unknown"),
+		Reason:           scrubToken(meta.Reason, safeReasonPattern, "unspecified"),
+		RequestID:        scrubToken(meta.RequestID, safeRequestIDPattern, "invalid"),
+		RoutePattern:     scrubRoutePattern(meta.RoutePattern),
+		IngressClass:     scrubIngressClass(meta.IngressClass),
+	})
+	if err != nil {
+		return ErrWrite
+	}
+	return l.writeLineLocked(data)
+}
+
+func (l *Logger) writeLineLocked(data []byte) error {
+	if l.err != nil {
+		return l.err
+	}
+	if l.file == nil {
 		return ErrWrite
 	}
 	line := string(data) + "\n"

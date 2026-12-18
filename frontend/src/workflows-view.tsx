@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
+import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
 import {cockpitCopy, workflowsCopy as copy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -63,10 +64,11 @@ function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; works
   const previous = inventory[offset - worktreePageSize];
   const next = inventory[offset + worktreePageSize];
   const state = view.status === "ready" ? undefined : view.status === "resync" ? copy.state.resync : copy[view.status];
+  const retry = view.status === "unavailable" || view.status === "reattach" || view.status === "incompatible";
   return <>
-    {state && <p className="read-banner" role="status">{state}</p>}
-    {(view.status === "unavailable" || view.status === "reattach" || view.status === "incompatible") &&
-      <button type="button" onClick={() => watch.current?.start()}>{copy.retry}</button>}
+    {state && (retry
+      ? <ErrorCard message={state} error={view.error}><button type="button" onClick={() => watch.current?.start()}>{copy.retry}</button></ErrorCard>
+      : <p className="read-banner" role="status">{state}</p>)}
     {view.visible.length > 0 && <div className="workflows-layout">
       <section>
         <h2>{copy.worktrees}</h2>
@@ -100,10 +102,12 @@ export function WorkflowsView({clients, client, workspace, onWorkspaceChange}: {
       {choices.map(row => <option key={row.workspaceId} value={row.workspaceId}>{row.displayName || copy.workspace}</option>)}
     </select></label>
     {(workspaces.isPending || tools.isPending) && <p role="status">{copy.loading}</p>}
-    {workspaces.isError && <p role="status">{copy.unavailable}</p>}
+    {workspaces.isError && <ErrorCard message={copy.unavailable} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")} />}
     {workspace && workspaces.isSuccess && !known && <p className="read-banner" role="status">{copy.reattach}</p>}
     {!workspace && workspaces.isSuccess && choices.length === 0 && <p role="status">{copy.none}</p>}
-    {toolState && <p className="read-banner" role="status">{toolState}</p>}
+    {toolState && (tools.isError
+      ? <ErrorCard message={toolState} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
+      : <p className="read-banner" role="status">{toolState}</p>)}
     {(toolState || workspaces.isError) && <button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{copy.retry}</button>}
     {selected && !toolState && !tools.isPending && <WorkspaceWorkflows key={selected} client={client} workspace={selected} />}
   </section>;

@@ -93,17 +93,17 @@ func (n *libraryNative) serve(w http.ResponseWriter, r *http.Request, access rou
 	parent := r.Context()
 	identity, err := access.Current(parent)
 	if err != nil {
-		writePanelFailure(w, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
+		writePanelFailure(w, r, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
 		return
 	}
 	importing := method == "NativeImport"
 	if access.Ingress != router.Desktop || importing && n.importPicker == nil || !importing && n.savePicker == nil {
-		writePanelFailure(w, consoleFailure(403, "NATIVE_PICKER_UNAVAILABLE", contracts.ActionDenied))
+		writePanelFailure(w, r, consoleFailure(403, "NATIVE_PICKER_UNAVAILABLE", contracts.ActionDenied))
 		return
 	}
 	library, failure := n.routes.OpenNativeLibrary(parent, access, input.Workspace, importing)
 	if failure != nil {
-		writePanelFailure(w, failure)
+		writePanelFailure(w, r, failure)
 		return
 	}
 	ctx, cancel := context.WithCancel(parent)
@@ -212,7 +212,7 @@ func nativeError(failure *router.Failure) nativeProgress {
 func (n *libraryNative) cancel(w http.ResponseWriter, r *http.Request, access router.Access, input libraryNativeRequest) {
 	identity, err := access.Current(r.Context())
 	if err != nil {
-		writePanelFailure(w, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
+		writePanelFailure(w, r, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
 		return
 	}
 	n.mu.Lock()
@@ -225,7 +225,7 @@ func (n *libraryNative) cancel(w http.ResponseWriter, r *http.Request, access ro
 	}
 	n.mu.Unlock()
 	if !matched {
-		writePanelFailure(w, consoleFailure(403, "DENIED", contracts.ActionDenied))
+		writePanelFailure(w, r, consoleFailure(403, "DENIED", contracts.ActionDenied))
 		return
 	}
 	writeCockpitJSON(w, http.StatusOK, nativeProgress{Reference: input.Reference, Phase: "cancelling"})

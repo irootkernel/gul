@@ -1,4 +1,5 @@
 import {InvokeQueueFull, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, text, type CockpitFocus, type CockpitRequest} from "./platform/library-transport";
 import {
   HandoffShapeError,
@@ -36,7 +37,7 @@ export type HandoffFailureKind =
 
 export type HandoffOutcome<T> =
   | {ok: true; value: T}
-  | {ok: false; failure: HandoffFailureKind; code: string; status: number; readMayHaveOccurred?: boolean};
+  | {ok: false; failure: HandoffFailureKind; code: string; status: number; readMayHaveOccurred?: boolean; errorMeta?: ObservedErrorMetadata | undefined};
 
 export type HandoffDownloadResult = {
   bytes: Uint8Array;
@@ -161,31 +162,60 @@ async function settleJSON<T>(
   pending: Promise<Response>,
   parse: (data: unknown, body: Record<string, unknown> | undefined) => T,
   signal: AbortSignal,
-  options: {destructive?: boolean; allowNullData?: boolean} = {},
+  options: {destructive?: boolean; allowNullData?: boolean; operation?: string} = {},
 ): Promise<HandoffOutcome<T>> {
+  const operation = options.operation ?? "sorage";
   let reply: Response;
   try {
     reply = await pending;
   } catch (error) {
     if (signal.aborted) throw error;
-    return {ok: false, failure: error instanceof InvokeQueueFull ? "busy" : "unavailable", code: "", status: 0};
+    return {
+      ok: false,
+      failure: error instanceof InvokeQueueFull ? "busy" : "unavailable",
+      code: "",
+      status: 0,
+      errorMeta: {operation, code: error instanceof InvokeQueueFull ? "busy" : "unavailable", source: "client"},
+    };
   }
   const body = object(await reply.json().catch(() => null));
   signal.throwIfAborted();
   if (!reply.ok) {
-    return {ok: false, ...classifySorageFailure(reply.status, body, options)};
+    return {
+      ok: false,
+      ...classifySorageFailure(reply.status, body, options),
+      errorMeta: extractResponseErrorMetadata(reply, operation, body),
+    };
   }
   if (!body) {
-    return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+    return {
+      ok: false,
+      failure: "incompatible",
+      code: "invalid_tool_response",
+      status: reply.status,
+      errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+    };
   }
   if (!options.allowNullData && !("data" in body)) {
-    return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+    return {
+      ok: false,
+      failure: "incompatible",
+      code: "invalid_tool_response",
+      status: reply.status,
+      errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+    };
   }
   try {
     return {ok: true, value: parse(body.data, body)};
   } catch (error) {
     if (error instanceof HandoffShapeError) {
-      return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+      return {
+        ok: false,
+        failure: "incompatible",
+        code: "invalid_tool_response",
+        status: reply.status,
+        errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+      };
     }
     throw error;
   }
@@ -214,6 +244,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         queue.invoke("list", {tool: "sorage", operation: "project.list"}, signal),
         data => parseProjectList(data),
         signal,
+        {operation: "sorage.project.list"},
       );
     },
     listHandoffs(filters: HandoffFilters, signal: AbortSignal, cursor?: string): Promise<HandoffOutcome<HandoffListPage>> {
@@ -222,6 +253,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         queue.invoke(cursor ? "backfill" : "list", {tool: "sorage", operation: "handoff.list", arguments: {query}}, signal),
         (data, body) => parseHandoffList(data, pageNextCursor(body)),
         signal,
+        {operation: "sorage.handoff.list"},
       );
     },
     getHandoff(id: string, signal: AbortSignal): Promise<HandoffOutcome<Handoff>> {
@@ -229,6 +261,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         queue.invoke("inspect", {tool: "sorage", operation: "handoff.get", arguments: {params: {id}}}, signal),
         data => parseHandoff(data),
         signal,
+        {operation: "sorage.handoff.get"},
       );
     },
     getArtifact(id: string, signal: AbortSignal): Promise<HandoffOutcome<HandoffArtifact | null>> {
@@ -236,6 +269,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         queue.invoke("inspect", {tool: "sorage", operation: "handoff.artifact", arguments: {params: {id}}}, signal),
         data => parseArtifactEnvelope(data),
         signal,
+        {operation: "sorage.handoff.artifact"},
       );
     },
     getReviewNote(id: string, signal: AbortSignal): Promise<HandoffOutcome<HandoffReviewNote | null>> {
@@ -243,7 +277,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         queue.invoke("inspect", {tool: "sorage", operation: "handoff.review_note.get", arguments: {params: {id}}}, signal),
         data => parseReviewNote(data),
         signal,
-        {allowNullData: true},
+        {allowNullData: true, operation: "sorage.handoff.review_note.get"},
       );
     },
     getEvents(id: string, signal: AbortSignal): Promise<HandoffOutcome<HandoffEvent[]>> {
@@ -251,11 +285,13 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         queue.invoke("inspect", {tool: "sorage", operation: "handoff.events", arguments: {params: {id}}}, signal),
         data => parseHandoffEvents(data),
         signal,
+        {operation: "sorage.handoff.events"},
       );
     },
 
     // Explicit read_with_effect download via POST /gul.v2.Cockpit/Download (never queued, never auto-retried).
     async downloadContent(id: string, signal: AbortSignal): Promise<HandoffOutcome<HandoffDownloadResult>> {
+      const operation = "sorage.handoff.content";
       let reply: Response;
       try {
         reply = await request("Download", {
@@ -265,19 +301,38 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal);
       } catch (error) {
         if (signal.aborted) throw error;
-        return {ok: false, failure: "unavailable", code: "", status: 0, readMayHaveOccurred: false};
+        return {
+          ok: false,
+          failure: "unavailable",
+          code: "",
+          status: 0,
+          readMayHaveOccurred: false,
+          errorMeta: {operation, code: "unavailable", source: "client"},
+        };
       }
       if (!reply.ok) {
         const body = object(await reply.json().catch(() => null));
         signal.throwIfAborted();
-        return {ok: false, ...classifySorageFailure(reply.status, body), readMayHaveOccurred: false};
+        return {
+          ok: false,
+          ...classifySorageFailure(reply.status, body),
+          readMayHaveOccurred: false,
+          errorMeta: extractResponseErrorMetadata(reply, operation, body),
+        };
       }
       let buffer: ArrayBuffer;
       try {
         buffer = await reply.arrayBuffer();
       } catch (error) {
         if (signal.aborted) throw error;
-        return {ok: false, failure: "transferFailed", code: "transfer_failed", status: reply.status, readMayHaveOccurred: true};
+        return {
+          ok: false,
+          failure: "transferFailed",
+          code: "transfer_failed",
+          status: reply.status,
+          readMayHaveOccurred: true,
+          errorMeta: {...extractResponseErrorMetadata(reply, operation), code: "transfer_failed"},
+        };
       }
       signal.throwIfAborted();
       const bytes = new Uint8Array(buffer);
@@ -286,7 +341,14 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         sha256 = await sha256Hex(bytes);
       } catch (error) {
         if (signal.aborted) throw error;
-        return {ok: false, failure: "transferFailed", code: "digest_failed", status: reply.status, readMayHaveOccurred: true};
+        return {
+          ok: false,
+          failure: "transferFailed",
+          code: "digest_failed",
+          status: reply.status,
+          readMayHaveOccurred: true,
+          errorMeta: {...extractResponseErrorMetadata(reply, operation), code: "digest_failed"},
+        };
       }
       signal.throwIfAborted();
       const etag = reply.headers.get("ETag");
@@ -312,6 +374,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.accept"},
       );
     },
     decline(id: string, reason: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -323,6 +386,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.decline"},
       );
     },
     pin(id: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -334,6 +398,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.pin"},
       );
     },
     unpin(id: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -345,6 +410,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.unpin"},
       );
     },
     archive(id: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -356,6 +422,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.archive"},
       );
     },
     unarchive(id: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -367,6 +434,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.unarchive"},
       );
     },
     deletionRequest(id: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -378,6 +446,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
+        {operation: "sorage.handoff.deletion_request"},
       );
     },
 
@@ -398,7 +467,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
-        {destructive: true},
+        {destructive: true, operation: "sorage.handoff.deletion_approve"},
       );
     },
     deletionReject(id: string, expectedRowVersion: number, reason: string | undefined, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -413,7 +482,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
-        {destructive: true},
+        {destructive: true, operation: "sorage.handoff.deletion_reject"},
       );
     },
     removeReviewNote(id: string, expectedRowVersion: number, signal: AbortSignal): Promise<HandoffOutcome<HandoffMutationOutcome>> {
@@ -426,7 +495,7 @@ export function createHandoffsClient(queue: CockpitInvokeQueue, request: Cockpit
         }, signal),
         data => parseMutationOutcome(data),
         signal,
-        {destructive: true},
+        {destructive: true, operation: "sorage.handoff.review_note.remove"},
       );
     },
 

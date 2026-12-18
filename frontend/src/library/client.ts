@@ -1,5 +1,6 @@
 import {consoleFragment, consolePage, consolePageQuery, type LibraryLocation, type LibrarySelection} from "../read-router";
 import type {LibraryRequest} from "../platform/library-transport";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
 import type {ConsoleCAS, ConsolePosition, LibraryFeatures} from "./types";
 import {scrollPosition, type LibraryViewerChannel, type ScrollPosition} from "../library-viewer";
 
@@ -17,31 +18,34 @@ export async function readLibraryBootstrap(request: LibraryRequest, pick: Librar
     const body = await response.json().catch(() => undefined);
     const code = body?.code ?? "";
     throw new LibraryReadError(response.status === 429 ? "busy" :
-      code === "renderer_policy_invalid" || code === "incompatible" ? "incompatible" : "unavailable", code, response.status);
+      code === "renderer_policy_invalid" || code === "incompatible" ? "incompatible" : "unavailable", code, response.status,
+      extractResponseErrorMetadata(response, "/gul.v2.Library/ReadBootstrap", body));
   }
   return await response.json() as ReaderBootstrap;
 }
 
 export class LibraryReadError extends Error {
   constructor(readonly state: "unavailable" | "incompatible" | "busy",
-    readonly code: string = "", readonly status: number = 0) { super(state); }
+    readonly code: string = "", readonly status: number = 0, readonly metadata?: ObservedErrorMetadata) { super(state); }
 }
 
-async function payload<T>(response: Response) {
+async function payload<T>(response: Response, operation = "/gul.v2.Library/Console") {
   const body = await response.json().catch(() => undefined);
   if (!response.ok) {
     const code = body?.error?.code ?? "";
     const state = response.status === 429 ? "busy" : body?.error?.class === "incompatible" ? "incompatible" : "unavailable";
-    throw new LibraryReadError(state, code, response.status);
+    throw new LibraryReadError(state, code, response.status, extractResponseErrorMetadata(response, operation, body));
   }
-  if (!body?.data || typeof body.data !== "object") throw new LibraryReadError("incompatible");
+  if (!body?.data || typeof body.data !== "object") {
+    throw new LibraryReadError("incompatible", body?.error?.code ?? "", response.status, extractResponseErrorMetadata(response, operation, body));
+  }
   return {data: body.data as T, status: response.status};
 }
 
 export function createHaeryongClient(request: LibraryRequest, workspace = "", signal?: AbortSignal) {
   const init = signal ? {signal} : undefined;
   const console = <T,>(method: string, path: string, fields: object = {}) => request("Console",
-    {workspace, method, path: "/api/v1" + path, passive: method === "GET", ...fields}, init).then(payload<T>);
+    {workspace, method, path: "/api/v1" + path, passive: method === "GET", ...fields}, init).then(res => payload<T>(res, `/gul.v2.Library/Console:${method}`));
   const read = async <T,>(path: string) => (await console<T>("GET", path)).data;
   const mutate = <T,>(method: "POST" | "PATCH", path: string, body: object, key: string, etag?: string) =>
     console<T>(method, path, {body, headers: {"Content-Type": "application/json", "Idempotency-Key": key,
@@ -57,7 +61,7 @@ export function createHaeryongClient(request: LibraryRequest, workspace = "", si
       return request("SaveReadingPosition", {workspace, version_id: version,
         page_path: loc.page, page_query: loc.query, page_fragment: loc.fragment,
         key: crypto.randomUUID(), ...(before.exists ? {if_match: before.etag} : {if_none_match: "*"}),
-      }, init).then(payload<ConsoleCAS<ConsolePosition>>);
+      }, init).then(res => payload<ConsoleCAS<ConsolePosition>>(res, "/gul.v2.Library/SaveReadingPosition"));
     },
   };
 }
@@ -68,7 +72,7 @@ export function samePosition(position: ConsolePosition, loc: LibraryLocation) {
   return position.opened && position.page_path === loc.page && position.page_query === loc.query && position.page_fragment === loc.fragment;
 }
 
-export function createPositionSaver(client: ConsoleClient, version: string, notice: (state: "saved" | "conflict" | "uncertain") => void) {
+export function createPositionSaver(client: ConsoleClient, version: string, notice: (state: "saved" | "conflict" | "uncertain", meta?: ObservedErrorMetadata) => void) {
   let before: ConsoleCAS<ConsolePosition> | undefined;
   let pending: LibraryLocation | undefined;
   let active: Promise<void> | undefined;
@@ -93,11 +97,16 @@ export function createPositionSaver(client: ConsoleClient, version: string, noti
           notice("uncertain");
         } catch (error) {
           const stale = error instanceof LibraryReadError && error.status === 412;
-          before = await client.position(version).catch(() => undefined);
+          const errorMeta = error instanceof LibraryReadError ? error.metadata : undefined;
+          let readMeta: ObservedErrorMetadata | undefined;
+          before = await client.position(version).catch(err => {
+            readMeta = err instanceof LibraryReadError ? err.metadata : undefined;
+            return undefined;
+          });
           if (!stale && before && samePosition(before.value, next)) { notice("saved"); continue; }
           conflict = true;
           pending = undefined;
-          notice(stale ? "conflict" : "uncertain");
+          notice(stale ? "conflict" : "uncertain", readMeta ?? errorMeta);
         }
       }
     })().finally(() => {active = undefined;});
@@ -119,10 +128,21 @@ export function resumeLibrarySelection(selection: Pick<LibrarySelection, "docume
 
 export async function trackLibraryScroll(request: LibraryRequest, channel: Pick<LibraryViewerChannel, "apply" | "snapshot">, target: ScrollTarget,
   location: () => LibraryLocation, signal: AbortSignal,
-  notice: (state: "saved" | "conflict" | "uncertain", retry?: () => void) => void, resume = false) {
+  notice: (state: "saved" | "conflict" | "uncertain", retry?: () => void, meta?: ObservedErrorMetadata) => void, resume = false) {
   const read = async () => {
     const response = await request("ReadPagePosition", target, {signal});
-    if (!response.ok) throw Error("page position unavailable");
+    if (!response.ok) {
+      const body = response.headers.get("Content-Type")?.includes("json")
+        ? await response.json().catch(() => null)
+        : null;
+      if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+      throw new LibraryReadError(
+        response.status === 429 ? "busy" : "unavailable",
+        body?.code ?? body?.error?.code ?? "",
+        response.status,
+        extractResponseErrorMetadata(response, "/gul.v2.Library/ReadPagePosition", body),
+      );
+    }
     return await response.json() as ScrollRecord;
   };
   const same = (left: ScrollPosition, right: ScrollPosition) => left.scroll_x === right.scroll_x && left.scroll_y === right.scroll_y;
@@ -135,14 +155,14 @@ export async function trackLibraryScroll(request: LibraryRequest, channel: Pick<
     }
     signal.addEventListener("abort", finish, {once: true});
   });
-  const explicitRetry = (state: "conflict" | "uncertain") => new Promise<boolean>(resolve => {
+    const explicitRetry = (state: "conflict" | "uncertain", meta?: ObservedErrorMetadata) => new Promise<boolean>(resolve => {
     if (signal.aborted) {resolve(false); return;}
     const abort = () => resolve(false);
     signal.addEventListener("abort", abort, {once: true});
     notice(state, () => {
       signal.removeEventListener("abort", abort);
       resolve(!signal.aborted);
-    });
+    }, meta);
   });
   try {
     let before = await read();
@@ -175,12 +195,20 @@ export async function trackLibraryScroll(request: LibraryRequest, channel: Pick<
       if (!response || response.status === 429 || response.status >= 500) response = await put().catch(() => undefined);
       if (signal.aborted) return;
       while (!response?.ok) {
-        const confirmed = await read().catch(() => undefined);
+        const responseMeta = response
+          ? extractResponseErrorMetadata(response, "/gul.v2.Library/SavePagePosition")
+          : undefined;
+        let readMeta: ObservedErrorMetadata | undefined;
+        const confirmed = await read().catch(err => {
+          readMeta = err instanceof LibraryReadError ? err.metadata : undefined;
+          return undefined;
+        });
         if (signal.aborted) return;
+        const errorMeta = readMeta ?? responseMeta;
         if (response?.status === 412) {
-          if (!confirmed) {notice("uncertain"); return;}
+          if (!confirmed) {notice("uncertain", undefined, errorMeta); return;}
           before = confirmed;
-          if (!await explicitRetry("conflict")) return;
+          if (!await explicitRetry("conflict", responseMeta)) return;
           intentionalSave = true;
           break;
         }
@@ -192,7 +220,7 @@ export async function trackLibraryScroll(request: LibraryRequest, channel: Pick<
           notice("saved");
           break;
         }
-        if (!await explicitRetry("uncertain")) return;
+        if (!await explicitRetry("uncertain", errorMeta)) return;
         response = await put().catch(() => undefined);
         if (signal.aborted) return;
       }
@@ -202,8 +230,8 @@ export async function trackLibraryScroll(request: LibraryRequest, channel: Pick<
         notice("saved");
       }
     }
-  } catch {
-    if (!signal.aborted) notice("uncertain");
+  } catch (error) {
+    if (!signal.aborted) notice("uncertain", undefined, error instanceof LibraryReadError ? error.metadata : undefined);
   }
 }
 
@@ -245,21 +273,22 @@ type NativeRequests = {
 };
 
 export function createLibraryPanelClient(request: LibraryRequest, workspace: string, signal: AbortSignal) {
-  async function check(response: Response) {
+  async function check(response: Response, operation: string) {
     if (!response.ok) {
       const error = await response.json().catch(() => undefined);
       throw new LibraryReadError(response.status === 429 ? "busy" : "unavailable",
-        typeof error?.code === "string" ? error.code : "", response.status);
+        typeof error?.code === "string" ? error.code : "", response.status,
+        extractResponseErrorMetadata(response, operation, error));
     }
     return response;
   }
   return {
     async call<M extends keyof PanelRequests>(method: M, input: PanelRequests[M][0], scope?: AbortSignal): Promise<PanelRequests[M][1]> {
-      const result = await check(await request(`Panel${method}`, {workspace, ...input}, {signal: scope ? AbortSignal.any([signal, scope]) : signal}));
+      const result = await check(await request(`Panel${method}`, {workspace, ...input}, {signal: scope ? AbortSignal.any([signal, scope]) : signal}), `/gul.v2.LibraryPanel/${method}`);
       return await result.json() as PanelRequests[M][1];
     },
     async transfer<M extends keyof NativeRequests>(method: M, input: NativeRequests[M], progress: (event: NativeProgress) => void) {
-      const response = await check(await request(`Panel${method}`, {workspace, ...input}, {signal}));
+      const response = await check(await request(`Panel${method}`, {workspace, ...input}, {signal}), `/gul.v2.LibraryPanel/${method}`);
       if (!response.body || response.headers.get("Content-Type") !== "application/x-ndjson") throw new LibraryReadError("unavailable");
       const reader = response.body.pipeThrough(new TextDecoderStream("utf-8", {fatal:true})).getReader();
       let buffer = "";

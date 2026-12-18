@@ -176,3 +176,44 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.gul-error-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: color-mix(in srgb, #b42318 10%, transparent);
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gul-error-card__message {
+  margin: 0;
+  font-weight: 600;
+}
+.gul-error-card__source {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.9;
+}
+.gul-error-card__meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  font-size: 0.82rem;
+}
+.gul-error-card__meta dt {
+  opacity: 0.8;
+}
+.gul-error-card__meta dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gul-error-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

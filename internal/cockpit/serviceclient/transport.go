@@ -18,6 +18,15 @@ import (
 const unixOrigin = "http://localhost"
 
 var ErrUnavailable = errors.New("tool service unavailable")
+var ErrUnixSocketPathLength = errors.New("tool Unix socket path exceeds 103 bytes")
+
+type bindSocketPathLengthError struct{}
+
+func (bindSocketPathLengthError) Error() string { return ErrUnixSocketPathLength.Error() }
+
+func (bindSocketPathLengthError) Is(target error) bool {
+	return target == ErrUnixSocketPathLength || target == ErrSocketPathLength
+}
 
 // NewUnixTransport fixes every dial to socketPath. Callers use http://localhost
 // as the request origin on this transport.
@@ -131,7 +140,7 @@ type socketBinding struct {
 
 func bindSocket(path string, current func() bool) (*socketBinding, error) {
 	if len(path) > 103 {
-		return nil, ErrSocketPathLength
+		return nil, bindSocketPathLengthError{}
 	}
 	file, err := socketIdentity(path)
 	if err != nil {
@@ -171,7 +180,7 @@ func (b *socketBinding) verify() error {
 
 func (b *socketBinding) dial(ctx context.Context, _, _ string) (net.Conn, error) {
 	if len(b.path) > 103 {
-		return nil, ErrSocketPathLength
+		return nil, bindSocketPathLengthError{}
 	}
 	if err := b.verify(); err != nil {
 		return nil, err

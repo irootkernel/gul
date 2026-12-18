@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {ContextRefList} from "./context-refs";
 import {resourcesCopy as copy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
@@ -91,7 +92,9 @@ function SectionShell<T>({name, section, stale, children, onMore}: {
     {status === "loading" && <p role="status">{copy.state.loading}</p>}
     {status === "empty" && <p>{copy.empty[name]}</p>}
     {(status === "unavailable" || status === "denied" || status === "incompatible" || status === "busy") &&
-      <p className="read-banner" data-resources-section-failure={status}>{copy.state[status]}</p>}
+      <div data-resources-section-failure={status}>
+        <ErrorCard message={copy.state[status]} error={section.error} className="read-banner" />
+      </div>}
     {children}
     {section.next && <button type="button" onClick={() => onMore(name)}>{copy.more}</button>}
     {section.limit && <p className="resources-notice">{copy.notices.pageLimit}</p>}
@@ -183,9 +186,10 @@ function JobDetail({panel, onClose}: {panel: JobPanel; onClose: () => void}) {
       <button type="button" onClick={onClose}>{copy.close}</button>
     </header>
     {panel.status === "loading" && <p role="status">{copy.job.loading}</p>}
-    {panel.status === "resultGone" && <p className="read-banner">{copy.job.resultGone}</p>}
-    {panel.status === "targetMissing" && <p className="read-banner">{copy.job.targetMissing}</p>}
-    {panel.status === "incompatible" && <p className="read-banner">{copy.job.incompatible}</p>}
+    {(panel.status === "resultGone" || panel.status === "targetMissing" || panel.status === "incompatible") &&
+      <ErrorCard message={copy.job[panel.status]} error={panel.error} className="read-banner" />}
+    {panel.status === "ready" && panel.stale && panel.error &&
+      <ErrorCard message={copy.state.unavailable} error={panel.error} className="read-banner" />}
     {panel.queued && <p className="resources-notice" data-resources-stream="queued">{copy.job.streamQueued}</p>}
     {panel.resynced && <p className="resources-notice">{copy.notices.eventsResynced}</p>}
     {detail && <dl className="resources-fields">
@@ -252,12 +256,13 @@ function JobRows({section, all, selected, mapping, onSelect, panel, wide}: {
 
 export type ResourcesObservationProps = {
   area: AreaState; state: ResourcesState; mapping: WorkspaceRefs | undefined; attribution: (lock: LockRequest) => Attribution;
+  toolsError?: ObservedErrorMetadata | undefined;
   wide: boolean; onRefresh: () => void; onSelect: (job: string | undefined) => void; onMore: (name: SectionName) => void;
   onToggleAll: () => void;
 };
 
 /** The Resources area for one state; every tool string is plain text. */
-export function ResourcesObservation({area, state, mapping, attribution, wide, onRefresh, onSelect, onMore, onToggleAll}: ResourcesObservationProps) {
+export function ResourcesObservation({area, state, mapping, attribution, toolsError, wide, onRefresh, onSelect, onMore, onToggleAll}: ResourcesObservationProps) {
   const stopped = area === "loading" || area === "disabled" || area === "unregistered" || area === "absent" || area === "remoteHidden" ||
     area === "denied" || area === "incompatible";
   const stale = state.connection !== "live";
@@ -270,7 +275,9 @@ export function ResourcesObservation({area, state, mapping, attribution, wide, o
       <span className="resources-connection" data-resources-connection={state.connection}>{copy.connection[state.connection]}</span>
     </header>
     <div aria-live="polite" className="resources-banner">
-      {area !== "ready" && <p className="read-banner" role="status" data-resources-area={area}>{copy.state[area]}</p>}
+      {area !== "ready" && ((area === "unavailable" || area === "denied" || area === "incompatible" || area === "busy")
+        ? <div data-resources-area={area}><ErrorCard message={copy.state[area]} error={area === "unavailable" && toolsError ? toolsError : state.error} className="read-banner" /></div>
+        : <p className="read-banner" role="status" data-resources-area={area}>{copy.state[area]}</p>)}
       <ResyncNotice resyncing={state.resyncing} resyncedAt={state.resyncedAt} />
       {state.notice && <p className="resources-notice" data-resources-notice={state.notice}>{copy.notices[state.notice]}</p>}
       {state.jobUnavailable && <p className="resources-notice" data-resources-notice="jobUnavailable">{copy.notices.jobUnavailable}</p>}
@@ -353,6 +360,9 @@ export function ResourcesView({clients}: {clients: ReadClients}) {
 
   const wide = useSyncExternalStore(hasMedia() ? subscribeWide : noSubscription, wideSnapshot, () => false);
   const area = composeArea(health, state);
+  const toolsError = tools.isError
+    ? extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")
+    : undefined;
   const {refetch: refetchRefs} = mappingQuery;
   const refresh = useCallback(() => {
     join.current!.reset();
@@ -360,7 +370,7 @@ export function ResourcesView({clients}: {clients: ReadClients}) {
     void refetchRefs();
     watch.current!.refresh();
   }, [checkHealth, refetchRefs]);
-  return <ResourcesObservation area={area} state={state} mapping={mapping} attribution={lock => join.current!.attribution(lock)} wide={wide}
+  return <ResourcesObservation area={area} state={state} mapping={mapping} attribution={lock => join.current!.attribution(lock)} toolsError={toolsError} wide={wide}
     onRefresh={refresh} onSelect={job => watch.current!.select(job)} onMore={name => void watch.current!.more(name)}
     onToggleAll={() => watch.current!.toggleAll()} />;
 }

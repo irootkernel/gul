@@ -222,9 +222,15 @@ enum SettingsHealthCode {
   SETTINGS_HEALTH_CODE_INCOMPATIBLE = 6;
   SETTINGS_HEALTH_CODE_DISABLED = 7;
 }
+message SettingsValidationError {
+  string field = 1;
+  string code = 2;
+}
 message SettingsHealth {
   SettingsHealthCode code = 1; string provider_version = 2;
   bool profiles_stale = 3; bool connection_configured = 4;
+  DiagnosticHealth serve_health = 5;
+  string serve_reason = 6;
 }
 message ProfileModel {
   string model_id = 1; bool is_default = 2; repeated string efforts = 3;
@@ -1183,6 +1189,7 @@ message GetSummaryResponse {
   repeated string safe_errors = 18;
   DiagnosticHealth certificate_health = 19;
   DiagnosticHealth serve_health = 20;
+  string serve_reason = 21;
 }
 
 message ProviderCapabilities {

@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
+import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
 import type {ChecksClient, ChecksData, ChecksTarget, GaoriReads} from "./checks-client";
 import {CheckRunStatus, ChecksDetail, ChecksObservedAt, ChecksReadNotice, ChecksState, useChecksRead, type RunSelection} from "./checks-detail";
 import {ChecksWatch, checksWorktreePageSize, initialChecksWatch, type ChecksWatchState} from "./checks-watch";
@@ -65,8 +66,11 @@ function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: 
   const retry = view.status === "unavailable" || view.status === "reattach" || view.status === "incompatible";
   const runReads = view.status === "ready" && !["empty", "missing", "disabled", "target_missing", "target_incompatible", "incompatible", "unavailable", "resync"].includes(entry?.state ?? "");
   return <>
-    {view.status !== "ready" && <ChecksState state={view.status} />}
-    {retry && <button type="button" onClick={() => watch.current?.start()}>{worktreeCopy.retry}</button>}
+    {view.status !== "ready" && (retry
+      ? <ErrorCard message={Object.hasOwn(copy.state, view.status) ? copy.state[view.status]! : copy.state.unavailable} error={view.error}>
+        <button type="button" onClick={() => watch.current?.start()}>{worktreeCopy.retry}</button>
+      </ErrorCard>
+      : <ChecksState state={view.status} />)}
     {view.visible.length > 0 && <div className="checks-layout">
       <ChecksWorktrees view={view} select={ref => watch.current?.select(ref)} />
       <section className="checks-panel">
@@ -227,8 +231,10 @@ export function ChecksView({clients, client, workspace, onWorkspaceChange}: {
     {(workspaces.isPending || tools.isPending) && <ChecksState state="loading" />}
     {workspace && workspaces.isSuccess && !known && <ChecksState state="reattach" />}
     {!workspace && workspaces.isSuccess && choices.length === 0 && <p role="status">{copy.noWorkspaces}</p>}
-    {state && <ChecksState state={state} />}
-    {workspaces.isError && <ChecksState state="unavailable" />}
+    {state && (tools.isError
+      ? <ErrorCard message={Object.hasOwn(copy.state, state) ? copy.state[state]! : copy.state.unavailable} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
+      : <ChecksState state={state} />)}
+    {workspaces.isError && <ErrorCard message={copy.state.unavailable} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")} />}
     {(blocked || workspaces.isError) && <button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{worktreeCopy.retry}</button>}
     {selected && !blocked && !tools.isPending && <WorkspaceChecks key={selected} workspace={selected} client={client} />}
   </section>;

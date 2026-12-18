@@ -2,6 +2,7 @@ import {useEffect, useState, type ReactNode} from "react";
 import {workflowsCopy as copy} from "./i18n/ko";
 import type {CockpitRead, PodwayReads} from "./platform/library-transport";
 import {UntrustedText} from "./untrusted-text";
+import {ErrorCard, type ObservedErrorMetadata} from "./components/error-card";
 import {archivePageSchema, integer, object, rows, text, WorkflowError, type PodwayData, type Snapshot, type WorkflowsClient, type WorkflowTarget} from "./workflows-client";
 
 type Field = keyof typeof copy.labels;
@@ -151,7 +152,7 @@ export function Observation({snapshot, observe}: {snapshot?: Snapshot; observe: 
   </section>;
 }
 
-type LoadState = {key: string; data?: PodwayData; error?: string};
+type LoadState = {key: string; data?: PodwayData; error?: string; errorMeta?: ObservedErrorMetadata | undefined};
 function Load({client, target, read, scope, fallback, children}: Reader & {read: CockpitRead; scope?: SessionScope; fallback?: ReactNode; children: (data: PodwayData) => ReactNode}) {
   const key = JSON.stringify([target.inventory.workspace, target.ref, client.canReadItem(target), read, scope && sessionKey(scope)]);
   const [result, setResult] = useState<LoadState>();
@@ -163,12 +164,16 @@ function Load({client, target, read, scope, fallback, children}: Reader & {read:
       setResult(scope && !sameSession(data, scope) ? {key, error: copy.changed} : {key, data});
     }).catch(error => {
       if (controller.signal.aborted || error instanceof Error && error.name === "AbortError") return;
-      setResult({key, error: error instanceof WorkflowError ? workflowError(error.code) ?? copy.unavailable : copy.unavailable});
+      setResult({
+        key,
+        error: error instanceof WorkflowError ? workflowError(error.code) ?? copy.unavailable : copy.unavailable,
+        ...(error instanceof WorkflowError && error.metadata ? {errorMeta: error.metadata} : {}),
+      });
     });
     return () => controller.abort();
   }, [client, key]);
   if (result?.key !== key) return <>{fallback}<p role="status">{copy.loading}</p></>;
-  return result.data ? children(result.data) : <>{fallback}<p role="status">{result.error}</p></>;
+  return result.data ? children(result.data) : <>{fallback}<ErrorCard message={result.error ?? copy.unavailable} error={result.errorMeta} /></>;
 }
 
 function Records({data, children}: {data: PodwayData; children: (row: PodwayData) => ReactNode}) {
@@ -339,13 +344,16 @@ function Archives({reader}: {reader: Reader}) {
   const [selected, setSelected] = useState("");
   const [cursor, setCursor] = useState("");
   const [page, setPage] = useState<{data: PodwayData; nextCursor: string}>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata}>();
   useEffect(() => {
     const controller = new AbortController();
     void client.archives(target, cursor, controller.signal).then(result => {
       if (!controller.signal.aborted) setPage(result);
     }).catch(error => {
-      if (!controller.signal.aborted) setError(error instanceof WorkflowError ? workflowError(error.code) ?? copy.unavailable : copy.unavailable);
+      if (!controller.signal.aborted) setError({
+        message: error instanceof WorkflowError ? workflowError(error.code) ?? copy.unavailable : copy.unavailable,
+        ...(error instanceof WorkflowError && error.metadata ? {meta: error.metadata} : {}),
+      });
     });
     return () => controller.abort();
   }, [client, cursor]);
@@ -353,13 +361,13 @@ function Archives({reader}: {reader: Reader}) {
   function load(next: string) {
     setSelected("");
     setPage(undefined);
-    setError("");
+    setError(undefined);
     setCursor(next);
   }
 
-  if (error) return <><p role="status">{error}</p>
+  if (error) return <ErrorCard message={error.message} error={error.meta}>
     {cursor && <button type="button" onClick={() => load("")}>{copy.archiveRestart}</button>}
-  </>;
+  </ErrorCard>;
   if (!page) return <p role="status">{copy.loading}</p>;
   const {data, nextCursor} = page;
   return <>

@@ -171,7 +171,7 @@ func TestHaeryongK2PathBytesAndResync(t *testing.T) {
 	if _, err := HaeryongSocketPath(long); !errors.Is(err, ErrSocketPathLength) {
 		t.Fatalf("registration: %v", err)
 	}
-	if _, err := (&socketBinding{path: filepath.Join(long, "api.sock")}).dial(context.Background(), "", ""); !errors.Is(err, ErrSocketPathLength) {
+	if _, err := (&socketBinding{path: filepath.Join(long, "api.sock")}).dial(context.Background(), "", ""); !errors.Is(err, ErrSocketPathLength) || !errors.Is(err, ErrUnixSocketPathLength) || strings.Contains(err.Error(), "Haeryong") {
 		t.Fatalf("dial: %v", err)
 	}
 	for _, tc := range []struct {

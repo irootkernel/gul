@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import {Timestamp} from "./cockpit-observation";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {SorageProjectRow} from "./handoffs-model";
 import {memosCopy as copy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
@@ -195,11 +196,14 @@ export function MemoRecoveryBanner({
         {copy.replayGate.mismatchBanner(snap.installationMismatch.expected, snap.installationMismatch.actual)}
       </p>}
 
-      {feedbackText && snap.feedback.kind !== "installation_mismatch" && <p
-        className={snap.feedback.kind === "notice_cap_reached" || snap.feedback.kind === "identity_unavailable" ? "read-error" : "handoffs-notice"}
-        role={snap.feedback.kind === "notice_cap_reached" || snap.feedback.kind === "identity_unavailable" ? "alert" : "status"}>
-        {feedbackText}
-      </p>}
+      {feedbackText && snap.feedback.kind !== "installation_mismatch" && (
+        (snap.feedback.kind === "refused" || snap.feedback.kind === "identity_unavailable" || snap.feedback.kind === "notice_cap_reached" || snap.feedback.kind === "uncertain")
+          ? <ErrorCard
+              message={feedbackText}
+              error={snap.feedback.kind === "refused" || snap.feedback.kind === "identity_unavailable" || snap.feedback.kind === "uncertain" ? snap.feedback.errorMeta : undefined}
+            />
+          : <p className="handoffs-notice" role="status">{feedbackText}</p>
+      )}
 
       {active.status === "abandoned_confirm" ? <div className="handoffs-confirm-panel" data-memo-abandon-confirm="true">
         <h4>{copy.replayGate.abandonConfirmTitle}</h4>
@@ -243,9 +247,12 @@ export function MemoRecoveryBanner({
       </div>}
     </div>}
 
-    {hasRetryRefusal && feedbackText && <div role="alert" data-memo-retry-refusal="true">
+    {hasRetryRefusal && feedbackText && <div data-memo-retry-refusal="true">
       <h3>{copy.replayGate.retryRefusedHeading}</h3>
-      <p className="read-error">{feedbackText}</p>
+      <ErrorCard
+        message={feedbackText}
+        error={snap.feedback.kind === "refused" || snap.feedback.kind === "uncertain" ? snap.feedback.errorMeta : undefined}
+      />
       <div className="handoffs-actions-bar">
         <button type="button" onClick={() => recovery.clearFeedback()}>
           {copy.replayGate.dismissFeedback}
@@ -485,6 +492,7 @@ type ListState = {
   nextCursor: string | null;
   loadingMore: boolean;
   errorText?: string | undefined;
+  errorMeta?: ObservedErrorMetadata | undefined;
 };
 
 type DetailState = {
@@ -493,6 +501,7 @@ type DetailState = {
   memo?: MemoDetail | undefined;
   refreshing: boolean;
   fromRecovery?: boolean | undefined;
+  errorMeta?: ObservedErrorMetadata | undefined;
 };
 
 type EditFieldOverrides = {
@@ -526,6 +535,7 @@ export function MemosView({
   const [projects, setProjects] = useState<SorageProjectRow[]>([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [areaFailure, setAreaFailure] = useState<"denied" | "unavailable" | "incompatible" | "busy" | undefined>();
+  const [areaError, setAreaError] = useState<ObservedErrorMetadata | undefined>();
   const [filters, setFilters] = useState<MemoFilters>(defaultMemoFilters);
   const [queryInput, setQueryInput] = useState("");
   const [queryError, setQueryError] = useState<string>();
@@ -546,7 +556,7 @@ export function MemosView({
 
   const [conflictActive, setConflictActive] = useState(false);
   const [actionNotice, setActionNotice] = useState<string>();
-  const [actionError, setActionError] = useState<string>();
+  const [actionError, setActionError] = useState<{message: string; meta?: ObservedErrorMetadata | undefined}>();
 
   const lifetimeRef = useRef<AbortController>(undefined);
   const listAbortRef = useRef<AbortController | null>(null);
@@ -630,11 +640,13 @@ export function MemosView({
       }
       if (outcome.failure === "denied" || outcome.failure === "unavailable" || outcome.failure === "incompatible" || outcome.failure === "busy") {
         setAreaFailure(outcome.failure);
+        setAreaError(outcome.errorMeta);
         setList(prev => ({
           status: outcome.failure as ListState["status"],
           items: cursor ? prev.items : [],
           nextCursor: null,
           loadingMore: false,
+          errorMeta: outcome.errorMeta,
         }));
       } else {
         setList(prev => ({
@@ -643,11 +655,13 @@ export function MemosView({
           nextCursor: null,
           loadingMore: false,
           errorText: memoActionErrorText(outcome.failure),
+          errorMeta: outcome.errorMeta,
         }));
       }
       return;
     }
     setAreaFailure(undefined);
+    setAreaError(undefined);
     setList(prev => {
       const merged = cursor ? [...prev.items, ...outcome.value.items] : outcome.value.items;
       return {
@@ -702,6 +716,7 @@ export function MemosView({
         memo: !options?.clearMemo && prev?.id === id ? prev.memo : undefined,
         refreshing: false,
         fromRecovery: options?.fromRecovery,
+        errorMeta: outcome.errorMeta,
       }));
       return;
     }
@@ -760,8 +775,10 @@ export function MemosView({
       } else {
         setAreaFailure("unavailable");
       }
+      setAreaError(projOutcome.errorMeta);
       return;
     }
+    setAreaError(undefined);
     const rows = projOutcome.value;
     setProjects(rows);
     setProjectsLoaded(true);
@@ -884,7 +901,7 @@ export function MemosView({
   useEffect(() => {
     if (snap.feedback.kind === "refused" && snap.feedback.fromRetry && snap.feedback.conflict) {
       setConflictActive(true);
-      setActionError(copy.actions.conflictBanner);
+      setActionError({message: copy.actions.conflictBanner, meta: snap.feedback.errorMeta});
     }
   }, [snap.feedback]);
 
@@ -892,6 +909,9 @@ export function MemosView({
     () => composeMemosArea(health, areaFailure, projectsLoaded),
     [health, areaFailure, projectsLoaded],
   );
+  const toolsError = tools.isError
+    ? extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")
+    : undefined;
 
   const stopped = area === "loading" || area === "disabled" || area === "unregistered" || area === "absent" ||
     area === "remoteHidden" || area === "denied" || area === "incompatible" ||
@@ -1099,9 +1119,9 @@ export function MemosView({
       payload: {projectId: draftProjectId, title: trimmedTitle, body: draftBody},
     }, signal);
     if (result.kind === "refused") {
-      setActionError(memoActionErrorText(result.failure));
+      setActionError({message: memoActionErrorText(result.failure), meta: result.errorMeta});
     } else if (result.kind === "identity_unavailable") {
-      setActionError(copy.replayGate.messages.identityUnavailable);
+      setActionError({message: copy.replayGate.messages.identityUnavailable, meta: result.errorMeta});
     }
   }
 
@@ -1131,12 +1151,12 @@ export function MemosView({
     if (result.kind === "refused") {
       if (result.conflict) {
         setConflictActive(true);
-        setActionError(copy.actions.conflictBanner);
+        setActionError({message: copy.actions.conflictBanner, meta: result.errorMeta});
       } else {
-        setActionError(memoActionErrorText(result.failure));
+        setActionError({message: memoActionErrorText(result.failure), meta: result.errorMeta});
       }
     } else if (result.kind === "identity_unavailable") {
-      setActionError(copy.replayGate.messages.identityUnavailable);
+      setActionError({message: copy.replayGate.messages.identityUnavailable, meta: result.errorMeta});
     }
   }
 
@@ -1156,12 +1176,12 @@ export function MemosView({
     if (result.kind === "refused") {
       if (result.conflict) {
         setConflictActive(true);
-        setActionError(copy.actions.conflictBanner);
+        setActionError({message: copy.actions.conflictBanner, meta: result.errorMeta});
       } else {
-        setActionError(memoActionErrorText(result.failure));
+        setActionError({message: memoActionErrorText(result.failure), meta: result.errorMeta});
       }
     } else if (result.kind === "identity_unavailable") {
-      setActionError(copy.replayGate.messages.identityUnavailable);
+      setActionError({message: copy.replayGate.messages.identityUnavailable, meta: result.errorMeta});
     }
   }
 
@@ -1189,7 +1209,9 @@ export function MemosView({
     </header>
 
     <div aria-live="polite" className="handoffs-banner">
-      {area !== "ready" && <p className="read-banner" role="status" data-memos-area={area}>{copy.state[area]}</p>}
+      {area !== "ready" && ((area === "unavailable" || area === "denied" || area === "incompatible" || area === "busy")
+        ? <div data-memos-area={area}><ErrorCard message={copy.state[area]} error={area === "unavailable" && toolsError ? toolsError : areaError} className="read-banner" /></div>
+        : <p className="read-banner" role="status" data-memos-area={area}>{copy.state[area]}</p>)}
       <p className="handoffs-notice">{copy.boundaryNotice}</p>
     </div>
 
@@ -1264,8 +1286,8 @@ export function MemosView({
           {list.status === "loading" && list.items.length === 0 && <p role="status">{copy.state.loading}</p>}
           {list.status === "empty" && <p className="handoffs-notice" data-memos-empty="true">{copy.empty}</p>}
           {(list.status === "unavailable" || list.status === "denied" || list.status === "incompatible" || list.status === "busy") &&
-            <p className="read-banner" role="alert">{copy.state[list.status]}</p>}
-          {list.status === "error" && list.errorText && <p className="read-error" role="alert">{list.errorText}</p>}
+            <ErrorCard message={copy.state[list.status]} error={list.errorMeta} className="read-banner" />}
+          {list.status === "error" && list.errorText && <ErrorCard message={list.errorText} error={list.errorMeta} />}
 
           {list.items.length > 0 && <ul className="handoffs-list">
             {list.items.map(row => {
@@ -1306,7 +1328,7 @@ export function MemosView({
               <h3>{copy.editor.createTitle}</h3>
               {!wide && <button type="button" onClick={() => setCreating(false)}>{copy.closeDetail}</button>}
             </header>
-            {actionError && <p className="read-error" role="alert">{actionError}</p>}
+            {actionError && <ErrorCard message={actionError.message} error={actionError.meta} />}
             {activeProjects.length === 0 ? <p className="handoffs-notice">{copy.editor.noActiveProject}</p>
               : <MemoEditorForm
                 mode="create"
@@ -1366,11 +1388,8 @@ export function MemosView({
             {detail.status === "loading" && !activeMemo && <p role="status">
               {detail.fromRecovery ? copy.detail.refreshingAfterRecovery : copy.detail.loading}
             </p>}
-            {detail.status === "targetMissing" && <p className="read-banner" role="alert">{copy.detail.targetMissing}</p>}
-            {detail.status === "unavailable" && <p className="read-banner" role="alert">{copy.detail.unavailable}</p>}
-            {detail.status === "denied" && <p className="read-banner" role="alert">{copy.detail.denied}</p>}
-            {detail.status === "incompatible" && <p className="read-banner" role="alert">{copy.detail.incompatible}</p>}
-            {detail.status === "busy" && <p className="read-banner" role="status">{copy.detail.busy}</p>}
+            {(detail.status === "targetMissing" || detail.status === "unavailable" || detail.status === "denied" || detail.status === "incompatible" || detail.status === "busy") &&
+              <ErrorCard message={copy.detail[detail.status]} error={detail.errorMeta} className="read-banner" />}
             {detail.status !== "ready" && detail.status !== "loading" && <div className="handoffs-actions-bar">
               <button type="button" disabled={detail.refreshing}
                 onClick={() => void loadDetail(detail.id, activeMemo?.projectId, {clearMemo: !activeMemo, fromRecovery: detail.fromRecovery})}>
@@ -1399,18 +1418,19 @@ export function MemosView({
               <section className="handoffs-section" aria-label={copy.actions.heading}>
                 <h4>{copy.actions.heading}</h4>
                 {actionNotice && <p role="status" data-memo-action-status="ok">{actionNotice}</p>}
-                {conflictActive && <div className="read-banner" role="alert" data-memo-conflict="true">
-                  <p>{copy.actions.conflictBanner}</p>
-                  <button type="button" disabled={detail.refreshing}
-                    onClick={() => {
-                      setConflictActive(false);
-                      setActionError(undefined);
-                      void loadDetail(activeMemo.id);
-                    }}>
-                    {copy.refreshLatest}
-                  </button>
+                {conflictActive && <div data-memo-conflict="true">
+                  <ErrorCard message={copy.actions.conflictBanner} error={actionError?.meta} className="read-banner">
+                    <button type="button" disabled={detail.refreshing}
+                      onClick={() => {
+                        setConflictActive(false);
+                        setActionError(undefined);
+                        void loadDetail(activeMemo.id);
+                      }}>
+                      {copy.refreshLatest}
+                    </button>
+                  </ErrorCard>
                 </div>}
-                {actionError && !conflictActive && <p className="read-error" role="alert">{actionError}</p>}
+                {actionError && !conflictActive && <ErrorCard message={actionError.message} error={actionError.meta} />}
 
                 {activeMemo.state === "open" ? <div className="handoffs-actions-bar">
                   <button type="button" disabled={detailActionsDisabled || editing}

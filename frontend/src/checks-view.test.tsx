@@ -40,10 +40,12 @@ test("worktree states remain scoped, and config_not_found is an empty result", (
 });
 
 test("explicit Gaori Invoke errors show producer codes and retry copy", () => {
-  expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "publish_in_progress", "retry")}} />))
-    .toContain('data-checks-state="publish_in_progress">Gaori가 실행 결과를 저장 중입니다');
-  expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "UNKNOWN", "retry")}} />))
-    .toContain('data-checks-state="retry">잠시 후 다시 시도해 주세요');
+  const publishHtml = renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "publish_in_progress", "retry")}} />);
+  expect(publishHtml).toContain('data-checks-state="publish_in_progress"');
+  expect(publishHtml).toContain("Gaori가 실행 결과를 저장 중입니다");
+  const retryHtml = renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "UNKNOWN", "retry")}} />);
+  expect(retryHtml).toContain('data-checks-state="retry"');
+  expect(retryHtml).toContain("잠시 후 다시 시도해 주세요");
 });
 
 test("a verified excerpt is inert text and a legacy excerpt never exposes its body", () => {

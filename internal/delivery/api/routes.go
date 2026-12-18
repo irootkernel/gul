@@ -42,7 +42,8 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		return nil, errors.New("authentication boundary unavailable")
 	}
 	mux := http.NewServeMux()
-	path, handler := gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
+	observe := connect.WithInterceptors(requestObservationInterceptor{boundary: boundary})
+	path, handler := gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096), observe)
 	mux.Handle(path, handler)
 	mux.HandleFunc(libraryGrantPath, func(w http.ResponseWriter, r *http.Request) { boundary.issueScopedLibraryGrant(w, r, features.Cockpit) })
 	for _, path := range []string{LibraryConsolePath, LibraryConsoleIdentityPath, LibraryConsoleEventsPath, LibrarySavePositionPath} {
@@ -59,7 +60,7 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux.HandleFunc(cockpitListWorkspaceRefsPath, boundary.cockpitListWorkspaceRefs(features.Cockpit))
 	mux.HandleFunc(cockpitWatchPath, boundary.cockpitWatch(features.CockpitEvents))
 	mux.HandleFunc(cockpitFocusPath, boundary.cockpitFocus(features.CockpitEvents))
-	budget := connect.WithInterceptors(productBudget{boundary: boundary})
+	budget := connect.WithInterceptors(requestObservationInterceptor{boundary: boundary}, productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
 	if features.Push != nil {
 		h := *features.Push
@@ -132,5 +133,5 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		path, handler = gulv2connect.NewDiagnosticsServiceHandler(&h, opts...)
 		mux.Handle(path, handler)
 	}
-	return boundary.Protect(mux), nil
+	return ObserveHTTP(nil, boundary.Protect(mux)), nil
 }

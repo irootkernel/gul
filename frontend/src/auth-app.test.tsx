@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import {AuthenticatedApp, LoginForm} from "./auth-app";
+import {AuthenticatedApp, AuthRejectionNotice, LoginForm} from "./auth-app";
 import {AuthFailure, type AuthClient} from "./auth-client";
 
 describe("authentication presentation", () => {
@@ -18,5 +18,25 @@ describe("authentication presentation", () => {
     expect(html).not.toContain("username");
     expect(html).not.toContain('value="');
     expect(new AuthFailure("credentials").message).toBe("Gul authentication failed");
+  });
+  test("displays transient 401 correlation metadata on sign-in screen without leaking secrets", () => {
+    const html = renderToStaticMarkup(
+      <AuthRejectionNotice
+        locale="ko"
+        rejection={{
+          operation: "cockpit.Invoke",
+          status: 401,
+          code: "session_required",
+          reason: "session_missing",
+          request_id: "11111111-2222-3333-4444-555555555555",
+          source: "api",
+        }}
+      />,
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("11111111-2222-3333-4444-555555555555");
+    expect(html).toContain("401");
+    expect(html).toContain("session_required");
+    expect(html).toContain("session_missing");
   });
 });

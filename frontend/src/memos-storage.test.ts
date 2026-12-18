@@ -166,7 +166,12 @@ test("R2-20 persists pending record BEFORE dispatch, survives tab reload, blocks
     payload: {projectId: projId, title: "Durable Note", body: "Full text"},
   }, new AbortController().signal);
 
-  expect(first).toEqual({kind: "uncertain", code: "", reason: "network"});
+  expect(first).toEqual({
+    kind: "uncertain",
+    code: "",
+    reason: "network",
+    errorMeta: {operation: "sorage.memo.add", code: "unavailable", source: "client"},
+  });
   expect(observedStorageDuringAdd).not.toBeNull();
   const persistedDuringCall = JSON.parse(observedStorageDuringAdd!);
   expect(persistedDuringCall.active.installationId).toBe(instA);
@@ -223,7 +228,10 @@ test("R2-20 replay-only MEMO_REPLAY_UNAVAILABLE (real sorage v0.1.6) stays uncer
       if (mode === "fail") return Response.json({code: "INTERNAL_ERROR", class: "operator_repair"}, {status: 500});
       if (mode === "replay_unavailable") {
         expect(input.recover).toBe(true);
-        return Response.json({code: "MEMO_REPLAY_UNAVAILABLE", class: "reconcile"}, {status: 409});
+        return Response.json(
+          {code: "MEMO_REPLAY_UNAVAILABLE", class: "reconcile"},
+          {status: 409, headers: {"X-Gul-Request-Id": "77777777-8888-9999-aaaa-bbbbbbbbbbbb"}},
+        );
       }
       if (mode === "not_found") {
         expect(input.recover).toBe(true);
@@ -272,7 +280,19 @@ test("R2-20 replay-only MEMO_REPLAY_UNAVAILABLE (real sorage v0.1.6) stays uncer
   // Real sorage v0.1.6 missing/expired replay response: 409 MEMO_REPLAY_UNAVAILABLE -> MUST stay uncertain!
   mode = "replay_unavailable";
   const r1 = await controller.recoverPending(client, signal);
-  expect(r1).toEqual({kind: "uncertain", code: "MEMO_REPLAY_UNAVAILABLE", reason: "replay_unavailable"});
+  expect(r1).toEqual({
+    kind: "uncertain",
+    code: "MEMO_REPLAY_UNAVAILABLE",
+    reason: "replay_unavailable",
+    errorMeta: {
+      operation: "sorage.memo.add",
+      status: 409,
+      code: "MEMO_REPLAY_UNAVAILABLE",
+      reason: "reconcile_required",
+      request_id: "77777777-8888-9999-aaaa-bbbbbbbbbbbb",
+      source: "api",
+    },
+  });
   expect(controller.getSnapshot().record.active?.status).toBe("uncertain");
   expect(controller.getSnapshot().writeBlocked).toBe(true);
 
@@ -494,7 +514,7 @@ test("R2-20 definitive first-execute 409 conflict clears pending record while pr
     payload: {expectedRowVersion: 2, title: "My Edited Title"},
   }, new AbortController().signal);
 
-  expect(res).toEqual({kind: "refused", failure: "conflict", code: "ROW_VERSION_CONFLICT", conflict: true});
+  expect(res).toMatchObject({kind: "refused", failure: "conflict", code: "ROW_VERSION_CONFLICT", conflict: true});
   expect(controller.getSnapshot().writeBlocked).toBe(false);
   expect(controller.getSnapshot().record.active).toBeNull();
   // Sparse draft MUST remain preserved!

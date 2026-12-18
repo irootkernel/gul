@@ -2,6 +2,7 @@ package deployment
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -107,5 +108,36 @@ func TestValidateServeStatusImplicitProxyPort(t *testing.T) {
 				t.Fatalf("ValidateServeStatus() = %v, want error %t", err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestValidateServeDisabledCatchesServices(t *testing.T) {
+	targetingService := []byte(`{"TCP":{},"Web":{},"Services":{"svc:gul":{"Web":{"svc.tail123.ts.net:443":{"Handlers":{"/":{"Proxy":"https+insecure://127.0.0.1:17424"}}}}}}}`)
+	if err := ValidateServeDisabled(targetingService, 17424); !errors.Is(err, ErrServeStaleWhenDisabled) {
+		t.Fatalf("expected ErrServeStaleWhenDisabled for Service proxy, got %v", err)
+	}
+	tcpForwardService := []byte(`{"Services":{"svc:gul":{"TCP":{"443":{"TCPForward":"127.0.0.1:17424"}}}}}`)
+	if err := ValidateServeDisabled(tcpForwardService, 17424); !errors.Is(err, ErrServeStaleWhenDisabled) {
+		t.Fatalf("expected ErrServeStaleWhenDisabled for Service TCPForward, got %v", err)
+	}
+	unrelatedService := []byte(`{"Services":{"svc:other":{"Web":{"other.tail123.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}}}}}`)
+	if err := ValidateServeDisabled(unrelatedService, 17424); err != nil {
+		t.Fatalf("unrelated Service rejected: %v", err)
+	}
+	malformedService := []byte(`{"Services":{"svc:broken":null}}`)
+	if err := ValidateServeDisabled(malformedService, 17424); !errors.Is(err, ErrServeStatusInvalid) {
+		t.Fatalf("expected ErrServeStatusInvalid for null Service, got %v", err)
+	}
+	wrongTypeService := []byte(`{"Services":{"svc:broken":{"TCP":42}}}`)
+	if err := ValidateServeDisabled(wrongTypeService, 17424); !errors.Is(err, ErrServeStatusInvalid) {
+		t.Fatalf("expected ErrServeStatusInvalid for non-object TCP in Service, got %v", err)
+	}
+	staticText := []byte(`{"Web":{"svc.tail123.ts.net:443":{"Handlers":{"/":{"Text":"http://127.0.0.1:17424"}}}},"Services":{"svc:text":{"Web":{"svc.tail123.ts.net:443":{"Handlers":{"/":{"Text":"127.0.0.1:17424"}}}}}}}`)
+	if err := ValidateServeDisabled(staticText, 17424); err != nil {
+		t.Fatalf("static Text content falsely rejected: %v", err)
+	}
+	nestedForeground := []byte(`{"Foreground":{"sess":{"Foreground":{"inner":{"TCP":{"443":{"TCPForward":"127.0.0.1:17424"}}}}}}}`)
+	if err := ValidateServeDisabled(nestedForeground, 17424); !errors.Is(err, ErrServeStaleWhenDisabled) {
+		t.Fatalf("expected ErrServeStaleWhenDisabled for nested Foreground, got %v", err)
 	}
 }

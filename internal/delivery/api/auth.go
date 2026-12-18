@@ -181,7 +181,17 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		deny := func(err error) {
+		var source ingress
+		deny := func(reason string, err error) {
+			code, defaultReason := classifyConnectError(err)
+			if reason == "" {
+				reason = defaultReason
+			}
+			ingressClass := source
+			if ingressClass == "" {
+				ingressClass = sourceFromRequest(b, r)
+			}
+			ObserveRejection(r.Context(), code, reason, string(ingressClass))
 			if r.URL.Path == libraryOpenPath && connect.CodeOf(err) == connect.CodePermissionDenied {
 				w.Header().Set(libraryOpenDispatchedHeader, "false")
 			}
@@ -190,39 +200,40 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				return
 			}
 			if IsLibraryConsole(r.URL.Path) {
-				denyConsoleAuth(w, err)
+				denyConsoleAuth(w, r, err)
 				return
 			}
 			_ = connect.NewErrorWriter().Write(w, r, err)
 		}
 		origins := r.Header.Values("Origin")
 		if r.TLS == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.URL.ForceQuery || !fetchMetadata(r.Header, true) || len(origins) != 1 || !b.origins[origins[0]] || !slices.Equal(r.Header.Values(BrowserHeader), []string{"1"}) {
-			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
+			deny("browser_boundary_denied", accessError(connect.CodePermissionDenied, "browser request denied"))
 			return
 		}
 		u, _ := url.Parse(origins[0])
 		if r.Host != u.Host {
-			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
+			deny("browser_boundary_denied", accessError(connect.CodePermissionDenied, "browser request denied"))
 			return
 		}
-		var source ingress
 		if origins[0] == b.localOrigin && DirectLoopbackTLS(r) {
 			source = localIngress
 		} else if verified, _ := r.Context().Value(verifiedServeKey{}).(bool); verified && origins[0] != b.localOrigin {
 			source = remoteIngress
 		} else {
-			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
+			deny("browser_boundary_denied", accessError(connect.CodePermissionDenied, "browser request denied"))
 			return
 		}
+		SetIngressClass(r.Context(), string(source))
 		token, err := cookieToken(r)
 		if err != nil {
-			deny(accessError(connect.CodeUnauthenticated, "session unavailable"))
+			deny("session_unauthenticated", accessError(connect.CodeUnauthenticated, "session unavailable"))
 			return
 		}
 		desktop := r.Header.Values(DesktopHeader)
 		if source == localIngress && len(desktop) == 1 && auth.ValidSecret(desktop[0]) &&
 			subtle.ConstantTimeCompare([]byte(desktop[0]), []byte(b.desktopSecret)) == 1 {
 			source = desktopIngress
+			SetIngressClass(r.Context(), string(source))
 		}
 		r.Header.Del(DesktopHeader)
 		state := &authRequest{owner: b, token: token, ingress: source, origin: origins[0]}
@@ -236,7 +247,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			}
 			b.mu.Unlock()
 			if !allowed {
-				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later")))
+				deny("rate_limited", connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later")))
 				return
 			}
 			if r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
@@ -248,7 +259,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				b.mu.Unlock()
 				r.Header.Del(SetupHeader)
 				if state.grant == nil {
-					deny(authError(auth.ErrSetupDenied))
+					deny("setup_denied", authError(auth.ErrSetupDenied))
 					return
 				}
 			}
@@ -258,7 +269,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			allowed := b.controlWindow.allow(b.now(), 120)
 			b.mu.Unlock()
 			if !allowed {
-				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
+				deny("rate_limited", connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
 				return
 			}
 		case gulv2connect.AuthServiceLogoutProcedure:
@@ -266,20 +277,20 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			allowed := b.controlWindow.allow(b.now(), 120)
 			b.mu.Unlock()
 			if !allowed {
-				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
+				deny("rate_limited", connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
 				return
 			}
 			if token != "" && !matchesCSRF(r, token) {
-				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
+				deny("csrf_denied", accessError(connect.CodePermissionDenied, "browser request denied"))
 				return
 			}
 		default:
 			if token == "" {
-				deny(accessError(connect.CodeUnauthenticated, "authentication required"))
+				deny("session_unauthenticated", accessError(connect.CodeUnauthenticated, "authentication required"))
 				return
 			}
 			if !matchesCSRF(r, token) {
-				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
+				deny("csrf_denied", accessError(connect.CodePermissionDenied, "browser request denied"))
 				return
 			}
 			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
@@ -302,7 +313,14 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			}
 			bound, release, err := b.Sessions.Bind(bindingCtx, token, stream)
 			if err != nil {
-				deny(authError(err))
+				switch {
+				case errors.Is(err, auth.ErrSessionCapacity):
+					deny("session_capacity_exceeded", authError(err))
+				case errors.Is(err, auth.ErrUnavailable):
+					deny("session_unavailable", authError(err))
+				default:
+					deny("", authError(err))
+				}
 				return
 			}
 			defer release()
@@ -326,6 +344,16 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 func matchesCSRF(r *http.Request, token string) bool {
 	values := r.Header.Values(CSRFHeader)
 	return len(values) == 1 && subtle.ConstantTimeCompare([]byte(values[0]), []byte(auth.CSRFToken(token))) == 1
+}
+
+func sourceFromRequest(b *BrowserBoundary, r *http.Request) ingress {
+	if verified, _ := r.Context().Value(verifiedServeKey{}).(bool); verified {
+		return remoteIngress
+	}
+	if b != nil && r.TLS != nil && r.Host == strings.TrimPrefix(b.localOrigin, "https://") && DirectLoopbackTLS(r) {
+		return localIngress
+	}
+	return ""
 }
 
 // GrantNativeDesktop is host-only. Only the pinned native attachment may carry

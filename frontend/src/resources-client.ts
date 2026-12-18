@@ -1,4 +1,5 @@
 import {InvokeQueueFull, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, text, type CockpitFocus, type CockpitRequest, type HaepariArguments} from "./platform/library-transport";
 import {
   parseEventsPage, parseJob, parseJobs, parseLocks, parseMore, parseObservedAt, parsePage, parseResources, ShapeError,
@@ -9,7 +10,9 @@ import {
 // request names one admitted read; failures are classified by their class,
 // with the HTTP status as the fallback.
 export type ReadFailure = "unavailable" | "denied" | "incompatible" | "busy" | "cursorUnavailable" | "cursorInvalid" | "resultGone" | "targetMissing";
-export type ReadOutcome<T> = {ok: true; value: T; observedAt: string; next?: string} | {ok: false; failure: ReadFailure};
+export type ReadOutcome<T> =
+  | {ok: true; value: T; observedAt: string; next?: string}
+  | {ok: false; failure: ReadFailure; errorMeta?: ObservedErrorMetadata | undefined};
 export type ListPage<T> = {rows: T[]; more: boolean; now?: string | null};
 
 const jobID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -35,17 +38,28 @@ export function classifyFailure(status: number, body: Record<string, unknown> | 
   return "unavailable";
 }
 
-async function settle<T>(response: Promise<Response>, parse: (data: Record<string, unknown>) => T, signal: AbortSignal): Promise<ReadOutcome<T>> {
+async function settle<T>(
+  response: Promise<Response>,
+  parse: (data: Record<string, unknown>) => T,
+  signal: AbortSignal,
+  operation: string,
+): Promise<ReadOutcome<T>> {
   let reply: Response;
   try {
     reply = await response;
   } catch (error) {
     if (signal.aborted) throw error;
-    return {ok: false, failure: error instanceof InvokeQueueFull ? "busy" : "unavailable"};
+    return {
+      ok: false,
+      failure: error instanceof InvokeQueueFull ? "busy" : "unavailable",
+      errorMeta: {operation, code: error instanceof InvokeQueueFull ? "busy" : "unavailable", source: "client"},
+    };
   }
   const body = object(await reply.json().catch(() => null));
   signal.throwIfAborted();
-  if (!reply.ok) return {ok: false, failure: classifyFailure(reply.status, body)};
+  if (!reply.ok) {
+    return {ok: false, failure: classifyFailure(reply.status, body), errorMeta: extractResponseErrorMetadata(reply, operation, body)};
+  }
   try {
     const observedAt = parseObservedAt(body?.observed_at);
     if (body?.state === "empty") return {ok: true, value: parse({}), observedAt};
@@ -54,7 +68,10 @@ async function settle<T>(response: Promise<Response>, parse: (data: Record<strin
     const next = parsePage(body?.page);
     return {ok: true, value: parse(data), observedAt, ...(next ? {next} : {})};
   } catch (error) {
-    if (error instanceof ShapeError) return {ok: false, failure: "incompatible"};
+    if (error instanceof ShapeError) {
+      const base = extractResponseErrorMetadata(reply, operation, body);
+      return {ok: false, failure: "incompatible", errorMeta: {...base, code: "incompatible"}};
+    }
     throw error;
   }
 }
@@ -66,12 +83,12 @@ export function createResourcesClient(queue: CockpitInvokeQueue, request: Cockpi
     resources(signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<Resource>>> {
       const args: HaepariArguments = {query: listQuery(cursor)};
       return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "resources.list", arguments: args}, signal),
-        data => ({rows: parseResources(data), more: parseMore(data)}), signal);
+        data => ({rows: parseResources(data), more: parseMore(data)}), signal, "haepari.resources.list");
     },
     jobs(all: boolean, signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<Job>>> {
       const args: HaepariArguments = {query: listQuery(cursor, all ? {} : {active: "1"})};
       return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "jobs.list", arguments: args}, signal),
-        data => ({rows: parseJobs(data), more: parseMore(data)}), signal);
+        data => ({rows: parseJobs(data), more: parseMore(data)}), signal, "haepari.jobs.list");
     },
     locks(signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<LockRequest>>> {
       const args: HaepariArguments = {query: listQuery(cursor, {active: "1"})};
@@ -80,15 +97,15 @@ export function createResourcesClient(queue: CockpitInvokeQueue, request: Cockpi
           const now = data.now;
           if (now !== undefined && now !== null && typeof now !== "string") throw new ShapeError("now");
           return {rows: parseLocks(data), more: parseMore(data), now: now ?? null};
-        }, signal);
+        }, signal, "haepari.locks.list");
     },
     inspect(job: string, signal: AbortSignal): Promise<ReadOutcome<Job>> {
       const args: HaepariArguments = {params: {id: job}};
-      return settle(queue.invoke("inspect", {tool: "haepari", operation: "inspect", arguments: args}, signal), parseJob, signal);
+      return settle(queue.invoke("inspect", {tool: "haepari", operation: "inspect", arguments: args}, signal), parseJob, signal, "haepari.inspect");
     },
     events(job: string, after: number, signal: AbortSignal): Promise<ReadOutcome<EventsPage>> {
       const args: HaepariArguments = {params: {id: job}, query: {after: String(after), limit: "1000"}};
-      return settle(queue.invoke("backfill", {tool: "haepari", operation: "events", arguments: args}, signal), parseEventsPage, signal);
+      return settle(queue.invoke("backfill", {tool: "haepari", operation: "events", arguments: args}, signal), parseEventsPage, signal, "haepari.events");
     },
     watch(job: string | undefined, focus: CockpitFocus, signal: AbortSignal) {
       return request("Watch", job ? {tool: "haepari", job, focus} : {tool: "haepari", focus}, signal);

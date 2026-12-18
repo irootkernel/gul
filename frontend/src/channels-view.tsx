@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore} from "react";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {channelsCopy as copy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -57,6 +58,7 @@ export type ChannelListState = {
   loadingMore: boolean;
   stale: boolean;
   observedAt?: string | undefined;
+  error?: ObservedErrorMetadata | undefined;
 };
 
 export type ChannelDetailState = {
@@ -65,6 +67,7 @@ export type ChannelDetailState = {
   channel?: ChannelDetail | undefined;
   stale: boolean;
   refreshing: boolean;
+  error?: ObservedErrorMetadata | undefined;
 };
 
 export type ChannelMessagesState = {
@@ -73,6 +76,7 @@ export type ChannelMessagesState = {
   loadingMore: boolean;
   hasMore: boolean;
   ended: boolean;
+  error?: ObservedErrorMetadata | undefined;
 };
 
 export type ChannelsNotice = "cursorReset" | "newUpdates";
@@ -162,6 +166,7 @@ export type ChannelsObservationProps = {
   onRefreshDetail: () => void;
   onMessageFilterChange: (next: ChannelMessageFilters) => void;
   onMoreMessages: () => void;
+  toolsError?: ObservedErrorMetadata | undefined;
 };
 
 export function ChannelsObservation({
@@ -181,6 +186,7 @@ export function ChannelsObservation({
   onRefreshDetail,
   onMessageFilterChange,
   onMoreMessages,
+  toolsError,
 }: ChannelsObservationProps) {
   const stateFilterId = useId();
   const msgScopeId = useId();
@@ -221,7 +227,9 @@ export function ChannelsObservation({
     </header>
 
     <div aria-live="polite" className="handoffs-banner">
-      {area !== "ready" && <p className="read-banner" role="status" data-channels-area={area}>{copy.state[area]}</p>}
+      {area !== "ready" && ((area === "unavailable" || area === "denied" || area === "incompatible" || area === "busy")
+        ? <div data-channels-area={area}><ErrorCard message={copy.state[area]} error={area === "unavailable" && toolsError ? toolsError : watch.error} className="read-banner" /></div>
+        : <p className="read-banner" role="status" data-channels-area={area}>{copy.state[area]}</p>)}
       <p className="handoffs-notice" data-channels-readonly="true">{copy.readOnlyNotice}</p>
       <ResyncNotice resyncing={watch.resyncing} resyncedAt={watch.resyncedAt} />
       {notice && <p className="read-banner" role="status" data-channels-notice={notice}>{copy.notices[notice]}</p>}
@@ -250,7 +258,7 @@ export function ChannelsObservation({
           {list.status === "loading" && list.items.length === 0 && <p role="status">{copy.state.loading}</p>}
           {list.status === "empty" && <p className="handoffs-notice" data-channels-empty="true">{copy.empty}</p>}
           {(list.status === "unavailable" || list.status === "denied" || list.status === "incompatible" || list.status === "busy") &&
-            <p className="read-banner" role="alert">{copy.state[list.status]}</p>}
+            <ErrorCard message={copy.state[list.status]} error={list.error} className="read-banner" />}
 
           {list.items.length > 0 && <ul className="handoffs-list">
             {list.items.map(item => {
@@ -302,11 +310,8 @@ export function ChannelsObservation({
             </header>
 
             {detail.status === "loading" && !activeChannel && <p role="status">{copy.detail.loading}</p>}
-            {detail.status === "targetMissing" && <p className="read-banner" role="alert">{copy.detail.targetMissing}</p>}
-            {detail.status === "unavailable" && <p className="read-banner" role="alert">{copy.detail.unavailable}</p>}
-            {detail.status === "denied" && <p className="read-banner" role="alert">{copy.detail.denied}</p>}
-            {detail.status === "incompatible" && <p className="read-banner" role="alert">{copy.detail.incompatible}</p>}
-            {detail.status === "busy" && <p className="read-banner" role="status">{copy.detail.busy}</p>}
+            {(detail.status === "targetMissing" || detail.status === "unavailable" || detail.status === "denied" || detail.status === "incompatible" || detail.status === "busy") &&
+              <ErrorCard message={copy.detail[detail.status]} error={detail.error} className="read-banner" />}
             {detail.stale && <p className="read-banner" role="status" data-channel-stale="true">{copy.detail.staleNotice}</p>}
 
             {activeChannel && <>
@@ -390,10 +395,10 @@ export function ChannelsObservation({
 
                 {messages.status === "loading" && messages.items.length === 0 && <p role="status">{copy.detail.messagesLoading}</p>}
                 {messages.status === "empty" && <p className="handoffs-notice" data-channel-messages-empty="true">{copy.detail.messagesEmpty}</p>}
-                {messages.status === "denied" && <p className="read-banner" role="alert">{copy.detail.messagesDenied}</p>}
-                {messages.status === "busy" && <p className="read-banner" role="status">{copy.detail.messagesBusy}</p>}
+                {messages.status === "denied" && <ErrorCard message={copy.detail.messagesDenied} error={messages.error} className="read-banner" />}
+                {messages.status === "busy" && <ErrorCard message={copy.detail.messagesBusy} error={messages.error} className="read-banner" />}
                 {(messages.status === "unavailable" || messages.status === "incompatible" || messages.status === "error") &&
-                  <p className="read-banner" role="alert">{copy.detail.messagesError}</p>}
+                  <ErrorCard message={copy.detail.messagesError} error={messages.error} className="read-banner" />}
 
                 {messages.items.length > 0 && <ol className="handoffs-events" data-channel-messages="">
                   {messages.items.map(msg => (
@@ -461,6 +466,7 @@ export function ChannelsView({
   clients,
   sharedWatch,
   sharedHealth,
+  sharedToolsError,
   sharedCheckHealth,
   listPageLimit = DEFAULT_CHANNEL_PAGE_LIMIT,
   messagePageLimit = DEFAULT_CHANNEL_MESSAGE_LIMIT,
@@ -468,6 +474,7 @@ export function ChannelsView({
   clients: ReadClients;
   sharedWatch?: HandoffsWatch | undefined;
   sharedHealth?: ToolHealthState | undefined;
+  sharedToolsError?: ObservedErrorMetadata | undefined;
   sharedCheckHealth?: ((force?: boolean) => void) | undefined;
   listPageLimit?: number;
   messagePageLimit?: number;
@@ -476,6 +483,9 @@ export function ChannelsView({
   const ownTools = useToolHealth(clients, "sorage", undefined, {manual: true});
   const ownHealth = toolHealthState(ownTools, "sorage");
   const health = sharedHealth ?? ownHealth;
+  const toolsError = sharedToolsError ?? (ownTools.isError
+    ? extractConnectErrorMetadata(ownTools.error, "gul.v2.SettingsService/ListTools")
+    : undefined);
 
   const lastHealthCheck = useRef(Number.NEGATIVE_INFINITY);
   const {refetch} = ownTools;
@@ -615,6 +625,7 @@ export function ChannelsView({
         loadingMore: false,
         stale: superseded,
         observedAt: observedAt ?? new Date().toISOString(),
+        error: undefined,
       });
       return;
     }
@@ -624,6 +635,7 @@ export function ChannelsView({
       status,
       loadingMore: false,
       stale: prev.items.length > 0,
+      error: outcome.errorMeta,
     }));
   }, [client, listPageLimit]);
 
@@ -660,6 +672,7 @@ export function ChannelsView({
           loadingMore: false,
           hasMore: batch.length >= messagePageLimit,
           ended: batch.length > 0 && batch.length < messagePageLimit,
+          error: undefined,
         });
       } else {
         setMessages(prev => {
@@ -673,6 +686,7 @@ export function ChannelsView({
             loadingMore: false,
             hasMore,
             ended: !hasMore,
+            error: undefined,
           };
         });
       }
@@ -684,6 +698,7 @@ export function ChannelsView({
       status,
       loadingMore: false,
       hasMore: false,
+      error: outcome.errorMeta,
     }));
   }, [client, messagePageLimit]);
 
@@ -720,6 +735,7 @@ export function ChannelsView({
           ...(prev?.channelKey === channelKey && prev.channel ? {channel: prev.channel} : {}),
           stale: true,
           refreshing: false,
+          error: detailOut.errorMeta,
         }));
         return;
       }
@@ -731,6 +747,7 @@ export function ChannelsView({
         channel: ch,
         stale: superseded,
         refreshing: false,
+        error: undefined,
       });
     } finally {
       if (gen === detailGenRef.current) {
@@ -960,5 +977,6 @@ export function ChannelsView({
     onRefreshDetail={handleRefreshDetail}
     onMessageFilterChange={handleMessageFilterChange}
     onMoreMessages={handleMoreMessages}
+    toolsError={toolsError}
   />;
 }

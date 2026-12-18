@@ -1,7 +1,8 @@
 import {createHaeryongClient, createPositionSaver, readLibraryBootstrap, resumeLibrarySelection, trackLibraryScroll, LibraryReadError, type ReaderBootstrap} from "./library/client";
+import {ErrorCard, extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
 import {useEffect, useRef, useState, type MouseEvent} from "react";
-import {libraryNativeAction, navigateLibrarySave, prepareLibraryBlob, type LibraryRequest} from "./platform/library-transport";
+import {LibraryAttachmentError, libraryNativeAction, navigateLibrarySave, prepareLibraryBlob, type LibraryRequest} from "./platform/library-transport";
 import {libraryContexts, LibraryViewerChannel, librarySandbox, openRejectedWithoutSession, selectViewerLocation, waitForLibraryClose} from "./library-viewer";
 import {consoleFragment, consolePage, k2Id, libraryConsoleBase, libraryId, libraryLogicalRoute, librarySelection, libraryViewURL, type LibrarySelection} from "./read-router";
 
@@ -50,14 +51,18 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
   const openUncertain = useRef(false);
   const pendingClose = useRef<SessionKey>(undefined);
   const closing = useRef<Promise<boolean>>(undefined);
+  const lastCloseError = useRef<ObservedErrorMetadata>(undefined);
   const navigating = useRef(false);
   const generation = useRef(0);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
-  const [message, setMessage] = useState("");
+  const [errorCard, setErrorCard] = useState<{message: string; meta?: ObservedErrorMetadata | undefined} | undefined>();
+  const setMessage = (msg: string, meta?: ObservedErrorMetadata) => setErrorCard(msg ? {message: msg, ...(meta ? {meta} : {})} : undefined);
   const [region, setRegion] = useState("");
   const [positionState, setPositionState] = useState<"saved" | "conflict" | "uncertain">();
+  const [positionError, setPositionError] = useState<ObservedErrorMetadata | undefined>();
   const [scrollState, setScrollState] = useState<"saved" | "conflict" | "uncertain">();
+  const [scrollError, setScrollError] = useState<ObservedErrorMetadata | undefined>();
   const [retryScroll, setRetryScroll] = useState<() => void>();
   const [bootstrap, setBootstrap] = useState<ReaderBootstrap>();
   const [blob, setBlob] = useState<{url: string; name: string}>();
@@ -86,7 +91,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         }
         setBootstrap(result);
       }).catch(error => {
-        if (!controller.signal.aborted) setMessage(error instanceof LibraryReadError ? libraryCopy[error.state] : libraryCopy.unavailable);
+        if (!controller.signal.aborted) setMessage(error instanceof LibraryReadError ? libraryCopy[error.state] : libraryCopy.unavailable, error instanceof LibraryReadError ? error.metadata : undefined);
       });
     }
     return () => controller.abort();
@@ -118,8 +123,12 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         setBlobFile(file);
       }
     } catch (error) {
-      if (!signal.aborted) setMessage(error instanceof Error && error.message === "library download too large"
-        ? libraryCopy.downloadLimit : libraryCopy.downloadFailed);
+      if (!signal.aborted) {
+        const msg = error instanceof Error && error.message === "library download too large"
+          ? libraryCopy.downloadLimit
+          : libraryCopy.downloadFailed;
+        setMessage(msg, error instanceof LibraryAttachmentError ? error.metadata : undefined);
+      }
     } finally {
       if (!signal.aborted) setSaving(false);
     }
@@ -132,8 +141,8 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     try {
       const next = await readLibraryBootstrap(request, pick, signal, cursor);
       if (!signal.aborted) setBootstrap(before => before && {...next, files: [...before.files, ...next.files]});
-    } catch {
-      if (!signal.aborted) setMessage(libraryCopy.unavailable);
+    } catch (error) {
+      if (!signal.aborted) setMessage(error instanceof LibraryReadError ? libraryCopy[error.state] : libraryCopy.unavailable, error instanceof LibraryReadError ? error.metadata : undefined);
     } finally {
       if (!signal.aborted) setSaving(false);
     }
@@ -153,20 +162,28 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
           location.reload();
         } else location.assign(url);
       });
-    } catch {
-      if (!signal.aborted) setMessage(copy.uncertain);
+    } catch (error) {
+      if (!signal.aborted) setMessage(copy.uncertain, error instanceof LibraryReadError ? error.metadata : undefined);
     }
   }
 
   function closePending() {
     const key = pendingClose.current;
     if (!key) return Promise.resolve(true);
-    closing.current ??= request("Close", key, {keepalive: true, signal: AbortSignal.timeout(5000)})
-      .then(response => {
-        if (response.status !== 204) return false;
-        pendingClose.current = undefined;
-        return true;
-      }).catch(() => false).finally(() => {closing.current = undefined;});
+    if (!closing.current) {
+      lastCloseError.current = undefined;
+      closing.current = request("Close", key, {keepalive: true, signal: AbortSignal.timeout(5000)})
+        .then(async response => {
+          if (response.status !== 204) {
+            const body = await response.json().catch(() => null);
+            lastCloseError.current = extractResponseErrorMetadata(response, "library.Close", body);
+            return false;
+          }
+          lastCloseError.current = undefined;
+          pendingClose.current = undefined;
+          return true;
+        }).catch(() => false).finally(() => {closing.current = undefined;});
+    }
     return closing.current;
   }
 
@@ -186,7 +203,9 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     setReady(false);
     setRegion("");
     setPositionState(undefined);
+    setPositionError(undefined);
     setScrollState(undefined);
+    setScrollError(undefined);
     setRetryScroll(undefined);
     return closeKey(captured.key);
   }
@@ -197,10 +216,10 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     return waitForLibraryClose(completion, opening.current, () => openUncertain.current || pendingClose.current !== undefined);
   }
 
-  function expired(captured: Active) {
+  function expired(captured: Active, reason?: string, meta?: ObservedErrorMetadata) {
     if (active.current !== captured) return;
     void retire(captured);
-    setMessage("뷰어 연결이 종료되었습니다. 다시 열어 주세요.");
+    setMessage("뷰어 연결이 종료되었습니다. 다시 열어 주세요.", meta ?? (reason ? {source: "iframe", reason} : undefined));
   }
 
   function schedule(captured: Active, at?: number) {
@@ -216,13 +235,18 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
   function renew(captured: Active): Promise<void> {
     if (active.current !== captured) return Promise.resolve();
     captured.revalidating ??= (async () => {
+      let failureMeta: ObservedErrorMetadata | undefined;
       try {
         const response = await request("Renew", captured.key, {signal: AbortSignal.any([captured.abort.signal, AbortSignal.timeout(5000)])});
-        if (!response.ok) throw new Error("lease denied");
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          failureMeta = extractResponseErrorMetadata(response, "library.Renew", body);
+          throw new Error("lease denied");
+        }
         const renewed = await response.json();
         if (renewed.state !== "active" || renewed.session_id !== captured.key.session_id) throw new Error("lease binding changed");
         if (active.current === captured) schedule(captured, renewed.lease_expires_at === undefined ? undefined : Date.parse(renewed.lease_expires_at));
-      } catch { expired(captured); }
+      } catch { expired(captured, undefined, failureMeta); }
     })().finally(() => {delete captured.revalidating;});
     return captured.revalidating;
   }
@@ -269,7 +293,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     const key = contentKey();
     if (!initial || !key || saving || active.current || opening.current || openUncertain.current || navigating.current || !container.current) return;
     if (pendingClose.current && !await closePending()) {
-      setMessage("뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.");
+      setMessage("뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.", lastCloseError.current);
       return;
     }
     if (active.current || opening.current || openUncertain.current || navigating.current || !container.current) return;
@@ -284,7 +308,8 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
           content_origins_key: key}, {signal: AbortSignal.timeout(10000)});
         if (response.status !== 201) {
           const failure = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
-          if (!openRejectedWithoutSession(response, failure?.code)) throw new Error("open outcome unknown");
+          const meta = extractResponseErrorMetadata(response, "/gul.v2.Library/Open", failure);
+          if (!openRejectedWithoutSession(response, failure?.code)) throw new LibraryReadError("unavailable", failure?.code ?? "", response.status, meta);
           openUncertain.current = false;
           if (run !== generation.current) return;
           if (response.status === 401) {
@@ -292,14 +317,14 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
             return;
           }
           if (failure?.code === "renderer_bind_conflict") {
-            setMessage(libraryCopy.rendererConflict);
+            setMessage(libraryCopy.rendererConflict, meta);
             return;
           }
           if (["stale_content_origins", "renderer_remote_unmapped"].includes(failure?.code)) {
             window.location.reload();
           } else {
             setMessage(failure?.code === "renderer_tailnet_first_required" ? libraryCopy.remoteFirst :
-              response.status === 429 ? libraryCopy.busy : "Library 문서를 열 수 없습니다.");
+              response.status === 429 ? libraryCopy.busy : "Library 문서를 열 수 없습니다.", meta);
           }
           return;
         }
@@ -333,7 +358,12 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         const html = /\.html?$/i.test(pick.page);
         const savePosition = k2Id(pick.version) ?
           createPositionSaver(createHaeryongClient(request,pick.workspace,abort.signal),pick.version,
-            state => {if(!abort.signal.aborted) setPositionState(state);}) : undefined;
+            (state, meta) => {
+              if (!abort.signal.aborted) {
+                setPositionState(state);
+                setPositionError(state === "saved" ? undefined : meta);
+              }
+            }) : undefined;
         const channel = new LibraryViewerChannel({
           frame: frameWindow, origin: opened.render_origin, document: pick.document, version: pick.version, firstPage: pick.page,
           logicalRoute: location.origin + libraryLogicalRoute(pick),
@@ -362,24 +392,26 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
           },
           positioned: (binding, signal) => {
             setScrollState(undefined);
+            setScrollError(undefined);
             setRetryScroll(undefined);
             const restoreResume = resumePending && binding.page_path === pick.page && liveLocation.query === pick.query;
             resumePending = false;
             void trackLibraryScroll(request, channel, {
               workspace: pick.workspace, document_id: binding.document_id, version_id: binding.version_id,
               session_id: opened.session_id, page: binding.page_path,
-            }, () => liveLocation, signal, (state, retry) => {
+            }, () => liveLocation, signal, (state, retry, meta) => {
               if (!signal.aborted) {
                 setScrollState(state);
+                setScrollError(state === "saved" ? undefined : meta);
                 setRetryScroll(() => retry);
               }
             }, restoreResume);
             if (liveLocation.region) channel.focus(liveLocation.region);
           },
           display: (type, payload) => {
-            if (type === "viewer.error") setMessage("뷰어에서 문제가 발생했습니다.");
+            if (type === "viewer.error") setMessage("뷰어에서 문제가 발생했습니다.", {source: "iframe", reason: "iframe_viewer_error"});
             if (type === "region.selected" || type === "state.changed") setRegion(consoleFragment(payload.region_id) ? payload.region_id : "");
-            if (type === "region.focused" && !payload.focused) setMessage("선택한 영역으로 이동할 수 없습니다.");
+            if (type === "region.focused" && !payload.focused) setMessage("선택한 영역으로 이동할 수 없습니다.", {source: "iframe", reason: "iframe_region_focus_failed"});
           },
         });
         const receive = (event: MessageEvent) => {channel.accept(event);};
@@ -389,7 +421,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
           window.removeEventListener("message", receive);
         }};
         active.current = captured;
-        if (html) handshakeTimer = setTimeout(() => expired(captured), 10000);
+        if (html) handshakeTimer = setTimeout(() => expired(captured, "iframe_handshake_timeout"), 10000);
         submitHandoff(frame, opened, pick);
         if (resume) {
           selection.current = pick;
@@ -397,11 +429,15 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         }
         schedule(captured, Date.parse(opened.lease_expires_at));
         if (active.current === captured) void watch(captured);
-      } catch {
+      } catch (error) {
         if (active.current) await retire(active.current);
         else if (capturedKey) await closeKey(capturedKey);
-        if (run === generation.current) setMessage(openUncertain.current ?
-          "뷰어 연결 상태를 확인할 수 없습니다. 로그아웃한 뒤 다시 열어 주세요." : "Library 문서를 열 수 없습니다.");
+        if (run === generation.current) {
+          const meta = error instanceof LibraryReadError ? error.metadata :
+            error instanceof Error && error.message === "missing frame window" ? {source: "iframe" as const, reason: "iframe_window_unavailable"} : undefined;
+          setMessage(openUncertain.current ?
+            "뷰어 연결 상태를 확인할 수 없습니다. 로그아웃한 뒤 다시 열어 주세요." : "Library 문서를 열 수 없습니다.", meta);
+        }
       }
     })().finally(() => {opening.current = undefined; setBusy(false);});
   }
@@ -441,7 +477,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
       } else {
         navigating.current = false;
         setMessage(openUncertain.current ? "뷰어 연결 상태를 확인할 수 없습니다. 로그아웃한 뒤 다시 열어 주세요."
-          : "뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.");
+          : "뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.", openUncertain.current ? undefined : lastCloseError.current);
       }
     });
   }
@@ -482,15 +518,19 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
       active.current?.channel.focus(region);
     }}>선택 영역으로 이동</button>}
     {ready && <p role="status" data-library-ready>뷰어 연결됨</p>}
-    {positionState && <p role="status">{copy[positionState]}</p>}
-    {scrollState && <p role="status">{copy[scrollState]}</p>}
+    {positionState && (positionError
+      ? <ErrorCard message={copy[positionState]} error={positionError} />
+      : <p role="status">{copy[positionState]}</p>)}
+    {scrollState && (scrollError
+      ? <ErrorCard message={copy[scrollState]} error={scrollError} />
+      : <p role="status">{copy[scrollState]}</p>)}
     {ready && retryScroll && <button type="button" onClick={() => {setRetryScroll(undefined); retryScroll();}}>스크롤 위치 저장</button>}
     {ready && (positionState === "conflict" || positionState === "uncertain") && active.current?.savePosition &&
       <button type="button" onClick={() => {
         const pick = selection.current;
         if (pick) void active.current?.savePosition?.(pick,true);
       }}>{copy.savePosition}</button>}
-    {message && <p role="alert">{message}</p>}
+    {errorCard && <ErrorCard message={errorCard.message} error={errorCard.meta} />}
     <div ref={container} />
   </main>;
 }

@@ -148,7 +148,7 @@ func TestDolgoraeHostRestartOnlyForUnappliedFields(t *testing.T) {
 		t.Run(tc.flag, func(t *testing.T) {
 			saved := startup
 			tc.edit(&saved)
-			if !restartRequired(saved, startup, nil) || restartRequired(saved, startup, map[string]bool{tc.flag: true}) {
+			if !RestartRequired(saved, startup, nil) || RestartRequired(saved, startup, map[string]bool{tc.flag: true}) {
 				t.Fatal("restart decision did not respect explicit flags")
 			}
 		})
@@ -157,7 +157,7 @@ func TestDolgoraeHostRestartOnlyForUnappliedFields(t *testing.T) {
 	saved := startup
 	saved.WorkspaceRoots = []string{"/fixture"}
 	saved.DolgoraeEnabled, saved.DolgoraeAutoStart = &off, &off
-	if restartRequired(saved, startup, nil) {
+	if RestartRequired(saved, startup, nil) {
 		t.Fatal("live Settings required a restart")
 	}
 }

@@ -1,5 +1,5 @@
 import {expect, test} from "bun:test";
-import {prepareLibraryBlob, type LibraryRequest} from "./library-transport";
+import {LibraryAttachmentError, prepareLibraryBlob, type LibraryRequest} from "./library-transport";
 
 const target = {workspace: "scope", version_id: "10000000-0000-0000-0000-000000000001"};
 const headers = {"Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff",
@@ -40,4 +40,27 @@ test("Blob limits reject a known large file before POST and cancel an oversized 
   await expect(prepareLibraryBlob(request, target, {path: "file", size_bytes: limit}, signal)).rejects.toThrow("too large");
   expect(calls).toBe(1);
   expect(cancelled).toBe(true);
+});
+
+test("R18: JSON download rejection preserves LibraryAttachmentError metadata without locked-stream TypeError", async () => {
+  const reqId = "44444444-4290-4290-4290-444444444444";
+  const request: LibraryRequest = async () => Response.json(
+    {code: "rate_limited", class: "retry"},
+    {status: 429, headers: {"X-Gul-Request-Id": reqId}},
+  );
+  let caught: unknown;
+  try {
+    await prepareLibraryBlob(request, target, {path: "file", size_bytes: 10}, new AbortController().signal);
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(LibraryAttachmentError);
+  expect((caught as LibraryAttachmentError).metadata).toEqual({
+    operation: "cockpit.Download",
+    status: 429,
+    code: "rate_limited",
+    reason: "retry_required",
+    request_id: reqId,
+    source: "api",
+  });
 });

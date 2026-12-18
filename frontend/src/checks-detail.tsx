@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from "react";
+import {ErrorCard} from "./components/error-card";
 import {ChecksError, type ChecksClient, type ChecksData, type ChecksReads, type ChecksResult, type ChecksTarget} from "./checks-client";
 import {checksCopy as copy} from "./i18n/ko";
 import {rows, text} from "./platform/library-transport";
@@ -40,7 +41,9 @@ export function ChecksReadNotice({read}: {read: ReadState}) {
   if (read.result?.state === "empty") return <ChecksState state="empty" />;
   if (read.error) {
     const state = [read.error.code, read.error.action].find(value => Object.hasOwn(copy.state, value));
-    return <ChecksState state={state ?? "unavailable"} />;
+    const key = state ?? "unavailable";
+    const label = Object.hasOwn(copy.state, key) ? copy.state[key]! : copy.state.unavailable;
+    return <div data-checks-state={key}><ErrorCard message={label} error={read.error.metadata} /></div>;
   }
   return null;
 }

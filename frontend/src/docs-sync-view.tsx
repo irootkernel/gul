@@ -1,5 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
 import {useCallback, useEffect, useRef, useState} from "react";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {DocsSyncError, docsLogLimit, type DocsSyncClient, type DocsSyncResult} from "./docs-sync-client";
 import {DocsSyncWatch, docsSyncWorktreePageSize, initialDocsSyncWatch, nextDocsSyncSeq, type DocsSyncPollEntry, type DocsSyncWatchState} from "./docs-sync-watch";
 import {cockpitCopy, docsSyncCopy as copy, manualToolCopy, toolRegistryCopy, workflowsCopy as worktreeCopy} from "./i18n/ko";
@@ -206,7 +207,7 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
   client: DocsSyncClient; workspace: string; selected: string; blocked: boolean; polled?: DocsSyncPollEntry | undefined;
 }) {
   const [observation, setObservation] = useState<{read: SanhoRead; result: DocsSyncResult; receivedSeq: number}>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata}>();
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController>(undefined);
   useEffect(() => () => active.current?.abort(), [client]);
@@ -221,8 +222,8 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
     try {
       const result = await client.invoke(workspace, selected, read, signal);
       if (!signal.aborted) setObservation({read, result, receivedSeq: nextDocsSyncSeq()});
-    } catch (error) {
-      if (!signal.aborted) setError(errorMessage(error));
+    } catch (cause) {
+      if (!signal.aborted) setError({message: errorMessage(cause), ...(cause instanceof DocsSyncError && cause.metadata ? {meta: cause.metadata} : {})});
     } finally {
       if (active.current === controller) active.current = undefined;
       if (!signal.aborted) setPending(false);
@@ -277,13 +278,13 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
         onClick={() => void load(displayObservation.read)}>{copy.refresh}</button>}
     </div>
     {pending && <p role="status">{worktreeCopy.loading}</p>}
-    {error && <p className="read-error" role="status">{error}</p>}
+    {error && <ErrorCard message={error.message} error={error.meta} />}
     {banner && <p className="read-banner" role="status">{banner}</p>}
     {displayObservation && <DocsSyncObservation {...displayObservation} />}
   </>;
 }
 
-type InventoryState = {inventory?: Awaited<ReturnType<DocsSyncClient["list"]>>; selected?: string; pending?: boolean; error?: boolean};
+type InventoryState = {inventory?: Awaited<ReturnType<DocsSyncClient["list"]>>; selected?: string; pending?: boolean; error?: boolean; errorMeta?: ObservedErrorMetadata | undefined};
 
 function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; client: DocsSyncClient; workspace: string}) {
   const tools = useToolHealth(clients, "sanho", workspace, {manual: true});
@@ -304,14 +305,14 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
     const controller = new AbortController();
     active.current = controller;
     const {signal} = controller;
-    setView(previous => ({...previous, pending: true, error: false}));
+    setView(previous => ({...previous, pending: true, error: false, errorMeta: undefined}));
     try {
       const inventory = await client.list(workspace, signal);
       if (signal.aborted) return;
       setView(previous => ({inventory, selected: inventory.rows.find(row => row.ref === previous.selected)?.ref ??
         inventory.rows.find(row => row.ref === inventory.current)?.ref ?? inventory.rows[0]?.ref ?? ""}));
-    } catch {
-      if (!signal.aborted) setView(previous => ({...previous, pending: false, error: true}));
+    } catch (cause) {
+      if (!signal.aborted) setView(previous => ({...previous, pending: false, error: true, errorMeta: cause instanceof DocsSyncError ? cause.metadata : undefined}));
     } finally {
       if (active.current === controller) active.current = undefined;
     }
@@ -353,15 +354,17 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
   }, [pollingEnabled, client, workspace, selectedRef, visibleRefsKey, list, watchRestart]);
 
   return <>
-    {state && <p className="read-banner" role="status">{manualToolCopy[state]}</p>}
-    {!state && watchState.status === "incompatible" && <p className="read-banner" role="status">{copy.pollStates.incompatible}</p>}
-    {!state && watchState.status === "unavailable" && <p className="read-banner" role="status">{copy.pollStates.unavailable}</p>}
+    {state && (tools.isError
+      ? <ErrorCard message={manualToolCopy[state]} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
+      : <p className="read-banner" role="status">{manualToolCopy[state]}</p>)}
+    {!state && watchState.status === "incompatible" && <ErrorCard message={copy.pollStates.incompatible} error={watchState.error} />}
+    {!state && watchState.status === "unavailable" && <ErrorCard message={copy.pollStates.unavailable} error={watchState.error} />}
     <div className="checks-controls">
       <button type="button" disabled={tools.isFetching} onClick={() => {void tools.refetch(); setWatchRestart(n => n + 1);}}>{toolRegistryCopy.retry}</button>
       <button type="button" disabled={view.pending} onClick={() => void list()}>{copy.refreshWorktrees}</button>
     </div>
     {view.pending && <p role="status">{worktreeCopy.loading}</p>}
-    {view.error && <p className="read-error" role="status">{copy.worktreesFailed}</p>}
+    {view.error && <ErrorCard message={copy.worktreesFailed} error={view.errorMeta} />}
     {view.inventory?.rows.length === 0 && <p role="status">{copy.noWorktrees}</p>}
     {view.selected && <>
       <label>{worktreeCopy.worktrees} <select value={view.selected} disabled={view.pending}
@@ -393,10 +396,9 @@ export function DocsSyncView({clients, client, workspace, onWorkspaceChange}: {
       </option>)}
     </select></label>
     {workspaces.isPending && <p role="status">{worktreeCopy.loading}</p>}
-    {workspaces.isError && <>
-      <p className="read-error" role="status">{copy.workspacesFailed}</p>
+    {workspaces.isError && <ErrorCard message={copy.workspacesFailed} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")}>
       <button type="button" onClick={() => void workspaces.refetch()}>{worktreeCopy.retry}</button>
-    </>}
+    </ErrorCard>}
     {workspaces.isSuccess && !selected && <p className="read-banner" role="status">
       {workspace ? worktreeCopy.reattach : copy.noWorkspaces}
     </p>}

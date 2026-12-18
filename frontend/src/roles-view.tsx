@@ -2,6 +2,7 @@ import {useEffect, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import type {RoleOption} from "../../api/generated/ts/gul/v2/gul_pb";
 import {approvalPolicyCopy, formatApprovalPolicy, formatDriverName, ko} from "./i18n/ko";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {ReadClients} from "./read-clients";
 import {ReadMarkdown} from "./read-markdown";
 import {writeErrorMessage} from "./read-write";
@@ -71,7 +72,7 @@ export function RolesView({
   const [formInstructions, setFormInstructions] = useState("");
   const [policyDowngraded, setPolicyDowngraded] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const [saveError, setSaveError] = useState<{message: string; meta?: ObservedErrorMetadata | undefined} | null>(null);
   const [saveNotice, setSaveNotice] = useState("");
 
   useEffect(() => {
@@ -121,7 +122,7 @@ export function RolesView({
   function openNewForm() {
     setEditorMode("create");
     setPolicyDowngraded(false);
-    setSaveError("");
+    setSaveError(null);
     setSaveNotice("");
     setFormName("");
     setFormDriver("");
@@ -136,7 +137,7 @@ export function RolesView({
     if (!canEditDetail || !detailMeta || !detailQuery.data) return;
     const isWorkspace = detailMeta.source === "workspace";
     setEditorMode(isWorkspace ? "edit" : "clone");
-    setSaveError("");
+    setSaveError(null);
     setSaveNotice("");
     setFormName(isWorkspace ? detailMeta.name : (workspaceRoleNames.has(detailMeta.name) ? `${detailMeta.name}-local` : detailMeta.name));
     setFormDriver(detailMeta.driver);
@@ -156,7 +157,7 @@ export function RolesView({
   function selectRole(role: RoleOption) {
     setEditorMode("closed");
     setPolicyDowngraded(false);
-    setSaveError("");
+    setSaveError(null);
     setSaveNotice("");
     setSelectedName(role.name);
     setSelectedSource(role.source);
@@ -174,12 +175,12 @@ export function RolesView({
       existingWorkspaceNames: workspaceRoleNames,
     });
     if (validationError) {
-      setSaveError(validationError);
+      setSaveError({message: validationError});
       return;
     }
     const effectivePolicy = formPolicy === "auto_approve_scoped" && !canAutoApprove ? "interactive" : formPolicy;
     setSaveBusy(true);
-    setSaveError("");
+    setSaveError(null);
     setSaveNotice("");
     try {
       const saved = await clients.sessions.saveWorkspaceRole({
@@ -205,7 +206,10 @@ export function RolesView({
       setSaveNotice(ko.roleSavedNotice);
       onSelect?.(activeWorkspaceId, savedName);
     } catch (error) {
-      setSaveError(writeErrorMessage(error));
+      setSaveError({
+        message: writeErrorMessage(error),
+        meta: extractConnectErrorMetadata(error, "sessions.saveWorkspaceRole"),
+      });
     } finally {
       setSaveBusy(false);
     }
@@ -277,10 +281,12 @@ export function RolesView({
 
       {saveNotice && <p className="read-banner" role="status">{saveNotice}</p>}
       {rolesQuery.isError && (
-        <div className="read-error" role="alert">
-          <p>{ko.readError}</p>
+        <ErrorCard
+          message={ko.readError}
+          error={extractConnectErrorMetadata(rolesQuery.error, "sessions.listRoles")}
+        >
           <button type="button" onClick={() => void rolesQuery.refetch()}>{ko.retry}</button>
-        </div>
+        </ErrorCard>
       )}
 
       <div className="cockpit-split">
@@ -318,7 +324,7 @@ export function RolesView({
                   maxLength={64}
                   disabled={saveBusy || editorMode === "edit"}
                   placeholder="reviewer"
-                  onChange={event => {setFormName(event.target.value); setSaveError("");}}
+                  onChange={event => {setFormName(event.target.value); setSaveError(null);}}
                 />
               </label>
               <div className="cockpit-form-row">
@@ -371,10 +377,10 @@ export function RolesView({
                   rows={12}
                   value={formInstructions}
                   disabled={saveBusy}
-                  onChange={event => {setFormInstructions(event.target.value); setSaveError("");}}
+                  onChange={event => {setFormInstructions(event.target.value); setSaveError(null);}}
                 />
               </label>
-              {saveError && <p className="read-error" role="alert">{saveError}</p>}
+              {saveError && <ErrorCard message={saveError.message} error={saveError.meta} />}
               <div className="read-approval-actions">
                 <button type="submit" className="read-primary-btn" disabled={saveBusy}>
                   {saveBusy ? ko.loading : ko.saveWorkspaceRole}
@@ -383,10 +389,12 @@ export function RolesView({
               </div>
             </form>
           ) : detailQuery.isError && !detailMeta ? (
-            <div className="read-error" role="alert">
-              <p>{ko.readError}</p>
+            <ErrorCard
+              message={ko.readError}
+              error={extractConnectErrorMetadata(detailQuery.error, "sessions.getRole")}
+            >
               <button type="button" onClick={() => void detailQuery.refetch()}>{ko.retry}</button>
-            </div>
+            </ErrorCard>
           ) : detailMeta ? (
             <article className="cockpit-role-detail">
               <header className="read-list-head">
@@ -422,10 +430,12 @@ export function RolesView({
 
               {detailQuery.isPending && <p role="status">{ko.loading}</p>}
               {detailQuery.isError && (
-                <div className="read-error" role="alert">
-                  <p>{ko.readError}</p>
+                <ErrorCard
+                  message={ko.readError}
+                  error={extractConnectErrorMetadata(detailQuery.error, "sessions.getRole")}
+                >
                   <button type="button" onClick={() => void detailQuery.refetch()}>{ko.retry}</button>
-                </div>
+                </ErrorCard>
               )}
               {detailQuery.data?.instructions && (
                 <div className="cockpit-role-body">

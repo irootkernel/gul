@@ -1,5 +1,6 @@
 import type {ReactNode} from "react";
 import {ObservedAt, Timestamp} from "./cockpit-observation";
+import {ErrorCard} from "./components/error-card";
 import {ContextRefList} from "./context-refs";
 import {resourcesCopy, reviewsCopy as copy} from "./i18n/ko";
 import type {ContentSelector} from "./reviews-client";
@@ -265,12 +266,17 @@ export function ReviewsRunPanel({panel, content, local, mapping, cadence, onClos
       <h2><code className="reviews-oid"><UntrustedText text={hideValue(panel.run)} /></code></h2>
       <button type="button" onClick={onClose}>{copy.close}</button>
     </header>
-    {panel.state !== "live" && <p className="read-banner" role="status" data-reviews-run-banner={reviewsAttr("run", panel.state)}>
-      {copy.run[panel.state]}
-      {panel.code !== undefined && <> ({copy.run.code}: <Value value={panel.code} />)</>}
-      {panel.hint === "mac" && <> {copy.run.macHint}</>}
-      {panel.hint === "reattach" && <> {copy.run.reattachHint}</>}
-    </p>}
+    {panel.state !== "live" && (panel.state === "loading"
+      ? <p className="read-banner" role="status" data-reviews-run-banner={reviewsAttr("run", panel.state)}>{copy.run[panel.state]}</p>
+      : <div data-reviews-run-banner={reviewsAttr("run", panel.state)}>
+          <ErrorCard message={copy.run[panel.state]} error={panel.error} className="read-banner">
+            {(panel.code !== undefined || panel.hint !== undefined) && <p>
+              {panel.code !== undefined && <> ({copy.run.code}: <Value value={panel.code} />)</>}
+              {panel.hint === "mac" && <> {copy.run.macHint}</>}
+              {panel.hint === "reattach" && <> {copy.run.reattachHint}</>}
+            </p>}
+          </ErrorCard>
+        </div>)}
     <section className="reviews-section" data-reviews-section-state={reviewsAttr("section", status ? panel.stale ? "stale" : "live" : "empty")}
       aria-label={copy.sections.status}>
       <h3>{copy.sections.status}</h3>

@@ -5,6 +5,7 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
 import {jobDoc, lockDoc, resourceDoc} from "../browser/resources-fixture";
 import {observationCopy, resourcesCopy as copy} from "./i18n/ko";
+import type {ObservedErrorMetadata} from "./components/error-card";
 import type {ReadClients} from "./read-clients";
 import type {Attribution} from "./resources-holder-join";
 import {addGap, emptyEventLog, mergeEvents, parseJob, parseLock, parseResource, type AreaState} from "./resources-model";
@@ -227,4 +228,19 @@ test("Resources sources never render markdown or raw HTML", () => {
     const source = readFileSync(join(dir, file), "utf8");
     expect(source, file).not.toMatch(/safe-markdown|read-markdown|dangerouslySetInnerHTML/);
   }
+});
+
+test("R22: ListTools 503 toolsError takes precedence over stale watch error in ResourcesObservation", () => {
+  const staleMeta: ObservedErrorMetadata = {operation: "cockpit.Watch", status: 409, request_id: "stale-watch-id", source: "api"};
+  const toolsMeta: ObservedErrorMetadata = {operation: "gul.v2.SettingsService/ListTools", status: 503, request_id: "tools-503-id", source: "api"};
+  const html = render({
+    area: "unavailable",
+    state: live({connection: "waiting", sawFrame: false, error: staleMeta}),
+    mapping: undefined,
+    toolsError: toolsMeta,
+    wide: true,
+  });
+  expect(html).toContain("tools-503-id");
+  expect(html).toContain("gul.v2.SettingsService/ListTools");
+  expect(html).not.toContain("stale-watch-id");
 });

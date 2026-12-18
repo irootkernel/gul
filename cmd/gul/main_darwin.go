@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -65,14 +69,18 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	executable := flags.String("dolgorae-executable", "", "optional Dolgorae v2 executable for detached auto-start")
 	socketPath := flags.String("dolgorae-socket", "", "Dolgorae v2 Unix domain socket path (defaults to ~/.dolgorae/run/dolgorae.sock)")
 	providerHome := flags.String("provider-home", "", "optional Dolgorae v2 home directory")
+	jsonOutput := flags.Bool("json", false, "emit machine-readable JSON diagnostics (diagnose mode only)")
 	var roots, policies repeatedStrings
 	flags.Var(&roots, "workspace-root", "approved absolute Workspace root; may repeat")
 	flags.Var(&policies, "policy", "approved launch policy; may repeat")
 	if e := flags.Parse(args); e != nil {
 		return e
 	}
+	if *jsonOutput && mode != "diagnose" {
+		return errors.New("--json is only supported with gul diagnose")
+	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: gul [serve|launchd-plist|diagnose] [--data-directory PATH] [--port PORT] [--library-port PORT] [--tailnet-host HOST:PORT] [--dolgorae-socket PATH] [--dolgorae-executable PATH] [--provider-home PATH] [--workspace-root PATH ...] [--policy NAME ...]")
+		return errors.New("usage: gul [serve|launchd-plist|diagnose] [--json] [--data-directory PATH] [--port PORT] [--library-port PORT] [--tailnet-host HOST:PORT] [--dolgorae-socket PATH] [--dolgorae-executable PATH] [--provider-home PATH] [--workspace-root PATH ...] [--policy NAME ...]")
 	}
 	if !filepath.IsAbs(*data) || filepath.Clean(*data) != *data {
 		return errors.New("Gul data directory must be absolute and clean")
@@ -145,22 +153,15 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		return e
 	}
 	if mode == "diagnose" {
-		if _, err := os.Lstat(*data); errors.Is(err, os.ErrNotExist) {
-			return errors.New("no Gul owner state at the selected directory; check the path or start Gul")
-		}
-		if _, e := host.Verify(ctx, *data); e != nil {
-			return e
-		}
-		if *tailnet != "" {
-			return host.CheckTailnet(ctx, *data, *tailnet)
-		}
-		fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
-		return nil
+		return runDiagnose(ctx, *data, initial, explicit, *jsonOutput)
 	}
 	hostConfig := host.Config{
 		SettingsInitial:    &saved,
 		SettingsEffective:  effective,
 		FlagOverrides:      explicit,
+		ValidatePort: func(candidate int) (string, bool) {
+			return validateConfiguredPort(candidate, *libraryPort, releaseBuild)
+		},
 		DataDirectory:      *data,
 		Port:               *port,
 		LibraryPort:        *libraryPort,
@@ -170,7 +171,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		ProviderHome:       *providerHome,
 		WorkspaceRoots:     roots,
 		Policies:           policies,
-		ServeInspector:     host.TailscaleInspector{HostPort: *tailnet},
+		ServeInspector:     host.TailscaleInspector{HostPort: *tailnet, LoopbackPort: uint16(*port)},
 		LogDirectory:       logDirectory,
 	}
 	if mode == "desktop" {
@@ -211,3 +212,249 @@ type repeatedStrings []string
 
 func (s *repeatedStrings) String() string         { return fmt.Sprint([]string(*s)) }
 func (s *repeatedStrings) Set(value string) error { *s = append(*s, value); return nil }
+
+type diagnoseConfigured struct {
+	Status               string   `json:"status"`
+	EffectiveState       string   `json:"effective_state,omitempty"`
+	SavedPort            int      `json:"saved_port,omitempty"`
+	EffectivePort        int      `json:"effective_port,omitempty"`
+	SavedTailnetHost     string   `json:"saved_tailnet_host"`
+	EffectiveTailnetHost string   `json:"effective_tailnet_host"`
+	RemoteEnabled        bool     `json:"remote_enabled"`
+	RestartRequired      bool     `json:"restart_required"`
+	FlagOverrides        []string `json:"flag_overrides"`
+}
+
+type diagnoseBound struct {
+	Status string `json:"status"`
+	Origin string `json:"origin,omitempty"`
+	Port   uint16 `json:"port,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type diagnoseLocalDelivery struct {
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type diagnoseRemoteVerified struct {
+	Status           string `json:"status"`
+	TailscaleVersion string `json:"tailscale_version,omitempty"`
+	Reason           string `json:"reason,omitempty"`
+}
+
+type diagnoseReport struct {
+	Schema        string                 `json:"schema"`
+	OK            bool                   `json:"ok"`
+	Configured    diagnoseConfigured     `json:"configured"`
+	Bound         diagnoseBound          `json:"bound"`
+	LocalDelivery diagnoseLocalDelivery  `json:"local_delivery"`
+	Remote        diagnoseRemoteVerified `json:"remote_verified"`
+	NotTested     []string               `json:"not_tested"`
+}
+
+func validateConfiguredPort(candidate, libraryPort int, release bool) (string, bool) {
+	if candidate <= 0 || candidate > 65535 {
+		return "invalid_port", false
+	}
+	if libraryPort > 0 && candidate == libraryPort {
+		return "library_port_conflict", false
+	}
+	if !release && !developmentPortAllowed(candidate) {
+		return "reserved_port", false
+	}
+	return "", true
+}
+
+func runDiagnose(ctx context.Context, dataDir string, initial appconfig.Record, explicit map[string]bool, jsonOut bool) error {
+	configured := diagnoseConfigured{
+		Status:         "unconfigured",
+		EffectiveState: "unknown",
+		FlagOverrides:  []string{},
+	}
+	for _, key := range []string{"port", "tailnet-host", "dolgorae-executable", "dolgorae-socket", "workspace-root", "policy"} {
+		if explicit[key] {
+			configured.FlagOverrides = append(configured.FlagOverrides, key)
+		}
+	}
+	saved, configErr := appconfig.Load(dataDir)
+	switch {
+	case configErr == nil:
+		configured.Status = "configured"
+		configured.SavedPort = saved.Port
+		configured.SavedTailnetHost = saved.TailnetHost
+	case errors.Is(configErr, os.ErrNotExist):
+		configured.Status = "unconfigured"
+	default:
+		configured.Status = "invalid"
+	}
+	report := diagnoseReport{
+		Schema:        "gul.diagnose/v1",
+		Configured:    configured,
+		Bound:         diagnoseBound{Status: "not_tested"},
+		LocalDelivery: diagnoseLocalDelivery{Status: "not_tested"},
+		Remote:        diagnoseRemoteVerified{Status: "not_tested"},
+		NotTested:     []string{},
+	}
+	emit := func(err error) error {
+		if jsonOut {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(report)
+		}
+		return err
+	}
+	if _, err := os.Lstat(dataDir); errors.Is(err, os.ErrNotExist) {
+		report.Bound.Status = "not_bound"
+		report.Bound.Reason = "missing_data_directory"
+		report.NotTested = []string{"local_delivery", "remote_verified"}
+		if configErr != nil && !errors.Is(configErr, os.ErrNotExist) {
+			return emit(configErr)
+		}
+		return emit(errors.New("no Gul owner state at the selected directory; check the path or start Gul"))
+	}
+	parsePort := func(rawOrigin string) uint16 {
+		if parsed, err := url.Parse(rawOrigin); err == nil {
+			if p, err := strconv.ParseUint(parsed.Port(), 10, 16); err == nil {
+				return uint16(p)
+			}
+		}
+		return 0
+	}
+	view, verifyErr := host.Verify(ctx, dataDir)
+	if verifyErr != nil {
+		switch {
+		case errors.Is(verifyErr, host.ErrLocalDeliveryFailed):
+			report.Bound = diagnoseBound{
+				Status: "bound",
+				Origin: view.Origin,
+				Port:   parsePort(view.Origin),
+			}
+			report.LocalDelivery = diagnoseLocalDelivery{Status: "failed", Reason: "local_delivery_failed"}
+			report.NotTested = []string{"remote_verified"}
+		case errors.Is(verifyErr, host.ErrUnsafeState):
+			report.Bound.Status = "unsafe"
+			report.Bound.Reason = "unsafe_state"
+			report.NotTested = []string{"local_delivery", "remote_verified"}
+		case errors.Is(verifyErr, host.ErrUnverifiedOwner):
+			report.Bound.Status = "not_bound"
+			report.Bound.Reason = "owner_not_running"
+			report.NotTested = []string{"local_delivery", "remote_verified"}
+		default:
+			report.Bound.Status = "failed"
+			report.Bound.Reason = "verify_failed"
+			report.LocalDelivery = diagnoseLocalDelivery{Status: "failed", Reason: "local_delivery_failed"}
+			report.NotTested = []string{"remote_verified"}
+		}
+		if configErr != nil && !errors.Is(configErr, os.ErrNotExist) && !errors.Is(verifyErr, host.ErrUnsafeState) {
+			return emit(configErr)
+		}
+		return emit(verifyErr)
+	}
+	boundPort := parsePort(view.Origin)
+	if view.Runtime != nil {
+		configured.EffectiveState = "observed"
+		configured.EffectivePort = view.Runtime.EffectivePort
+		configured.EffectiveTailnetHost = view.Runtime.EffectiveTailnetHost
+		configured.RemoteEnabled = view.Runtime.RemoteEnabled
+		configured.FlagOverrides = append([]string{}, view.Runtime.FlagOverrides...)
+		if configErr == nil {
+			portPending := !slices.Contains(configured.FlagOverrides, "port") && saved.Port != view.Runtime.EffectivePort
+			hostPending := !slices.Contains(configured.FlagOverrides, "tailnet-host") && saved.TailnetHost != view.Runtime.EffectiveTailnetHost
+			configured.RestartRequired = view.Runtime.RestartRequired || portPending || hostPending
+		}
+		if boundPort == 0 && view.Runtime.EffectivePort > 0 && view.Runtime.EffectivePort <= 65535 {
+			boundPort = uint16(view.Runtime.EffectivePort)
+		}
+	}
+	report.Configured = configured
+	report.Bound = diagnoseBound{
+		Status: "bound",
+		Origin: view.Origin,
+		Port:   boundPort,
+	}
+	report.LocalDelivery = diagnoseLocalDelivery{Status: "verified"}
+	if configErr != nil && !errors.Is(configErr, os.ErrNotExist) {
+		report.NotTested = []string{"remote_verified"}
+		return emit(configErr)
+	}
+	if view.Runtime == nil {
+		report.Remote.Reason = "runtime_unverified"
+		report.NotTested = []string{"remote_verified"}
+		return emit(errors.New("running Gul owner did not report runtime configuration"))
+	}
+	inspectHost := view.Runtime.EffectiveTailnetHost
+	if explicit["tailnet-host"] {
+		inspectHost = initial.TailnetHost
+	}
+	tailnetDiag := host.CheckTailnetState(ctx, dataDir, inspectHost, boundPort)
+	report.Remote.TailscaleVersion = tailnetDiag.TailscaleVersion
+	report.Remote.Reason = tailnetDiag.Reason
+	if explicit["tailnet-host"] {
+		if initial.TailnetHost == "" && view.Runtime.RemoteEnabled {
+			report.Remote.Status = "failed"
+			report.Remote.Reason = "tailnet_host_mismatch"
+			report.OK = false
+			return emit(errors.New("explicit --tailnet-host is empty while running Gul owner has remote access enabled"))
+		}
+		if initial.TailnetHost != "" && !view.Runtime.RemoteEnabled {
+			report.Remote.Status = "failed"
+			report.Remote.Reason = "owner_remote_disabled"
+			report.OK = false
+			return emit(errors.New("explicit --tailnet-host target rejected because running Gul owner has remote access disabled"))
+		}
+		if initial.TailnetHost != view.Runtime.EffectiveTailnetHost {
+			report.Remote.Status = "failed"
+			report.Remote.Reason = "tailnet_host_mismatch"
+			report.OK = false
+			return emit(fmt.Errorf("explicit --tailnet-host %q does not match running Gul owner %q", initial.TailnetHost, view.Runtime.EffectiveTailnetHost))
+		}
+	}
+	if view.Runtime.RemoteEnabled && !view.Runtime.RemoteAllowed {
+		report.Remote.Status = "failed"
+		if view.Runtime.RemoteReason != "" {
+			report.Remote.Reason = view.Runtime.RemoteReason
+		} else {
+			report.Remote.Reason = "owner_remote_blocked"
+		}
+		report.OK = false
+		return emit(fmt.Errorf("running Gul owner blocks remote ingress (%s)", report.Remote.Reason))
+	}
+	switch tailnetDiag.Status {
+	case "verified":
+		report.Remote.Status = "verified"
+		report.OK = true
+		return emit(nil)
+	case "disabled_clean":
+		report.Remote.Status = "not_tested"
+		report.NotTested = []string{"remote_verified"}
+		report.OK = true
+		if !jsonOut {
+			fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
+			return nil
+		}
+		return emit(nil)
+	case "not_tested":
+		if !view.Runtime.RemoteEnabled && view.Runtime.RemoteReason != "" && view.Runtime.RemoteReason != "disabled_clean" && view.Runtime.RemoteReason != "not_tested" && view.Runtime.RemoteReason != "tailscale_unavailable" {
+			report.Remote.Status = "failed"
+			report.Remote.Reason = view.Runtime.RemoteReason
+			report.OK = false
+			return emit(fmt.Errorf("running Gul owner reported unsafe Serve while remote access is disabled (%s)", view.Runtime.RemoteReason))
+		}
+		report.Remote.Status = "not_tested"
+		report.NotTested = []string{"remote_verified"}
+		report.OK = true
+		if !jsonOut {
+			fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
+			return nil
+		}
+		return emit(nil)
+	default:
+		if tailnetDiag.Reason == "local_delivery_unverified" {
+			report.LocalDelivery = diagnoseLocalDelivery{Status: "failed", Reason: "local_delivery_unverified"}
+		}
+		report.Remote.Status = "failed"
+		report.OK = false
+		return emit(tailnetDiag.Err)
+	}
+}

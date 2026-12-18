@@ -394,5 +394,5 @@ test("maps InvokeQueueFull on reads to busy without throwing", async () => {
   };
   const client = createMemosClient(fullQueue, async () => { throw Error("unused"); });
   const outcome = await client.listProjects(new AbortController().signal);
-  expect(outcome).toEqual({ok: false, failure: "busy", code: "", status: 0});
+  expect(outcome).toMatchObject({ok: false, failure: "busy", code: "", status: 0});
 });

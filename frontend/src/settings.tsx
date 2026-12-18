@@ -2,12 +2,13 @@ import {useEffect, useRef, useState, type FormEvent} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {Code, ConnectError} from "@connectrpc/connect";
 import qrcode from "qrcode-generator";
-import {HostFileKind, SettingsHealthCode, type SettingsSnapshot, type SettingsServiceUpdateRequest, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
+import {HostFileKind, SettingsHealthCode, DiagnosticHealth, type SettingsSnapshot, type SettingsServiceUpdateRequest, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ErrorCard, extractConnectErrorMetadata, extractSettingsValidationDetail, type ObservedErrorMetadata} from "./components/error-card";
 import type {ReadClients} from "./read-clients";
-import {ko} from "./i18n/ko";
+import {ko, diagnosticHealthCopy, type DiagnosticHealthToken} from "./i18n/ko";
 import {NotificationSettings} from "./notifications";
 import {attentionBadge} from "./platform/pwa";
-import {DiagnosticSettings} from "./diagnostic-copy";
+import {DiagnosticSettings, serveReasonCopy} from "./diagnostic-copy";
 import {ToolRegistry} from "./tool-registry";
 import {toolsKey, useToolHealth} from "./tool-health";
 
@@ -17,15 +18,36 @@ export function useSettings(clients: ReadClients) {
   return useQuery({queryKey: settingsKey, queryFn: ({signal}) => clients.settings.get({}, {signal}), retry: 0});
 }
 export function settingsError(error: unknown): string {
+  const detail = extractSettingsValidationDetail(error);
+  if (detail) {
+    switch (detail.code) {
+      case "invalid_port": return "포트 번호는 1에서 65535 사이의 정수여야 합니다.";
+      case "library_port_conflict": return "Library 뷰어 리스너 포트와 충돌합니다. 다른 포트 번호를 입력해 주세요.";
+      case "reserved_port": return "개발 빌드에서는 프로덕션 예약 포트(17423, 17425)를 사용할 수 없습니다. 다른 포트 번호를 입력해 주세요.";
+      case "invalid_tailnet_host": return "올바른 Tailnet 주소(예: my-mac.example.ts.net 또는 my-mac.example.ts.net:443)를 입력하거나 비워 두세요.";
+      case "missing_expected_revision": return "설정 버전이 확인되지 않았습니다. 최신 설정을 다시 불러와 주세요.";
+      case "invalid_host_file_kind": return "선택할 수 없는 파일 종류입니다.";
+    }
+  }
   switch (ConnectError.from(error).code) {
     case Code.Aborted: return "다른 곳에서 설정이 바뀌었습니다. 입력은 유지했습니다. 변경 내용을 확인하거나 최신 설정으로 되돌려 주세요.";
     case Code.FailedPrecondition: return "준비가 더 필요합니다. 열린 작업을 정리하거나 Mac의 Role·정책 설정을 확인해 주세요.";
     case Code.PermissionDenied: return "이 작업은 Mac의 Gul 데스크톱에서만 할 수 있습니다.";
     case Code.Canceled: return "선택을 취소했습니다.";
-    case Code.InvalidArgument: return "선택한 설정을 확인해 주세요.";
+    case Code.InvalidArgument: return "입력한 설정 값을 확인해 주세요.";
     default: return "설정을 확인할 수 없습니다. 연결을 확인한 뒤 다시 시도해 주세요.";
   }
 }
+
+const serveHealthToken: Record<DiagnosticHealth, DiagnosticHealthToken> = {
+  [DiagnosticHealth.UNSPECIFIED]: "unknown",
+  [DiagnosticHealth.READY]: "ready",
+  [DiagnosticHealth.UNAVAILABLE]: "unavailable",
+  [DiagnosticHealth.BLOCKED]: "blocked",
+  [DiagnosticHealth.INCOMPATIBLE]: "incompatible",
+  [DiagnosticHealth.STORED]: "stored",
+  [DiagnosticHealth.NOT_PRESENT]: "not_present",
+};
 export const settingsHealthCopy: Record<SettingsHealthCode, string> = {
   [SettingsHealthCode.UNSPECIFIED]: "상태를 아직 확인하지 못했습니다.",
   [SettingsHealthCode.READY]: "기본 설정을 확인했습니다. 새 세션에서 Workspace를 다시 검증합니다.",
@@ -93,6 +115,20 @@ export function buildDefaultSettingsPatch(draft: DefaultDraft, initial: DefaultD
   return patch;
 }
 
+export type HostInputDraft = {portInput: string; tailnet: string};
+export type HostInputDirty = {port: boolean; tailnet: boolean};
+export function reconcileHostInputs(
+  saved: {port: number; tailnetHost: string} | undefined,
+  current: HostInputDraft,
+  dirty: HostInputDirty,
+): HostInputDraft {
+  if (!saved) return current;
+  return {
+    tailnet: dirty.tailnet ? current.tailnet : saved.tailnetHost,
+    portInput: !dirty.port && saved.port > 0 ? String(saved.port) : current.portInput,
+  };
+}
+
 export function canSaveDefaultSettings(draft: DefaultDraft, initial: DefaultDraft, options: {desktop: boolean; profilesStale: boolean; effortRequired?: boolean}): boolean {
   const patch = buildDefaultSettingsPatch(draft, initial, options.desktop);
   if (!Object.keys(patch).length) return false;
@@ -127,7 +163,9 @@ function DefaultSettings({record, clients, disabled, save}: {record: SettingsSna
     <h2>새 세션 기본 설정</h2>
     <p>기본값 변경은 이미 요청한 작업이나 복구할 입력을 바꾸지 않습니다.</p>
     <p>저장된 기본값: {[record.defaults?.profile, record.defaults?.model, record.defaults?.effort].filter(Boolean).join(" · ") || "아직 없습니다."}</p>
-    {dolgoraeEnabled && profiles.isError && <p role="alert">Profile을 확인하지 못했습니다. <button type="button" onClick={() => void profiles.refetch()}>다시 확인</button></p>}
+    {dolgoraeEnabled && profiles.isError && <ErrorCard message="Profile을 확인하지 못했습니다." error={extractConnectErrorMetadata(profiles.error, "gul.v2.SettingsService/ListProfiles")}>
+      <button type="button" onClick={() => void profiles.refetch()}>다시 확인</button>
+    </ErrorCard>}
     {dolgoraeEnabled && profiles.data?.stale && <p role="status">이전 연결에서 확인한 목록입니다. 새 Profile·모델 선택은 연결을 다시 확인한 뒤 저장할 수 있습니다.</p>}
     {base !== record.revision && dirty && <p role="alert">최신 설정이 바뀌었습니다. 입력을 유지하고 있습니다. <button type="button" onClick={reset}>입력 버리고 최신 설정 불러오기</button></p>}
     <label className="read-field">Profile<select value={draft.profile} disabled={disabled} onChange={e => {
@@ -160,13 +198,17 @@ function WorkspaceBrowser({clients, disabled, registered}: {clients: ReadClients
   const browse = useQuery({queryKey: ["workspace-browse", root, path], queryFn: ({signal}) => clients.workspaces.browse({rootId: root, relativePath: path}, {signal}), enabled: Boolean(root), retry: 0});
   return <div className="read-form-card" aria-label="허용된 폴더에서 Workspace 추가">
     <p>Mac에서 허용한 폴더 안에서 선택해 주세요.</p>
-    {roots.isError && <p role="alert">허용된 폴더를 확인할 수 없습니다. <button type="button" onClick={() => void roots.refetch()}>다시 확인</button></p>}
+    {roots.isError && <ErrorCard message="허용된 폴더를 확인할 수 없습니다." error={extractConnectErrorMetadata(roots.error, "gul.v2.WorkspaceService/ListRoots")}>
+      <button type="button" onClick={() => void roots.refetch()}>다시 확인</button>
+    </ErrorCard>}
     {roots.data && !roots.data.roots.length && <p>허용된 폴더가 없습니다. Mac의 Gul에서 폴더를 먼저 선택해 주세요.</p>}
     {roots.data && roots.data.roots.length > 1 && roots.data.roots.map(r => <button type="button" key={r.rootId} disabled={disabled} aria-pressed={root === r.rootId} onClick={() => {setRoot(r.rootId);setPath(".");}}>{r.label}</button>)}
     {root && <>
       <p>선택한 폴더: {roots.data?.roots.find(r => r.rootId === root)?.label}{path === "." ? "" : ` / ${path}`}</p>
       {path !== "." && <button type="button" disabled={disabled} onClick={() => setPath(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".")}>상위 폴더</button>}
-      {browse.isError && <p role="alert">폴더를 확인할 수 없습니다. <button type="button" onClick={() => void browse.refetch()}>다시 확인</button></p>}
+      {browse.isError && <ErrorCard message="폴더를 확인할 수 없습니다." error={extractConnectErrorMetadata(browse.error, "gul.v2.WorkspaceService/Browse")}>
+        <button type="button" onClick={() => void browse.refetch()}>다시 확인</button>
+      </ErrorCard>}
       {browse.data?.directories.map(d => <button type="button" key={d.relativePath} disabled={disabled} onClick={() => setPath(d.relativePath)}>{d.name} 열기</button>)}
       <button type="button" disabled={disabled || browse.isPending || browse.isError} onClick={() => registered(() => clients.workspaces.register({rootId: root, relativePath: path}))}>이 폴더를 Workspace로 추가</button>
     </>}
@@ -194,48 +236,114 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: 0});
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata} | undefined>();
   const [notice, setNotice] = useState("");
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const tailnetInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {if (error) errorRef.current?.scrollIntoView({block: "nearest"});}, [error]);
   useEffect(() => {
     if (!section || !settings.data) return;
     document.getElementById(`settings-${section}`)?.scrollIntoView({block: "start"});
   }, [section, settings.dataUpdatedAt]);
   const [adding, setAdding] = useState(() => new URLSearchParams(location.search).has("addWorkspace"));
-  const [tailnet, setTailnet] = useState("");
-  async function refresh() {await Promise.all([query.invalidateQueries({queryKey: settingsKey}), query.invalidateQueries({queryKey: toolsKey}), query.invalidateQueries({queryKey: workspacesKey}), query.invalidateQueries({queryKey: ["workspace-roots"]}), query.invalidateQueries({queryKey: ["creation-workspaces"]})]);}
-  async function run<T,>(work: () => Promise<T>, refusal?: string): Promise<T | undefined> {
+  const [tailnet, setTailnet] = useState(() => settings.data?.savedHost?.tailnetHost ?? "");
+  const [portInput, setPortInput] = useState(() => settings.data?.savedHost?.port ? String(settings.data.savedHost.port) : "");
+  const tailnetDirty = useRef(false);
+  const portDirty = useRef(false);
+  const syncedRevision = useRef<bigint | undefined>(undefined);
+  useEffect(() => {
+    const rev = settings.data?.revision;
+    if (rev !== undefined && rev !== syncedRevision.current) {
+      syncedRevision.current = rev;
+      if (settings.data?.savedHost) {
+        const next = reconcileHostInputs(settings.data.savedHost, {portInput, tailnet}, {port: portDirty.current, tailnet: tailnetDirty.current});
+        if (next.tailnet !== tailnet) setTailnet(next.tailnet);
+        if (next.portInput !== portInput) setPortInput(next.portInput);
+      }
+    }
+  }, [settings.data]);
+  async function refresh() {await Promise.all([query.invalidateQueries({queryKey: settingsKey}), query.invalidateQueries({queryKey: toolsKey}), query.invalidateQueries({queryKey: workspacesKey}), query.invalidateQueries({queryKey: ["workspace-roots"]}), query.invalidateQueries({queryKey: ["creation-workspaces"]}), query.invalidateQueries({queryKey: ["diagnostics"]})]);}
+  async function run<T,>(work: () => Promise<T>, operation: string, refusal?: string): Promise<T | undefined> {
     if (pending.current) return undefined;
-    pending.current = true;setBusy(true);setError("");setNotice("");
+    pending.current = true;setBusy(true);setError(undefined);setNotice("");
     try {const result = await work();await refresh();return result;}
-    catch (error) {setError(refusal && ConnectError.from(error).code === Code.FailedPrecondition ? refusal : settingsError(error));void settings.refetch();return undefined;}
+    catch (cause) {
+      const message = refusal && ConnectError.from(cause).code === Code.FailedPrecondition ? refusal : settingsError(cause);
+      setError({message, meta: extractConnectErrorMetadata(cause, operation)});
+      void settings.refetch();
+      return undefined;
+    }
     finally {pending.current = false;setBusy(false);}
   }
   async function save(revision: bigint, patch: Patch) {
-    return run(async () => {const record = await clients.settings.update({expectedRevision: revision, ...patch});query.setQueryData(settingsKey, record);setNotice("설정을 저장했습니다.");return record;});
+    return run(async () => {
+      const record = await clients.settings.update({expectedRevision: revision, ...patch});
+      if (patch.port !== undefined) portDirty.current = false;
+      if (patch.tailnetHost !== undefined) tailnetDirty.current = false;
+      query.setQueryData(settingsKey, record);
+      setNotice("설정을 저장했습니다.");
+      return record;
+    }, "gul.v2.SettingsService/Update");
   }
   async function signOut() {
     if (!onSignOut || pending.current) return;
-    pending.current = true; setBusy(true); setError("");
+    pending.current = true; setBusy(true); setError(undefined);
     try {await onSignOut();await attentionBadge(false, true);}
-    catch (error) {setError(settingsError(error));}
+    catch (cause) {setError({message: settingsError(cause), meta: extractConnectErrorMetadata(cause, "gul.v2.AuthService/Logout")});}
     finally {pending.current = false; setBusy(false);}
   }
   if (settings.isPending) return <section className="read-list"><h1>{wizard ? "Gul 초기 설정" : "설정"}</h1><p role="status">설정을 불러오는 중입니다.</p></section>;
-  if (settings.isError || !settings.data) return <section className="read-list"><h1>설정</h1><p role="alert">저장된 설정을 확인할 수 없습니다.</p><button type="button" onClick={() => void settings.refetch()}>다시 확인</button></section>;
+  if (settings.isError || !settings.data) return <section className="read-list"><h1>설정</h1>
+    <ErrorCard message="저장된 설정을 확인할 수 없습니다." error={extractConnectErrorMetadata(settings.error, "gul.v2.SettingsService/Get")}>
+      <button type="button" onClick={() => void settings.refetch()}>다시 확인</button>
+    </ErrorCard>
+  </section>;
   const record = settings.data;
   const visibleWorkspace = workspaces.data?.workspaces.some(w => !w.hidden);
   const enabledNonDolgoraeTool = tools.data?.tools.some(row => row.toolId !== "dolgorae" && row.registration?.enabled);
   const providerDisabled = record.health?.code === SettingsHealthCode.DISABLED;
+  const savedPort = record.savedHost?.port ?? 0;
+  const effectivePort = record.effectiveHost?.port ?? 0;
+  const savedTailnet = record.savedHost?.tailnetHost ?? "";
+  const effectiveTailnet = record.effectiveHost?.tailnetHost ?? "";
+  const portFlagOverride = record.flagOverrides.includes("port");
+  const tailnetFlagOverride = record.flagOverrides.includes("tailnet-host");
+  const serveHealth = record.health?.serveHealth ?? DiagnosticHealth.UNSPECIFIED;
+  const serveReason = record.health?.serveReason ?? "";
+  const serveHealthLabel = diagnosticHealthCopy[serveHealthToken[serveHealth] ?? "unknown"];
+  const serveTarget = effectiveTailnet || savedTailnet;
+  const serveHttpsPort = /:([0-9]+)$/.exec(serveTarget)?.[1];
+  const tailscaleSavedOn = savedTailnet !== "";
+  const tailscaleEffectiveOn = effectiveTailnet !== "";
+  function savePort() {
+    const parsed = Number(portInput.trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+      setError({message: "포트 번호는 1에서 65535 사이의 정수여야 합니다.", meta: {operation: "gul.v2.SettingsService/Update", code: "invalid_argument", reason: "invalid_port", source: "client"}});
+      return;
+    }
+    void save(record.revision, {port: parsed});
+  }
+  function toggleTailscale(enabled: boolean) {
+    if (!enabled) {
+      void save(record.revision, {tailnetHost: ""});
+      return;
+    }
+    const candidate = tailnet.trim() || savedTailnet || effectiveTailnet;
+    if (!candidate) {
+      setError({message: "Tailscale 원격 접속을 켜려면 먼저 Tailnet 주소(예: my-mac.example.ts.net)를 입력해 주세요.", meta: {operation: "gul.v2.SettingsService/Update", code: "invalid_argument", reason: "invalid_tailnet_host", source: "client"}});
+      tailnetInputRef.current?.focus();
+      return;
+    }
+    void save(record.revision, {tailnetHost: candidate});
+  }
   return <section className="read-list">
     <h1>{wizard ? "Gul 초기 설정" : "설정"}</h1>
     {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>Workspace 또는 도구 등록</li><li>Dolgorae 설정 (선택)</li><li>원격 연결 준비 (선택)</li></ol></>}
-    {error && <p ref={errorRef} role="alert" className="read-error">{error}</p>}
+    {error && <div ref={errorRef}><ErrorCard message={error.message} error={error.meta} /></div>}
     {notice && <p role="status">{notice}</p>}
     <section id="settings-status" className="read-form-card"><h2>상태</h2><p role="status">{settingsHealthCopy[record.health?.code ?? SettingsHealthCode.UNSPECIFIED]}</p>
       {record.health?.providerVersion && <p>Dolgorae 버전: {record.health.providerVersion}</p>}
-      <button type="button" disabled={busy || providerDisabled} onClick={() => void run(async () => {await clients.settings.retryProvider({});await query.invalidateQueries({queryKey: ["settings-profiles"]});})}>연결 상태 다시 확인</button>
+      <button type="button" disabled={busy || providerDisabled} onClick={() => void run(async () => {await clients.settings.retryProvider({});await query.invalidateQueries({queryKey: ["settings-profiles"]});}, "gul.v2.SettingsService/RetryProvider")}>연결 상태 다시 확인</button>
     </section>
     {record.desktop ? <section id="settings-host" className="read-form-card"><h2>Mac 호스트</h2>
       <label className="read-checkbox"><input type="checkbox" role="switch" checked={record.effectiveHost?.dolgoraeEnabled ?? true} disabled={busy} onChange={e => void save(record.revision, {dolgoraeEnabled: e.target.checked})} />Dolgorae 사용</label>
@@ -244,20 +352,36 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
       {record.savedHost?.haeryongRemoteAiEnabled !== undefined && <label className="read-checkbox"><input type="checkbox" role="switch" checked={record.savedHost.haeryongRemoteAiEnabled} disabled={busy} onChange={e => void save(record.revision, {haeryongRemoteAiEnabled: e.target.checked})} />원격 Haeryong AI 사용 허용</label>}
       <p>Dolgorae v2 소켓: {record.effectiveHost?.dolgoraeSocket || "~/.dolgorae/run/dolgorae.sock"}</p>
       <p>저장한 파일: {record.savedHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
-      <p>저장한 포트: {record.savedHost?.port} · 사용 중인 포트: {record.effectiveHost?.port}</p>
-      {record.flagOverrides.length > 0 && <p>실행 플래그가 우선 적용 중입니다: {record.flagOverrides.join(", ")}. 저장값은 플래그 없이 다시 실행하면 적용됩니다.</p>}
-      {record.restartRequired && <p role="status">실행 파일·소켓·포트·연결 주소 변경은 재시작 후 적용됩니다. 열려 있는 작업을 확인한 뒤 Gul을 닫았다가 다시 열어 주세요.</p>}
+      <div className="read-host-access" aria-label="로컬 포트 및 원격 접속 상태">
+        <p><strong>포트</strong> · 저장됨: {savedPort || "미지정"} · 실행 중: {effectivePort || "미지정"}{portFlagOverride ? " (실행 플래그 --port 우선 적용)" : ""}</p>
+        <label className="read-field">로컬 HTTPS 포트 (1–65535)<input type="number" min={1} max={65535} inputMode="numeric" value={portInput} disabled={busy} onChange={e => {portDirty.current = true; setPortInput(e.target.value);}} /></label>
+        <button type="button" disabled={busy} onClick={savePort}>포트 저장</button>
+        <p>포트 변경은 Gul을 닫았다가 다시 열어야 적용됩니다.</p>
+        <label className="read-checkbox"><input type="checkbox" role="switch" checked={tailscaleSavedOn} disabled={busy} onChange={e => toggleTailscale(e.target.checked)} />Tailscale 원격 접속</label>
+        <p><strong>원격 접속</strong> · 저장됨: {tailscaleSavedOn ? `켜짐 (${savedTailnet})` : "꺼짐"} · 실행 중: {tailscaleEffectiveOn ? `켜짐 (${effectiveTailnet})` : "꺼짐"}{tailnetFlagOverride ? " (실행 플래그 --tailnet-host 우선 적용)" : ""}</p>
+        <p><strong>실시간 Tailscale Serve 관측</strong>: {serveHealthLabel}{serveReason && serveReasonCopy[serveReason] ? ` — ${serveReasonCopy[serveReason]}` : ""}</p>
+        {!tailscaleSavedOn && tailscaleEffectiveOn && <p role="status">
+          {tailnetFlagOverride
+            ? `저장된 원격 접속은 껐지만 실행 플래그(--tailnet-host)가 우선 적용 중이어서 재시작만으로는 꺼지지 않습니다. 플래그를 제거하고 Gul을 다시 열어야 현재 원격 리스너(${effectiveTailnet})가 닫힙니다.`
+            : `저장된 원격 접속은 껐지만 현재 실행 중인 원격 리스너(${effectiveTailnet})는 재시작 전까지 계속 열려 있습니다.`}
+        </p>}
+        <p>Tailscale Serve는 <code>tailscale serve --bg https+insecure://127.0.0.1:{effectivePort || savedPort || 17423}</code>처럼 백그라운드(<code>--bg</code>) 영구 모드로만 검증됩니다(포그라운드 <code>tailscale serve</code> 미지원). <code>--bg</code> 설정은 Gul을 재시작하거나 원격 접속을 꺼도 남아 있으므로 비활성화 전 <code>tailscale serve status</code>로 Gul 매핑을 확인한 뒤 {serveHttpsPort ? <><code>tailscale serve --https={serveHttpsPort} off</code> 등으로</> : <><code>tailscale serve --https=&lt;포트&gt; off</code> 등으로</>} Gul 매핑만 정리해 주세요.</p>
+      </div>
+      {record.flagOverrides.length > 0 && <p role="status">LaunchAgent/실행 플래그가 저장된 설정보다 우선 적용 중입니다: {record.flagOverrides.join(", ")}. 플래그(<code>--port</code>, <code>--tailnet-host</code> 등)를 제거하고 재시작해야 저장된 값이 적용됩니다.</p>}
+      {record.restartRequired && <p role="status">플래그로 덮어쓰지 않은 실행 파일·소켓·포트·연결 주소 변경은 재시작 후 적용됩니다. 열려 있는 작업을 확인한 뒤 Gul을 닫았다가 다시 열어 주세요.</p>}
       {!record.nativeFilePickerAvailable && <p>현재 백그라운드 호스트에서는 파일 선택 창을 열 수 없습니다. 파일을 바꾸려면 작업을 정리한 뒤 Gul 데스크톱 호스트로 다시 열어 주세요.</p>}
-      <button type="button" disabled={busy || !record.nativeFilePickerAvailable} onClick={() => void run(() => clients.settings.chooseHostFile({kind: HostFileKind.EXECUTABLE, expectedRevision: record.revision}))}>Dolgorae 실행 파일 선택</button>
-      <label className="read-field">Tailnet 주소 (예: my-mac.example.ts.net)<input value={tailnet} autoCapitalize="none" autoCorrect="off" maxLength={253} disabled={busy} placeholder={record.savedHost?.tailnetHost || "Mac의 Tailnet 주소"} onChange={e => setTailnet(e.target.value)} /></label>
-      <button type="button" disabled={busy || !tailnet.trim()} onClick={() => void save(record.revision, {tailnetHost: tailnet.trim()})}>연결 주소 저장</button>
+      <button type="button" disabled={busy || !record.nativeFilePickerAvailable} onClick={() => void run(() => clients.settings.chooseHostFile({kind: HostFileKind.EXECUTABLE, expectedRevision: record.revision}), "gul.v2.SettingsService/ChooseHostFile")}>Dolgorae 실행 파일 선택</button>
+      <label className="read-field">Tailnet 주소 (예: my-mac.example.ts.net, 비우면 원격 접속 끄기)<input ref={tailnetInputRef} value={tailnet} autoCapitalize="none" autoCorrect="off" maxLength={253} disabled={busy} placeholder={record.savedHost?.tailnetHost || "Mac의 Tailnet 주소"} onChange={e => {tailnetDirty.current = true; setTailnet(e.target.value);}} /></label>
+      <button type="button" disabled={busy} onClick={() => void save(record.revision, {tailnetHost: tailnet.trim()})}>연결 주소 저장</button>
     </section> : <p>실행 파일·허용된 폴더·Role·정책은 Mac의 Gul에서 관리합니다.</p>}
     <section id="settings-workspaces"><h2>Workspace</h2>
       <button type="button" disabled={busy} onClick={() => setAdding(value => !value)}>{adding ? "폴더 선택 닫기" : "Workspace 추가"}</button>
-      {record.desktop && <button type="button" disabled={busy || !workspaces.data?.nativePickerAvailable} onClick={() => void run(() => clients.workspaces.registerFromNativePicker({expectedRevision: record.revision}))}>Mac에서 폴더 선택</button>}
-      {adding && <WorkspaceBrowser clients={clients} disabled={busy} registered={work => {void run(async () => {await work();setAdding(false);setNotice("Workspace를 추가했습니다.");});}} />}
-      {workspaces.isError && <p role="alert">Workspace를 불러오지 못했습니다. <button type="button" onClick={() => void workspaces.refetch()}>다시 확인</button></p>}
-      {workspaces.data?.workspaces.map(w => <WorkspaceRow key={w.workspaceId} w={w} disabled={busy} update={patch => void run(() => clients.workspaces.update(patch))} remove={() => void run(() => clients.workspaces.remove({workspaceId: w.workspaceId}), "진행 중이거나 결과가 불확실한 작업이 있어 Workspace를 제거하지 못했습니다.")} />)}
+      {record.desktop && <button type="button" disabled={busy || !workspaces.data?.nativePickerAvailable} onClick={() => void run(() => clients.workspaces.registerFromNativePicker({expectedRevision: record.revision}), "gul.v2.WorkspaceService/RegisterFromNativePicker")}>Mac에서 폴더 선택</button>}
+      {adding && <WorkspaceBrowser clients={clients} disabled={busy} registered={work => {void run(async () => {await work();setAdding(false);setNotice("Workspace를 추가했습니다.");}, "gul.v2.WorkspaceService/Register");}} />}
+      {workspaces.isError && <ErrorCard message="Workspace를 불러오지 못했습니다." error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")}>
+        <button type="button" onClick={() => void workspaces.refetch()}>다시 확인</button>
+      </ErrorCard>}
+      {workspaces.data?.workspaces.map(w => <WorkspaceRow key={w.workspaceId} w={w} disabled={busy} update={patch => void run(() => clients.workspaces.update(patch), "gul.v2.WorkspaceService/Update")} remove={() => void run(() => clients.workspaces.remove({workspaceId: w.workspaceId}), "gul.v2.WorkspaceService/Remove", "진행 중이거나 결과가 불확실한 작업이 있어 Workspace를 제거하지 못했습니다.")} />)}
       {workspaces.data && !workspaces.data.workspaces.length && <p>아직 Workspace가 없습니다.</p>}
     </section>
     <ToolRegistry clients={clients} tools={tools} providerDisabled={providerDisabled} workspaces={workspaces.data?.workspaces ?? []} disabled={busy} settingsKey={settingsKey} />
@@ -267,9 +391,17 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
     {record.desktop && <section id="settings-provisioning" className="read-form-card"><h2>Dolgorae v2 Markdown Role</h2>
       <p>Dolgorae v2는 별도 캡처 파일 없이 작업 폴더(<code>.dolgorae/roles/</code>)와 사용자 폴더(<code>~/.dolgorae/roles/</code>)의 Markdown Role을 직접 읽어 적용합니다. 상단 메뉴의 <strong>Role</strong> 탭에서 바로 탐색·작성할 수 있습니다.</p>
     </section>}
-    {record.restartRequired && record.savedHost?.tailnetHost !== record.effectiveHost?.tailnetHost && <p>연결 주소를 저장했습니다. 재시작하면 적용됩니다. 아래 QR은 현재 사용 중인 주소입니다.</p>}
-    {record.restartRequired && !record.connectionUrl ? <p>Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다.</p> : <ConnectionGuide url={record.connectionUrl} />}
-    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || record.restartRequired || !(visibleWorkspace || enabledNonDolgoraeTool)} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
+    {savedTailnet !== effectiveTailnet && (
+      tailnetFlagOverride
+        ? <p>저장한 원격 접속 설정과 현재 주소가 다르지만 실행 플래그(--tailnet-host)가 우선 적용 중입니다. 플래그를 제거한 뒤 Gul을 다시 열어야 저장한 설정이 적용됩니다.</p>
+        : tailscaleSavedOn
+          ? <p>연결 주소를 저장했습니다. 재시작하면 적용됩니다.{record.connectionUrl ? " 아래 QR은 현재 사용 중인 주소입니다." : ""}</p>
+          : <p>원격 접속 끄기를 저장했습니다. 재시작하면 원격 연결이 닫힙니다.{record.connectionUrl ? " 아래 QR은 현재 열려 있는 주소입니다." : ""}</p>
+    )}
+    {tailscaleSavedOn && !tailnetFlagOverride && record.restartRequired && !record.connectionUrl
+      ? <p>Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다.</p>
+      : <ConnectionGuide url={record.connectionUrl} />}
+    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || record.restartRequired || !(visibleWorkspace || enabledNonDolgoraeTool)} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}), "gul.v2.SettingsService/CompleteSetup")}>초기 설정 마치기</button>}
     <button type="button" disabled={busy || !onSignOut} onClick={() => void signOut()}>로그아웃</button>
   </section>;
 }

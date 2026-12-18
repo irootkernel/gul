@@ -31,6 +31,8 @@ type SettingsHandler struct {
 	DolgoraeRow       func() settings.ToolRow
 	ToolChanged       func(domain.ToolID)
 	ToolHealth        func(context.Context, domain.ToolRegistration, workspace.Attachment, domain.ToolHealth) settings.ToolHealthObservation
+	HostFacts         func() DiagnosticHostFacts
+	ValidatePort      func(int) (string, bool)
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -46,11 +48,40 @@ func (h *SettingsHandler) desktop(ctx context.Context) bool {
 	return h.Boundary != nil && h.Boundary.DesktopAllowed(ctx)
 }
 
+func validationConnectError(field, code string, cause error) error {
+	msg := "invalid settings (" + field + ": " + code + ")"
+	if cause != nil && (errors.Is(cause, serviceclient.ErrHaepariSocketPathLength) ||
+		errors.Is(cause, serviceclient.ErrSorageSocketPathLength) ||
+		errors.Is(cause, serviceclient.ErrSocketPathLength) ||
+		errors.Is(cause, serviceclient.ErrUnixSocketPathLength)) {
+		msg = cause.Error()
+	}
+	out := connect.NewError(connect.CodeInvalidArgument, errors.New(msg))
+	if detail, err := connect.NewErrorDetail(&pb.SettingsValidationError{Field: field, Code: code}); err == nil {
+		out.AddDetail(detail)
+	}
+	return out
+}
+
 func settingsError(err error) error {
-	if errors.Is(err, serviceclient.ErrSocketPathLength) ||
-		errors.Is(err, serviceclient.ErrHaepariSocketPathLength) ||
-		errors.Is(err, serviceclient.ErrSorageSocketPathLength) {
-		return connect.NewError(connect.CodeInvalidArgument, err)
+	var ve *settings.ValidationError
+	if errors.As(err, &ve) {
+		if errors.Is(err, serviceclient.ErrUnavailable) {
+			return connect.NewError(connect.CodeUnavailable, errors.New("tool path unavailable"))
+		}
+		return validationConnectError(ve.Field, ve.Code, ve.Cause)
+	}
+	if errors.Is(err, serviceclient.ErrHaepariSocketPathLength) {
+		return validationConnectError("locator.path", "haepari_socket_path_too_long", err)
+	}
+	if errors.Is(err, serviceclient.ErrSorageSocketPathLength) {
+		return validationConnectError("locator.path", "sorage_socket_path_too_long", err)
+	}
+	if errors.Is(err, serviceclient.ErrUnixSocketPathLength) {
+		return validationConnectError("locator.path", "unix_socket_path_too_long", err)
+	}
+	if errors.Is(err, serviceclient.ErrSocketPathLength) {
+		return validationConnectError("locator.path", "haeryong_socket_path_too_long", err)
 	}
 	if errors.Is(err, config.ErrConflict) {
 		return connect.NewError(connect.CodeAborted, errors.New("settings changed; reload before saving"))
@@ -59,7 +90,7 @@ func settingsError(err error) error {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("host setup required"))
 	}
 	if errors.Is(err, config.ErrInvalid) {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("invalid settings"))
+		return validationConnectError("settings", "invalid_settings", nil)
 	}
 	if errors.Is(err, settings.ErrCancelled) {
 		return connect.NewError(connect.CodeCanceled, errors.New("host selection cancelled"))
@@ -97,7 +128,7 @@ func hostMessage(r config.Record) *pb.HostSettings {
 	return out
 }
 
-func restartRequired(saved, effective config.Record, explicit map[string]bool) bool {
+func RestartRequired(saved, effective config.Record, explicit map[string]bool) bool {
 	return !explicit["port"] && saved.Port != effective.Port ||
 		!explicit["tailnet-host"] && saved.TailnetHost != effective.TailnetHost ||
 		!explicit["dolgorae-executable"] && saved.DolgoraeExecutable != effective.DolgoraeExecutable ||
@@ -129,10 +160,15 @@ func (h *SettingsHandler) snapshot(ctx context.Context) (*pb.SettingsSnapshot, e
 		ProfilesStale:        stale,
 		ConnectionConfigured: effective.TailnetHost != "",
 	}
+	if h.HostFacts != nil {
+		facts := h.HostFacts()
+		health.ServeHealth = diagnosticHealth(facts.Serve)
+		health.ServeReason = diagnosticServeReason(facts.ServeReason)
+	}
 	if !config.ValidName(health.ProviderVersion) {
 		health.ProviderVersion = ""
 	}
-	pending := restartRequired(saved, h.Service.Effective, h.Service.Explicit)
+	pending := RestartRequired(saved, h.Service.Effective, h.Service.Explicit)
 	switch {
 	case !enabled:
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_DISABLED
@@ -199,7 +235,7 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
 	}
 	if m.ExpectedRevision == 0 {
-		return nil, settingsError(config.ErrInvalid)
+		return nil, settingsError(&settings.ValidationError{Field: "expected_revision", Code: "missing_expected_revision"})
 	}
 	err := h.Service.Update(m.ExpectedRevision, m.DolgoraeEnabled != nil || m.DolgoraeAutoStart != nil, func(rec *config.Record) error {
 		if m.HaeryongRemoteAiEnabled != nil {
@@ -212,36 +248,62 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 			rec.DolgoraeAutoStart = m.DolgoraeAutoStart
 		}
 		if m.Profile != nil {
+			if !config.ValidName(*m.Profile) {
+				return &settings.ValidationError{Field: "profile", Code: "invalid_profile"}
+			}
 			rec.Defaults.Profile = *m.Profile
 		}
 		if m.Model != nil {
+			if !config.ValidName(*m.Model) {
+				return &settings.ValidationError{Field: "model", Code: "invalid_model"}
+			}
 			rec.Defaults.Model = *m.Model
 		}
 		if m.Effort != nil {
+			if !config.ValidName(*m.Effort) {
+				return &settings.ValidationError{Field: "effort", Code: "invalid_effort"}
+			}
 			rec.Defaults.Effort = *m.Effort
 		}
 		if m.Role != nil {
+			if !config.ValidName(*m.Role) {
+				return &settings.ValidationError{Field: "role", Code: "invalid_role"}
+			}
 			rec.Defaults.Role = *m.Role
 		}
 		if m.Policy != nil {
+			if !config.ValidName(*m.Policy) {
+				return &settings.ValidationError{Field: "policy", Code: "invalid_policy"}
+			}
 			rec.Defaults.Policy = *m.Policy
 		}
 		if m.EnterToSend != nil {
 			rec.Defaults.EnterToSend = *m.EnterToSend
 		}
 		if m.Theme != nil {
+			if !config.ValidTheme(*m.Theme) {
+				return &settings.ValidationError{Field: "theme", Code: "invalid_theme"}
+			}
 			rec.Defaults.Theme = *m.Theme
 		}
 		if m.TailnetHost != nil {
 			norm, err := config.NormalizeTailnetEndpoint(*m.TailnetHost)
 			if err != nil {
-				return err
+				return &settings.ValidationError{Field: "tailnet_host", Code: "invalid_tailnet_host"}
 			}
 			rec.TailnetHost = norm
 		}
 		if m.Port != nil {
 			if *m.Port == 0 || *m.Port > 65535 {
-				return config.ErrInvalid
+				return &settings.ValidationError{Field: "port", Code: "invalid_port"}
+			}
+			if h.ValidatePort != nil {
+				if code, ok := h.ValidatePort(int(*m.Port)); !ok {
+					if code == "" {
+						code = "reserved_port"
+					}
+					return &settings.ValidationError{Field: "port", Code: code}
+				}
 			}
 			rec.Port = int(*m.Port)
 		}
@@ -324,7 +386,7 @@ func (h *SettingsHandler) ChooseHostFile(ctx context.Context, r *connect.Request
 	case pb.HostFileKind_HOST_FILE_KIND_EXECUTABLE:
 		kind = "executable"
 	default:
-		return nil, settingsError(config.ErrInvalid)
+		return nil, settingsError(&settings.ValidationError{Field: "kind", Code: "invalid_host_file_kind"})
 	}
 	if _, err := h.Service.ChooseHostFile(ctx, kind, r.Msg.ExpectedRevision); err != nil {
 		return nil, settingsError(err)
@@ -368,13 +430,13 @@ func (h *SettingsHandler) ListTools(ctx context.Context, r *connect.Request[pb.L
 	}
 	tool := domain.ToolID(r.Msg.GetToolId())
 	if r.Msg.ToolId != nil && !slices.Contains(domain.ToolIDs(), tool) {
-		return nil, settingsError(config.ErrInvalid)
+		return nil, settingsError(&settings.ValidationError{Field: "tool_id", Code: "invalid_tool_id"})
 	}
 	var target workspace.Attachment
 	if r.Msg.WorkspaceId != nil {
 		id := r.Msg.GetWorkspaceId()
 		if id == "" || h.Workspaces == nil {
-			return nil, settingsError(config.ErrInvalid)
+			return nil, settingsError(&settings.ValidationError{Field: "workspace_id", Code: "invalid_workspace_id"})
 		}
 		entries, err := h.Workspaces.List(ctx, subject)
 		if err != nil {
@@ -382,7 +444,7 @@ func (h *SettingsHandler) ListTools(ctx context.Context, r *connect.Request[pb.L
 		}
 		index := slices.IndexFunc(entries, func(entry workspace.Attachment) bool { return entry.ID == id })
 		if index < 0 {
-			return nil, settingsError(config.ErrInvalid)
+			return nil, settingsError(&settings.ValidationError{Field: "workspace_id", Code: "invalid_workspace_id"})
 		}
 		target = entries[index]
 	}

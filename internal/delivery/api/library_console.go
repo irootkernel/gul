@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/google/uuid"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
@@ -32,15 +31,18 @@ func IsLibraryConsole(path string) bool {
 	}
 }
 
-func denyConsoleAuth(w http.ResponseWriter, err error) {
+func denyConsoleAuth(w http.ResponseWriter, r *http.Request, err error) {
 	failure := consoleFailure(403, "DENIED", contracts.ActionDenied)
 	switch connect.CodeOf(err) {
 	case connect.CodeUnauthenticated:
 		failure = consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied)
 	case connect.CodeResourceExhausted:
 		failure = consoleFailure(429, "BUSY", contracts.ActionRetry)
+	case connect.CodeUnavailable:
+		failure = consoleFailure(503, "UNAVAILABLE", contracts.ActionRetry)
+		failure.Error.Retryable = true
 	}
-	writeConsole(w, uuid.NewString(), router.Result{}, failure)
+	writeConsole(w, RequestID(r.Context()), router.Result{}, failure)
 }
 
 type consoleSelection struct {
@@ -79,9 +81,11 @@ func consoleFailure(status int, code string, class contracts.ActionClass) *route
 func (b *BrowserBoundary) LibraryConsole(routes *router.Router, events *fanin.Broker) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		id := uuid.NewString()
+		id := RequestID(ctx)
 		fail := func(status int, code string, class contracts.ActionClass) {
-			writeConsole(w, id, router.Result{}, consoleFailure(status, code, class))
+			failure := consoleFailure(status, code, class)
+			ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), "")
+			writeConsole(w, id, router.Result{}, failure)
 		}
 		state, ok := ctx.Value(authRequestKey{}).(*authRequest)
 		if !ok || state.owner != b {
@@ -123,6 +127,7 @@ func (b *BrowserBoundary) LibraryConsole(routes *router.Router, events *fanin.Br
 			defer cancel()
 			if r.URL.Path == LibraryConsoleEventsPath {
 				if failure := routes.ConsoleScope(call, access, input.Workspace); failure != nil {
+					ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(access.Ingress))
 					writeConsole(w, id, router.Result{}, failure)
 					return
 				}
@@ -131,6 +136,7 @@ func (b *BrowserBoundary) LibraryConsole(routes *router.Router, events *fanin.Br
 			}
 			identity, failure := routes.ConsoleIdentity(call, access, input.Workspace)
 			if failure != nil {
+				ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(access.Ingress))
 				writeConsole(w, id, router.Result{}, failure)
 				return
 			}
@@ -156,6 +162,7 @@ func (b *BrowserBoundary) LibraryConsole(routes *router.Router, events *fanin.Br
 			call, failure = router.ParseConsole(input, access.Ingress)
 		}
 		if failure != nil {
+			ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(access.Ingress))
 			writeConsole(w, id, router.Result{}, failure)
 			return
 		}
@@ -170,6 +177,9 @@ func (b *BrowserBoundary) LibraryConsole(routes *router.Router, events *fanin.Br
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		result, failure := routes.Console(ctx, access, call)
+		if failure != nil {
+			ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(access.Ingress))
+		}
 		writeConsole(w, id, result, failure)
 	})
 }
@@ -179,19 +189,25 @@ func (b *BrowserBoundary) libraryConsoleEvents(w http.ResponseWriter, r *http.Re
 	defer cancel()
 	viewer, err := b.cockpitViewer(ctx)
 	if err != nil || events == nil {
-		writeConsole(w, id, router.Result{}, consoleFailure(503, "UNAVAILABLE", contracts.ActionUnavailable))
+		failure := consoleFailure(503, "UNAVAILABLE", contracts.ActionUnavailable)
+		ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), "")
+		writeConsole(w, id, router.Result{}, failure)
 		return
 	}
 	release, err := b.reserveStream(ctx)
 	if err != nil {
-		writeConsole(w, id, router.Result{}, consoleFailure(429, "BUSY", contracts.ActionRetry))
+		failure := consoleFailure(429, "BUSY", contracts.ActionRetry)
+		ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), "")
+		writeConsole(w, id, router.Result{}, failure)
 		return
 	}
 	defer release()
 	viewer.Tool, viewer.Workspace = domain.ToolHaeryong, input.Workspace
 	sub, err := events.Subscribe(ctx, viewer, fanin.Visible, input.After)
 	if err != nil {
-		writeConsole(w, id, router.Result{}, consoleFailure(503, "UNAVAILABLE", contracts.ActionUnavailable))
+		failure := consoleFailure(503, "UNAVAILABLE", contracts.ActionUnavailable)
+		ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), "")
+		writeConsole(w, id, router.Result{}, failure)
 		return
 	}
 	defer sub.Close()

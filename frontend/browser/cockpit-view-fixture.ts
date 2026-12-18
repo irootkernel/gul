@@ -58,8 +58,8 @@ export function runCockpitView(scenario: string) {
       if (!state) {
         state = {isPending: true, isFetching: false, completions: 0, async refetch() {
           state.isFetching = true;
-          try {state.data = await options.queryFn({signal: new AbortController().signal}); state.isError = false;}
-          catch {state.isError = true;}
+          try {state.data = await options.queryFn({signal: new AbortController().signal}); state.isError = false; state.error = undefined;}
+          catch (error) {state.isError = true; state.error = error;}
           finally {state.isFetching = false; state.isPending = false; state.completions++;}
         }};
         healthQueries.set(key, state);

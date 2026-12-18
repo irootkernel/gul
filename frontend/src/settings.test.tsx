@@ -1,13 +1,13 @@
 import {create} from "@bufbuild/protobuf";
-import {ListToolsResponseSchema, ListWorkspacesResponseSchema, SettingsHealthCode, SettingsSnapshotSchema, ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {DiagnosticHealth, ListToolsResponseSchema, ListWorkspacesResponseSchema, SettingsHealthCode, SettingsSnapshotSchema, SettingsValidationErrorSchema, ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import {newToolRegistration, parseToolEnvironment, ToolRegistry, ToolSummary} from "./tool-registry";
+import {newToolRegistration, parseToolEnvironment, ToolRegistry, toolSaveErrorMessage, ToolSummary} from "./tool-registry";
 import {toolsKey, useToolHealth} from "./tool-health";
 import type {ReadClients} from "./read-clients";
 import {test, expect} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, safeConnectionURL, SettingsPanel, settingsError, settingsKey, workspacesKey, type DefaultDraft} from "./settings";
+import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, reconcileHostInputs, safeConnectionURL, SettingsPanel, settingsError, settingsKey, workspacesKey, type DefaultDraft} from "./settings";
 
 test("connection guidance contains only the canonical credential-free HTTPS root", () => {
   for (const url of ["https://user:password@example.ts.net/", "http://example.ts.net/", "https://example.ts.net/?token=secret", "https://example.ts.net/#secret", "https://example.ts.net/private", "not a url"]) {
@@ -169,7 +169,7 @@ test("D50 desktop setup can finish with an enabled tool or visible Workspace whi
         <SettingsPanel clients={{} as ReadClients} wizard />
       </QueryClientProvider>);
       expect(html).toContain("Dolgorae가 비활성화되어 있습니다.");
-      expect(html.match(/role="switch"/g)).toHaveLength(2);
+      expect(html.match(/role="switch"/g)).toHaveLength(3);
       const complete = html.match(/<button[^>]*>초기 설정 마치기<\/button>/)?.[0];
       expect(complete).toBeDefined();
       expect(complete?.includes("disabled")).toBe(!allowed);
@@ -194,11 +194,142 @@ test("Mac-only Haeryong AI toggle uses the optional host field", () => {
       </QueryClientProvider>);
       expect(html.includes("원격 Haeryong AI 사용 허용")).toBe(desktop);
       if (desktop) {
-        expect(html.match(/<label class="read-checkbox"><input type="checkbox" role="switch"/g)).toHaveLength(3);
+        expect(html.match(/<label class="read-checkbox"><input type="checkbox" role="switch"/g)).toHaveLength(4);
       }
     }
   } finally {
     if (location) Object.defineProperty(globalThis, "location", location);
     else Reflect.deleteProperty(globalThis, "location");
   }
+});
+
+test("E34-T1: Settings panel renders Port editing, Tailscale ON/OFF, flag overrides, saved vs effective vs live serveHealth, and structured validation errors", () => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {configurable: true, value: {search: ""}});
+  try {
+    const query = new QueryClient();
+    query.setQueryData(settingsKey, create(SettingsSnapshotSchema, {
+      desktop: true,
+      revision: 3n,
+      savedHost: {port: 18443, tailnetHost: "", haeryongRemoteAiEnabled: false},
+      effectiveHost: {port: 17423, tailnetHost: "live.tail.ts.net:443", haeryongRemoteAiEnabled: false},
+      flagOverrides: ["port", "tailnet-host"],
+      health: {
+        code: SettingsHealthCode.RESTART_REQUIRED,
+        serveHealth: DiagnosticHealth.BLOCKED,
+        serveReason: "foreground_serve_unsupported",
+      },
+    }));
+    const html = renderToStaticMarkup(<QueryClientProvider client={query}>
+      <SettingsPanel clients={{} as ReadClients} />
+    </QueryClientProvider>);
+    expect(html).toContain('type="number"');
+    expect(html).toContain('value="18443"');
+    expect(html).toContain("Tailscale 원격 접속");
+    expect(html).toContain("실행 중: 17423");
+    expect(html).toContain("live.tail.ts.net:443");
+    expect(html).toContain("LaunchAgent/실행 플래그가 저장된 설정보다 우선 적용 중입니다");
+    expect(html).toContain("재시작만으로는 꺼지지 않습니다");
+    expect(html).not.toContain("Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다");
+    expect(html).toContain("tailscale serve --bg");
+    expect(html).toContain("연결 주소 저장</button>");
+    // Save button is enabled even when tailnetHost is empty so Tailscale OFF can be saved cleanly.
+    const saveBtn = html.match(/<button[^>]*>연결 주소 저장<\/button>/)?.[0];
+    expect(saveBtn).toBeDefined();
+    expect(saveBtn?.includes("disabled")).toBe(false);
+
+    // Changing only port while remote access is disabled must not promise a QR after restart.
+    const portOnlyQuery = new QueryClient();
+    portOnlyQuery.setQueryData(settingsKey, create(SettingsSnapshotSchema, {
+      desktop: true,
+      revision: 4n,
+      savedHost: {port: 18443, tailnetHost: "", haeryongRemoteAiEnabled: false},
+      effectiveHost: {port: 17424, tailnetHost: "", haeryongRemoteAiEnabled: false},
+      flagOverrides: [],
+      health: {
+        code: SettingsHealthCode.RESTART_REQUIRED,
+        serveHealth: DiagnosticHealth.NOT_PRESENT,
+        serveReason: "disabled_clean",
+      },
+    }));
+    const portOnlyHtml = renderToStaticMarkup(<QueryClientProvider client={portOnlyQuery}>
+      <SettingsPanel clients={{} as ReadClients} />
+    </QueryClientProvider>);
+    expect(portOnlyHtml).not.toContain("Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다");
+
+    // R08: custom external port derives --https=8443 off + advises checking tailscale serve status, never hardcoding 443.
+    const customPortQuery = new QueryClient();
+    customPortQuery.setQueryData(settingsKey, create(SettingsSnapshotSchema, {
+      desktop: true,
+      revision: 5n,
+      savedHost: {port: 17424, tailnetHost: "", haeryongRemoteAiEnabled: false},
+      effectiveHost: {port: 17424, tailnetHost: "live.tail.ts.net:8443", haeryongRemoteAiEnabled: false},
+      flagOverrides: [],
+      health: {
+        code: SettingsHealthCode.RESTART_REQUIRED,
+        serveHealth: DiagnosticHealth.NOT_PRESENT,
+        serveReason: "not_tested",
+      },
+    }));
+    const customPortHtml = renderToStaticMarkup(<QueryClientProvider client={customPortQuery}>
+      <SettingsPanel clients={{} as ReadClients} />
+    </QueryClientProvider>);
+    expect(customPortHtml).toContain("tailscale serve status");
+    expect(customPortHtml).toContain("tailscale serve --https=8443 off");
+    expect(customPortHtml).not.toContain("--https=443 off");
+    // R05: not_tested reason renders clean Korean copy instead of dropping.
+    expect(customPortHtml).toContain("원격 접속 상태가 아직 검사되지 않았습니다.");
+
+    // R09: saving one host field (or conflict refetch) preserves unsubmitted edits in the other field.
+    const afterPortSave = reconcileHostInputs(
+      {port: 18443, tailnetHost: "old.tail.ts.net:443"},
+      {portInput: "17424", tailnet: "edited-unsaved.tail.ts.net"},
+      {port: false, tailnet: true},
+    );
+    expect(afterPortSave).toEqual({portInput: "18443", tailnet: "edited-unsaved.tail.ts.net"});
+    const afterConflict = reconcileHostInputs(
+      {port: 18443, tailnetHost: "server.tail.ts.net:443"},
+      {portInput: "19000", tailnet: "edited-unsaved.tail.ts.net"},
+      {port: true, tailnet: true},
+    );
+    expect(afterConflict).toEqual({portInput: "19000", tailnet: "edited-unsaved.tail.ts.net"});
+  } finally {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+
+  // Structured SettingsValidationError mapping in settingsError and toolSaveErrorMessage
+  const portErr = new ConnectError("invalid settings", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "port", code: "invalid_port"})},
+  ]);
+  expect(settingsError(portErr)).toContain("1에서 65535");
+  const reservedPortErr = new ConnectError("invalid settings", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "port", code: "reserved_port"})},
+  ]);
+  expect(settingsError(reservedPortErr)).toContain("17423, 17425");
+  const libConflictErr = new ConnectError("invalid settings", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "port", code: "library_port_conflict"})},
+  ]);
+  expect(settingsError(libConflictErr)).toContain("Library 뷰어 리스너 포트와 충돌");
+  const tailnetErr = new ConnectError("invalid settings", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "tailnet_host", code: "invalid_tailnet_host"})},
+  ]);
+  expect(settingsError(tailnetErr)).toContain("Tailnet 주소");
+
+  const haeryongSockErr = new ConnectError("invalid tool", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "locator.path", code: "haeryong_socket_path_too_long"})},
+  ]);
+  expect(toolSaveErrorMessage(haeryongSockErr)).toContain("cockpit/api.sock 경로가 103바이트");
+  const haepariSockErr = new ConnectError("invalid tool", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "locator.path", code: "haepari_socket_path_too_long"})},
+  ]);
+  expect(toolSaveErrorMessage(haepariSockErr)).toContain("Haepari 루트의 실제 control.sock");
+  const sorageSockErr = new ConnectError("invalid tool", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "locator.path", code: "sorage_socket_path_too_long"})},
+  ]);
+  expect(toolSaveErrorMessage(sorageSockErr)).toContain("Sorage 루트의 실제 run/daemon.sock");
+  const genericSockErr = new ConnectError("invalid tool", Code.InvalidArgument, undefined, [
+    {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "locator.path", code: "unix_socket_path_too_long"})},
+  ]);
+  expect(toolSaveErrorMessage(genericSockErr)).toContain("도구 Unix 소켓 경로가 103바이트");
 });

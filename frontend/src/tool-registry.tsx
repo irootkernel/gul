@@ -3,6 +3,7 @@ import {Code, ConnectError} from "@connectrpc/connect";
 import {useQueryClient} from "@tanstack/react-query";
 import {useState, type FormEvent} from "react";
 import {ToolRegistrationSchema, type ToolRegistration, type ToolRow, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
+import {clientErrorMetadata, ErrorCard, extractConnectErrorMetadata, extractSettingsValidationDetail, type ObservedErrorMetadata} from "./components/error-card";
 import {ko, toolRegistryCopy as copy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
 import {toolsKey, useToolHealth} from "./tool-health";
@@ -65,6 +66,28 @@ export function parseToolEnvironment(text: string): Record<string, string> | und
   return Object.fromEntries(entries);
 }
 
+export function toolSaveErrorMessage(cause: unknown): string {
+  const rejection = ConnectError.from(cause);
+  const detail = extractSettingsValidationDetail(cause);
+  if (rejection.code === Code.Aborted) return copy.conflict;
+  if (detail?.code === "haeryong_socket_path_too_long" || (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haeryong cockpit socket path exceeds 103 bytes")) {
+    return "프로필의 실제 cockpit/api.sock 경로가 103바이트를 넘습니다. 더 짧은 프로필 경로를 선택해 주세요.";
+  }
+  if (detail?.code === "haepari_socket_path_too_long" || (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haepari control socket path exceeds 103 bytes")) {
+    return "Haepari 루트의 실제 control.sock 경로가 103바이트를 넘습니다. 더 짧은 루트 경로를 선택해 주세요.";
+  }
+  if (detail?.code === "sorage_socket_path_too_long" || (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Sorage daemon socket path exceeds 103 bytes")) {
+    return "Sorage 루트의 실제 run/daemon.sock 경로가 103바이트를 넘습니다. 더 짧은 Sorage 루트 경로를 선택해 주세요.";
+  }
+  if (detail?.code === "unix_socket_path_too_long" || (rejection.code === Code.InvalidArgument && rejection.rawMessage === "tool Unix socket path exceeds 103 bytes")) {
+    return "도구 Unix 소켓 경로가 103바이트를 넘습니다. 더 짧은 경로를 선택해 주세요.";
+  }
+  if (detail?.code === "workspace_not_attached") {
+    return "선택한 Workspace를 찾을 수 없습니다. 목록을 다시 확인한 뒤 저장해 주세요.";
+  }
+  return copy.saveFailed;
+}
+
 export function ToolSummary({row}: {row: ToolRow}) {
   return <p><strong>{toolNames[row.toolId] ?? row.toolId}</strong> · {copy.health[row.health] ?? copy.health.unavailable}{row.builtIn && ` · ${copy.builtIn}`}</p>;
 }
@@ -98,17 +121,17 @@ function AdoptPodwayDigest({registration, observed, revision, disabled, save, re
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata} | undefined>();
   const pin = registration.pin!;
   async function adopt() {
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await save(revision, {...registration, pin: {...pin, value: observed}});
     } catch (cause) {
       const stale = ConnectError.from(cause).code === Code.Aborted;
       setConflict(stale);
-      setError(stale ? copy.digestConflict : copy.saveFailed);
+      setError({message: stale ? copy.digestConflict : copy.saveFailed, meta: extractConnectErrorMetadata(cause, "gul.v2.SettingsService/SaveTool")});
       setConfirming(false);
     } finally {
       setBusy(false);
@@ -117,11 +140,11 @@ function AdoptPodwayDigest({registration, observed, revision, disabled, save, re
   return <div>
     <p style={{overflowWrap: "anywhere"}}>{copy.savedDigest} · <code>{pin.value}</code></p>
     <p style={{overflowWrap: "anywhere"}}>{copy.observedDigest} · <code>{observed}</code></p>
-    {error && <p role="alert">{error}</p>}
+    {error && <ErrorCard message={error.message} error={error.meta} />}
     {conflict ? <button type="button" disabled={disabled} onClick={() => void refresh()}>{copy.reviewLatest}</button>
       : confirming ? <>
         <button type="button" disabled={disabled || busy} onClick={() => void adopt()}>{copy.confirmDigest}</button>
-        <button type="button" disabled={busy} onClick={() => {setConfirming(false);setError("");}}>{copy.cancelDigest}</button>
+        <button type="button" disabled={busy} onClick={() => {setConfirming(false);setError(undefined);}}>{copy.cancelDigest}</button>
       </> : <button type="button" disabled={disabled} onClick={() => setConfirming(true)}>{copy.adoptDigest}</button>}
   </div>;
 }
@@ -135,9 +158,11 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
   const [base, setBase] = useState(revision);
   const [argv, setArgv] = useState(() => draft.cli?.handshakeArgv.join("\n") ?? "");
   const [environment, setEnvironment] = useState(() => environmentText(draft.cli?.environment ?? {}));
-  const [busy, setBusy] = useState(false);
-  const [conflict, setConflict] = useState(false);
-  const [error, setError] = useState("");
+  const [busyTool, setBusy] = useState(false);
+  const [conflictTool, setConflict] = useState(false);
+  const [editorError, setError] = useState<{message: string; meta?: ObservedErrorMetadata} | undefined>();
+  const busy = busyTool;
+  const conflict = conflictTool;
   const locator = draft.locator!;
   const pin = draft.pin!;
   const cli = draft.cli;
@@ -155,27 +180,19 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
     if (lock || conflict) return;
     const declaredEnvironment = parseToolEnvironment(environment);
     if (cli && !declaredEnvironment) {
-      setError(copy.saveFailed);
+      setError({message: copy.saveFailed, meta: clientErrorMetadata("gul.v2.SettingsService/SaveTool", "invalid_environment")});
       return;
     }
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await save(base, {...draft, cli: cli && {...cli, environment: declaredEnvironment!, handshakeArgv: argv === "" ? [] : argv.split("\n")}});
-    } catch (error) {
-      const rejection = ConnectError.from(error);
-      if (rejection.code === Code.Aborted) {
+    } catch (cause) {
+      const meta = extractConnectErrorMetadata(cause, "gul.v2.SettingsService/SaveTool");
+      if (ConnectError.from(cause).code === Code.Aborted) {
         setConflict(true);
-        setError(copy.conflict);
-      } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haeryong cockpit socket path exceeds 103 bytes") {
-        setError("프로필의 실제 cockpit/api.sock 경로가 103바이트를 넘습니다. 더 짧은 프로필 경로를 선택해 주세요.");
-      } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haepari control socket path exceeds 103 bytes") {
-        setError("Haepari 루트의 실제 control.sock 경로가 103바이트를 넘습니다. 더 짧은 루트 경로를 선택해 주세요.");
-      } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Sorage daemon socket path exceeds 103 bytes") {
-        setError("Sorage 루트의 실제 run/daemon.sock 경로가 103바이트를 넘습니다. 더 짧은 Sorage 루트 경로를 선택해 주세요.");
-      } else {
-        setError(copy.saveFailed);
       }
+      setError({message: toolSaveErrorMessage(cause), meta});
     } finally {
       setBusy(false);
     }
@@ -187,9 +204,9 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
       if (latest !== undefined) {
         setBase(latest);
         setConflict(false);
-        setError("");
+        setError(undefined);
       } else {
-        setError(copy.loadFailed);
+        setError({message: copy.loadFailed, meta: clientErrorMetadata("gul.v2.SettingsService/ListTools")});
       }
     } finally {
       setBusy(false);
@@ -197,7 +214,7 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
   }
   const patch = (update: Partial<ToolRegistration>) => setDraft(current => ({...current, ...update}));
   return <form className="read-form-card" onSubmit={submit}>
-    {error && <p role="alert">{error}</p>}
+    {editorError && <ErrorCard message={editorError.message} error={editorError.meta} />}
     {conflict && <button type="button" disabled={lock} onClick={() => void reviewLatest()}>{copy.reviewLatest}</button>}
     <fieldset disabled={lock} style={{minInlineSize: 0}}>
       <legend>{toolNames[draft.toolId]} {copy.edit}</legend>
@@ -253,7 +270,7 @@ export function ToolRegistry({clients, tools, providerDisabled = false, workspac
     <h2>{copy.heading}</h2>
     {tools.isPending && <p role="status">{copy.loading}</p>}
     <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{copy.retry}</button>
-    {tools.isError && <p role="alert">{copy.loadFailed}</p>}
+    {tools.isError && <ErrorCard message={copy.loadFailed} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />}
     {saved && <p role="status">{copy.saved}</p>}
     {tools.data && <>
       {!tools.data.desktop && <p>{copy.desktopGuide}</p>}

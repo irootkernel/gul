@@ -434,3 +434,53 @@ func TestRotationFailureStopsWritesAndReleasesOwner(t *testing.T) {
 	}
 	next.Close()
 }
+
+func TestRecordHTTPRejectedScrubsSensitiveInputs(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.RecordHTTPRejected(HTTPRejectedMetadata{
+		Status:       403,
+		Code:         "secret token with spaces",
+		Reason:       "BAD/REASON?secret=1",
+		RequestID:    "not a safe id",
+		RoutePattern: "/../../etc/passwd?token=abc",
+		IngressClass: "evil.tailnet.ts.net:8443",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.RecordHTTPRejected(HTTPRejectedMetadata{
+		Status:       401,
+		Code:         "session_required",
+		Reason:       "session_missing",
+		RequestID:    "11111111-2222-3333-4444-555555555555",
+		RoutePattern: "/gul.v2.SettingsService/Get",
+		IngressClass: "remote",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	text := readLogs(t, directory)
+	for _, forbidden := range []string{"secret token", "BAD/REASON", "etc/passwd", "token=abc", "evil.tailnet"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("http.rejected leaked %q in %s", forbidden, text)
+		}
+	}
+	if !strings.Contains(text, `"event":"http.rejected"`) ||
+		!strings.Contains(text, `"code":"unknown"`) ||
+		!strings.Contains(text, `"reason":"unspecified"`) ||
+		!strings.Contains(text, `"request_id":"invalid"`) ||
+		!strings.Contains(text, `"route_pattern":"/unmatched"`) ||
+		!strings.Contains(text, `"ingress_class":"unknown"`) {
+		t.Fatalf("http.rejected fallback scrubbing missing: %s", text)
+	}
+	if !strings.Contains(text, `"request_id":"11111111-2222-3333-4444-555555555555"`) ||
+		!strings.Contains(text, `"route_pattern":"/gul.v2.SettingsService/Get"`) ||
+		!strings.Contains(text, `"ingress_class":"remote"`) {
+		t.Fatalf("valid http.rejected fields missing: %s", text)
+	}
+}

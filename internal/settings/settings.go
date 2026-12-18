@@ -17,6 +17,40 @@ var (
 	ErrCancelled     = errors.New("host selection cancelled")
 )
 
+// ValidationError identifies a rejected Settings field with a closed safe reason code.
+type ValidationError struct {
+	Field string
+	Code  string
+	Cause error
+}
+
+func (e *ValidationError) Error() string {
+	if e == nil {
+		return config.ErrInvalid.Error()
+	}
+	if e.Cause != nil {
+		return e.Cause.Error()
+	}
+	if e.Field != "" && e.Code != "" {
+		return "invalid settings (" + e.Field + ": " + e.Code + ")"
+	}
+	if e.Code != "" {
+		return "invalid settings (" + e.Code + ")"
+	}
+	return "invalid settings"
+}
+
+func (e *ValidationError) Unwrap() error {
+	if e != nil && e.Cause != nil {
+		return e.Cause
+	}
+	return config.ErrInvalid
+}
+
+func (e *ValidationError) Is(target error) bool {
+	return target == config.ErrInvalid
+}
+
 type Picker interface {
 	PickFile(context.Context, string) (string, error)
 }
@@ -212,7 +246,7 @@ func (s *Service) ChooseHostFile(ctx context.Context, kind string, expectedRev u
 		case "executable":
 			r.DolgoraeExecutable = picked
 		default:
-			return config.ErrInvalid
+			return &ValidationError{Field: "kind", Code: "invalid_host_file_kind"}
 		}
 		return nil
 	})

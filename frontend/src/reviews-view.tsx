@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice} from "./cockpit-observation";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {reviewsCopy as copy, workflowsCopy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -52,6 +53,8 @@ export function WorkspaceSelect({choices, selected, onChange}: {
 
 export type ReviewsObservationProps = {
   area: AreaState; state: ReviewsState; mapping: WorkspaceRefs | undefined; wide: boolean; selector: ReactNode;
+  workspacesError?: ObservedErrorMetadata | undefined;
+  toolsError?: ObservedErrorMetadata | undefined;
   onRefresh?: (() => void) | undefined; onRetryWorkspaces?: (() => void) | undefined;
   /** The clicked row, so a duplicate run_id keeps the panel under that row. */
   selectedIndex?: number | undefined; onSelect: (run: string | undefined, index?: number) => void;
@@ -61,6 +64,9 @@ export type ReviewsObservationProps = {
 
 const runsStopped = (area: AreaState) => area !== "live" && area !== "empty" && area !== "unavailable" && area !== "busy" &&
   area !== "targetMissing" && area !== "targetIncompatible";
+const errorArea = (area: AreaState) =>
+  area === "workspacesError" || area === "outOfScope" || area === "unavailable" || area === "denied" ||
+  area === "incompatible" || area === "busy" || area === "targetMissing" || area === "targetIncompatible";
 const listNotice = (state: ReviewsState) => state.notice !== undefined && state.notice !== "busy" ? state.notice : undefined;
 
 /** The Reviews area for one state; every tool string is plain text. */
@@ -90,10 +96,22 @@ export function ReviewsObservation(props: ReviewsObservationProps) {
       <span className="reviews-connection" data-reviews-connection={reviewsAttr("connection", state.connection)}>{copy.connection[state.connection]}</span>
     </header>
     <div aria-live="polite" className="reviews-banner">
-      {area !== "live" && <p className="read-banner" role="status" data-reviews-area={reviewsAttr("area", area)}>{copy.state[area]}</p>}
-      {area === "workspacesError" && onRetryWorkspaces && <button type="button" onClick={onRetryWorkspaces}>{copy.retry}</button>}
+      {area !== "live" && (errorArea(area)
+        ? <div data-reviews-area={reviewsAttr("area", area)}>
+            <ErrorCard
+              message={copy.state[area]}
+              error={area === "workspacesError" ? props.workspacesError : area === "unavailable" && props.toolsError ? props.toolsError : state.error}
+              className="read-banner"
+            >
+              {area === "workspacesError" && onRetryWorkspaces &&
+                <button type="button" onClick={onRetryWorkspaces}>{copy.retry}</button>}
+            </ErrorCard>
+          </div>
+        : <p className="read-banner" role="status" data-reviews-area={reviewsAttr("area", area)}>{copy.state[area]}</p>)}
       <ResyncNotice resyncing={state.resyncing} resyncedAt={state.resyncedAt} />
       {state.notice === "busy" && <p className="reviews-notice" data-reviews-notice={reviewsAttr("notice", "busy")}>{copy.notices.busy}</p>}
+      {area === "live" && state.notice === "pageUnavailable" && state.error &&
+        <ErrorCard message={copy.notices.pageUnavailable} error={state.error} className="read-banner" />}
     </div>
     {!runsStopped(area) && <div className="reviews-split">
       <section className="reviews-section reviews-runs" aria-label={copy.runs}
@@ -134,7 +152,11 @@ export function ReviewsView({clients, workspace, onWorkspaceChange}: {
     return <WorkspaceReviews key={selected} clients={clients} client={clients.reviews!} workspace={selected} selector={selector} wide={wide} />;
   }
   const area = composeReviewsArea(choice, "loading", {connection: "idle", incompatible: false, sawFrame: false, empty: false});
+  const workspacesError = workspaces.isError
+    ? extractConnectErrorMetadata(workspaces.error, "workspaces.list")
+    : undefined;
   return <ReviewsObservation area={area} state={initialReviews} mapping={undefined} wide={wide} selector={selector}
+    workspacesError={workspacesError}
     onRetryWorkspaces={() => void workspaces.refetch()} onSelect={() => {}} onMoreRuns={() => {}} onMoreFindings={() => {}}
     onRead={() => {}} onContinue={() => {}} onCloseContent={() => {}} />;
 }
@@ -150,25 +172,43 @@ function useReviewsHealth(clients: ReadClients, workspace: string) {
     queryFn: ({signal}) => clients.settings.listTools({toolId: "mulgae"}, {signal}),
     enabled: false, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, networkMode: "always", staleTime: 0,
   });
-  const scopedGeneration = scoped.dataUpdatedAt + scoped.errorUpdatedAt;
+  const scopedUpdatedAt = Math.max(scoped.dataUpdatedAt, scoped.errorUpdatedAt);
+  const unscopedUpdatedAt = Math.max(unscoped.dataUpdatedAt, unscoped.errorUpdatedAt);
   const {refetch: refetchUnscoped} = unscoped;
   useEffect(() => {
     if (missing) void refetchUnscoped();
-  }, [missing, scopedGeneration, refetchUnscoped]);
+  }, [missing, scopedUpdatedAt, refetchUnscoped]);
   let health: ReviewsHealth = scopedState;
+  const fetched = missing && !unscoped.isFetching &&
+    (unscoped.isSuccess || unscoped.isError) && unscopedUpdatedAt >= scoped.dataUpdatedAt;
+  const unscopedFailed = fetched && unscoped.isError;
   if (missing) {
-    const fetched = unscoped.dataUpdatedAt + unscoped.errorUpdatedAt >= scoped.dataUpdatedAt && !unscoped.isFetching &&
-      (unscoped.isSuccess || unscoped.isError);
-    health = !fetched ? "loading" : reviewsHealth(scopedState, unscoped.isSuccess && unscoped.data.tools.some(tool => tool.toolId === "mulgae"));
+    health = !fetched
+      ? "loading"
+      : reviewsHealth(scopedState, unscoped.isSuccess && unscoped.data.tools.some(tool => tool.toolId === "mulgae"), unscoped.isError);
   }
-  return {health, generation: scopedGeneration + unscoped.dataUpdatedAt + unscoped.errorUpdatedAt, refetch: scoped.refetch};
+  const healthError = scoped.isError ? scoped.error : (unscopedFailed ? unscoped.error : undefined);
+  const watchHealth = (unscopedFailed ? "remoteHidden" : health) as ReviewsHealth;
+  const generationKey = `${scoped.dataUpdatedAt}:${scoped.errorUpdatedAt}:${unscoped.dataUpdatedAt}:${unscoped.errorUpdatedAt}:${watchHealth}`;
+  const generationRef = useRef({key: "", value: 0});
+  if (generationRef.current.key !== generationKey) {
+    generationRef.current = {key: generationKey, value: generationRef.current.value + 1};
+  }
+  return {
+    health,
+    healthError,
+    watchHealth,
+    unscopedFailed,
+    generation: generationRef.current.value,
+    refetch: scoped.refetch,
+  };
 }
 
 function WorkspaceReviews({clients, client, workspace, selector, wide}: {
   clients: ReadClients; client: ReviewsClient; workspace: string; selector: ReactNode; wide: boolean;
 }) {
   const queue = clients.cockpitQueue!;
-  const {health, generation, refetch} = useReviewsHealth(clients, workspace);
+  const {health, healthError, watchHealth, unscopedFailed, generation, refetch} = useReviewsHealth(clients, workspace);
   const [state, setState] = useState<ReviewsState>(initialReviews);
   const [clicked, setClicked] = useState<number>();
   const lastHealth = useRef(Number.NEGATIVE_INFINITY);
@@ -195,7 +235,7 @@ function WorkspaceReviews({clients, client, workspace, selector, wide}: {
       current.dispose();
     };
   }, [workspace]);
-  useEffect(() => { watch.current!.setHealth(health, generation); }, [health, generation]);
+  useEffect(() => { watch.current!.setHealth(watchHealth, generation); }, [watchHealth, generation]);
 
   const repoRefs = useMemo(() => {
     const refs = new Set<string>();
@@ -214,10 +254,19 @@ function WorkspaceReviews({clients, client, workspace, selector, wide}: {
     void refetchRefs();
     watch.current!.refresh();
   }, [refetch, refetchRefs]);
-  const area = composeReviewsArea("selected", health, {connection: state.connection, failure: state.failure, target: state.target,
-    incompatible: state.incompatible, sawFrame: state.sawFrame, empty: state.runs.rows.length === 0});
+  const toolsError = healthError !== undefined
+    ? extractConnectErrorMetadata(healthError, "gul.v2.SettingsService/ListTools")
+    : undefined;
+  const area = composeReviewsArea("selected", health, {
+    connection: unscopedFailed ? "idle" : state.connection,
+    failure: state.failure,
+    target: state.target,
+    incompatible: state.incompatible,
+    sawFrame: health === "unavailable" && toolsError ? false : state.sawFrame,
+    empty: state.runs.rows.length === 0,
+  });
   const current = watch.current;
-  return <ReviewsObservation area={area} state={state} mapping={mapping} wide={wide} selector={selector} onRefresh={refresh}
+  return <ReviewsObservation area={area} state={state} mapping={mapping} toolsError={toolsError} wide={wide} selector={selector} onRefresh={refresh}
     selectedIndex={clicked} onSelect={(run, index) => { setClicked(run === undefined ? undefined : index); current.select(run); }} onMoreRuns={() => void current.moreRuns()} onMoreFindings={() => void current.moreFindings()}
     onRead={selector => void current.readContent(selector)} onContinue={() => void current.continueContent()}
     onCloseContent={() => current.closeContent()} />;

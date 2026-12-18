@@ -531,3 +531,37 @@ test("Docs sync Retry button restarts a Watch stopped by incompatible while poll
     for (const c of controllers) { try { c.close(); } catch {} }
   `);
 });
+
+test("R16: retrying Docs sync inventory clears stale HTTP 503 errorMeta on subsequent plain network failure", () => {
+  runCockpitView(`
+    const {DocsSyncView} = await import("./frontend/src/docs-sync-view.tsx");
+    const {createDocsSyncClient} = await import("./frontend/src/docs-sync-client.ts");
+    const {docsSyncCopy} = await import("./frontend/src/i18n/ko.ts");
+    let attempt = 0;
+    const clients = {settings: {async listTools() {
+      return {tools: [{toolId: "sanho", health: "compatible", pollingEnabled: false}]};
+    }}};
+    const client = createDocsSyncClient(async (method) => {
+      if (method === "ListWorktrees") {
+        attempt++;
+        if (attempt === 1) {
+          return Response.json(
+            {code: "unavailable", class: "unavailable", retryable: true},
+            {status: 503, headers: {"X-Gul-Request-Id": "55555555-6666-7777-8888-999999999999"}},
+          );
+        }
+        throw new TypeError("offline");
+      }
+      return Response.json({state: "empty"});
+    });
+    const app = react.createElement(DocsSyncView, {client, clients, workspace: "work", onWorkspaceChange() {}});
+    let page = await draw(app);
+    assert.ok(page.includes("55555555-6666-7777-8888-999999999999") && page.includes("503"), page);
+
+    click(docsSyncCopy.refreshWorktrees);
+    page = await draw(app);
+    assert.equal(attempt, 2);
+    assert.ok(!page.includes("55555555-6666-7777-8888-999999999999"), page);
+    assert.ok(!page.includes("503"), page);
+  `);
+});

@@ -1,5 +1,6 @@
 import {expect, test} from "bun:test";
 import {createHaeryongClient, createPositionSaver, resumeLibrarySelection, trackLibraryScroll} from "./client";
+import type {ObservedErrorMetadata} from "../components/error-card";
 import {acknowledgeLibraryEvents, createLibraryTransport, type LibraryRequest} from "../platform/library-transport";
 import {librarySelection, libraryViewURL} from "../read-router";
 
@@ -117,4 +118,101 @@ test("a position conflict refreshes CAS and waits for a deliberate repeat", asyn
   await save(position,true);
   expect(writes).toBe(2);
   expect(notices).toEqual(["conflict","saved"]);
+});
+
+test("R23: SaveReadingPosition failure and ReadPagePosition 429 preserve ObservedErrorMetadata", async () => {
+  const version = "10000000-0000-0000-0000-000000000003";
+  const saveReqId = "77777777-5030-5030-5030-777777777777";
+  const recorded: Array<{state: string; meta?: ObservedErrorMetadata | undefined}> = [];
+  const client = createHaeryongClient(async op => {
+    if (op === "Console") return Response.json({data: {exists: true, etag: '"r1"', value: {opened: false}}});
+    return Response.json({error: {code: "unavailable", class: "unavailable"}}, {
+      status: 503,
+      headers: {"X-Gul-Request-Id": saveReqId},
+    });
+  });
+  const save = createPositionSaver(client, version, (state, meta) => recorded.push({state, meta}));
+  await save({page: "a.html", query: "", fragment: ""});
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0]!.state).toBe("uncertain");
+  expect(recorded[0]!.meta).toMatchObject({operation: "/gul.v2.Library/SaveReadingPosition", status: 503, request_id: saveReqId});
+
+  const scrollReqId = "88888888-4290-4290-4290-888888888888";
+  const scrollEvents: Array<{state: string; meta?: ObservedErrorMetadata | undefined}> = [];
+  await trackLibraryScroll(
+    async () => Response.json({code: "busy", class: "retry"}, {status: 429, headers: {"X-Gul-Request-Id": scrollReqId}}),
+    {apply: async () => {}, snapshot: async () => undefined},
+    {workspace: "ws", document_id: "doc", version_id: version, session_id: "sess", page: "a.html"},
+    () => ({page: "a.html", query: "", fragment: ""}),
+    new AbortController().signal,
+    (state, _retry, meta) => scrollEvents.push({state, meta}),
+  );
+  expect(scrollEvents).toHaveLength(1);
+  expect(scrollEvents[0]!.state).toBe("uncertain");
+  expect(scrollEvents[0]!.meta).toMatchObject({
+    operation: "/gul.v2.Library/ReadPagePosition",
+    status: 429,
+    code: "busy",
+    request_id: scrollReqId,
+  });
+
+  // R23b: createPositionSaver lost network save -> client.position 429 preserves 429 recovery metadata.
+  const saverRecId = "aaaa1111-4290-4290-4290-aaaaaaaaaaaa";
+  let saverReads = 0;
+  const saverRecEvents: Array<{state: string; meta?: ObservedErrorMetadata | undefined}> = [];
+  const recClient = createHaeryongClient(async op => {
+    if (op === "Console") {
+      saverReads++;
+      if (saverReads === 1) return Response.json({data: {exists: true, etag: '"r1"', value: {opened: false}}});
+      return Response.json({error: {code: "busy", class: "retry"}}, {status: 429, headers: {"X-Gul-Request-Id": saverRecId}});
+    }
+    throw new TypeError("network drop during save");
+  });
+  const saveLost = createPositionSaver(recClient, version, (state, meta) => saverRecEvents.push({state, meta}));
+  await saveLost({page: "a.html", query: "", fragment: ""});
+  expect(saverRecEvents).toHaveLength(1);
+  expect(saverRecEvents[0]!.state).toBe("uncertain");
+  expect(saverRecEvents[0]!.meta).toMatchObject({
+    operation: "/gul.v2.Library/Console:GET",
+    status: 429,
+    request_id: saverRecId,
+  });
+
+  // R23c: trackLibraryScroll lost SavePagePosition -> ReadPagePosition 429 recovery read preserves 429 metadata.
+  const scrollRecId = "bbbb2222-4290-4290-4290-bbbbbbbbbbbb";
+  let scrollReads = 0;
+  let scrollSnapshots = 0;
+  const scrollCtrl = new AbortController();
+  const scrollRecEvents: Array<{state: string; meta?: ObservedErrorMetadata | undefined}> = [];
+  await trackLibraryScroll(
+    async op => {
+      if (op === "ReadPagePosition") {
+        scrollReads++;
+        if (scrollReads === 1) {
+          return Response.json({exists: true, etag: '"s1"', value: {page_query: "", page_fragment: "", position: {scroll_x: 0, scroll_y: 0}}});
+        }
+        return Response.json({code: "busy", class: "retry"}, {status: 429, headers: {"X-Gul-Request-Id": scrollRecId}});
+      }
+      throw new TypeError("network drop during SavePagePosition");
+    },
+    {
+      apply: async () => {},
+      snapshot: async () => (++scrollSnapshots === 1 ? {scroll_x: 0, scroll_y: 0} : {scroll_x: 0, scroll_y: 88}),
+    },
+    {workspace: "ws", document_id: "doc", version_id: version, session_id: "sess", page: "a.html"},
+    () => ({page: "a.html", query: "", fragment: ""}),
+    scrollCtrl.signal,
+    (state, _retry, meta) => {
+      scrollRecEvents.push({state, meta});
+      scrollCtrl.abort();
+    },
+  );
+  expect(scrollRecEvents).toHaveLength(1);
+  expect(scrollRecEvents[0]!.state).toBe("uncertain");
+  expect(scrollRecEvents[0]!.meta).toMatchObject({
+    operation: "/gul.v2.Library/ReadPagePosition",
+    status: 429,
+    code: "busy",
+    request_id: scrollRecId,
+  });
 });

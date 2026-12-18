@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {mountHaeryongScreens} from "../vendor/haeryong-k2/index.mjs";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
 import {createHaeryongClient, createPositionSaver, readLibraryBootstrap, resumeLibrarySelection, LibraryReadError, type ConsoleClient} from "./library/client";
 import {LibraryJobs} from "./library/jobs";
@@ -42,6 +43,13 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
     health === "incompatible" || health === "target_incompatible" ? "incompatible" : health === "busy" ? "busy" :
       !connect ? "unavailable" : bootstrap.isError ?
         bootstrap.error instanceof LibraryReadError ? bootstrap.error.state : "unavailable" : "loading";
+  const statusError = tools.isError
+    ? extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")
+    : bootstrap.isError
+      ? (bootstrap.error instanceof LibraryReadError
+          ? bootstrap.error.metadata
+          : extractConnectErrorMetadata(bootstrap.error, "/gul.v2.Library/Console"))
+      : undefined;
 
   return <section className="read-form-card library-console">
     {libraryUnavailable && <p role="alert">{libraryCopy.desktopUnavailable}</p>}
@@ -49,7 +57,10 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
       <>{(health === "busy" || bootstrap.data.busy) && <p role="status" data-library-state="busy">{libraryCopy.busy}</p>}
         <MountedLibrary key={bootstrap.data.library_id+":"+bootstrap.data.runtime_generation+":"+(workspace ?? "")} request={request} workspace={workspace ?? ""} clients={clients}
           features={bootstrap.data.features} navigate={navigate} desktop={desktop === true} reset={() => void bootstrap.refetch()} /></> :
-      <><h1>{libraryCopy.title}</h1><p role="status" data-library-state={state}>{libraryCopy[state]}</p>
+      <><h1>{libraryCopy.title}</h1>
+        {statusError
+          ? <div data-library-state={state}><ErrorCard message={libraryCopy[state]} error={statusError} className="read-banner" /></div>
+          : <p role="status" data-library-state={state}>{libraryCopy[state]}</p>}
         <button type="button" onClick={() => {void tools.refetch();if(connect) void bootstrap.refetch();}}
           disabled={tools.isFetching || bootstrap.isFetching}>{libraryCopy.retry}</button></>}
   </section>;
@@ -136,16 +147,21 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset,clien
   </>;
 }
 
-function ReaderControls({request,client,reader,navigate,desktop,open}: {
+export function ReaderControls({request,client,reader,navigate,desktop,open}: {
   request: LibraryRequest; client: ConsoleClient; reader: Reader; navigate: Navigate; desktop: boolean; open(path: string): void;
 }) {
   const [notice,setNotice] = useState<"saved" | "conflict" | "uncertain">();
+  const [noticeError,setNoticeError] = useState<ObservedErrorMetadata>();
   const [version,setVersion] = useState<{version_id:string; document_id:string; default_page:string | null}>();
   const saver = useRef<ReturnType<typeof createPositionSaver>>(undefined);
   const [selectedPage,setSelectedPage] = useState<{urlPage: string | undefined; page: string | null}>();
   useEffect(() => {
     let mounted = true;
-    saver.current = createPositionSaver(client,reader.version,state => {if(mounted) setNotice(state);});
+    saver.current = createPositionSaver(client,reader.version,(state, meta) => {
+      if(!mounted) return;
+      setNotice(state);
+      setNoticeError(state === "saved" ? undefined : meta);
+    });
     void client.read<NonNullable<typeof version>>("/versions/"+reader.version).then(value => {
       if(mounted) setVersion(value);
     }).catch(() => {});
@@ -176,6 +192,8 @@ function ReaderControls({request,client,reader,navigate,desktop,open}: {
     if (!live || live.version !== reader.version || live.workspace !== reader.workspace || version?.document_id !== live.document) return;
     try {
       const {value} = await client.position(reader.version);
+      setNotice(undefined);
+      setNoticeError(undefined);
       const route = libraryConsoleRoute(location)?.reader;
       const target = resumeLibrarySelection(live, value);
       if (!target || route?.version !== live.version || route.document !== live.document || route.workspace !== live.workspace) return;
@@ -183,7 +201,10 @@ function ReaderControls({request,client,reader,navigate,desktop,open}: {
       if (target.query) search.set("page_query",target.query);
       if (target.fragment) search.set("page_fragment",target.fragment);
       open("/documents/"+target.document+"/versions/"+target.version+"?"+search+librarySelectionHash(target));
-    } catch { setNotice("uncertain"); }
+    } catch (error) {
+      setNotice("uncertain");
+      setNoticeError(error instanceof LibraryReadError ? error.metadata : undefined);
+    }
   }
 
   return <section className="library-panel library-reader-controls">
@@ -193,6 +214,8 @@ function ReaderControls({request,client,reader,navigate,desktop,open}: {
       <a href={libraryViewURL({...reader, page: reader.page ?? ""})} onClick={desktop ? navigate : undefined}>
         {desktop ? copy.openViewer : libraryCopy.viewerEntry}
       </a>}
-    {notice && <p role="status">{copy[notice]}</p>}
+    {notice && (noticeError
+      ? <ErrorCard message={copy[notice]} error={noticeError} />
+      : <p role="status">{copy[notice]}</p>)}
   </section>;
 }

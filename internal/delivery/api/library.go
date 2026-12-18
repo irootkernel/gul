@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"mime"
 	"net/http"
 	"net/url"
@@ -36,7 +37,8 @@ type libraryGrant struct {
 // ConfigureLibrary is called before serving either listener.
 func (b *BrowserBoundary) ConfigureLibrary(origin string) { b.libraryOrigin = origin }
 
-func rejectLibraryRequest(w http.ResponseWriter, r *http.Request, message string, status int) {
+func rejectLibraryRequest(w http.ResponseWriter, r *http.Request, message string, status int, code, reason string) {
+	ObserveRejection(r.Context(), code, reason, "")
 	if r.URL.Path == libraryOpenPath {
 		w.Header().Set(libraryOpenDispatchedHeader, "false")
 	}
@@ -45,15 +47,18 @@ func rejectLibraryRequest(w http.ResponseWriter, r *http.Request, message string
 
 func (b *BrowserBoundary) issueScopedLibraryGrant(w http.ResponseWriter, r *http.Request, routes *router.Router) {
 	if b.libraryOrigin == "" || !b.DesktopAllowed(r.Context()) {
+		ObserveRejection(r.Context(), "denied", "desktop_authority_required", string(b.requestIngress(r.Context())))
 		http.Error(w, "desktop Library unavailable", http.StatusForbidden)
 		return
 	}
 	if err := b.allowProduct(r.Context(), libraryGrantPath); err != nil {
+		ObserveRejection(r.Context(), "busy", "rate_limited", string(b.requestIngress(r.Context())))
 		http.Error(w, "Library grant unavailable", http.StatusTooManyRequests)
 		return
 	}
 	grant, err := b.Sessions.Grant(r.Context())
 	if err != nil {
+		ObserveRejection(r.Context(), "unauthenticated", "session_unauthenticated", string(b.requestIngress(r.Context())))
 		http.Error(w, "Library session unavailable", http.StatusUnauthorized)
 		return
 	}
@@ -61,6 +66,7 @@ func (b *BrowserBoundary) issueScopedLibraryGrant(w http.ResponseWriter, r *http
 		Workspace string `json:"workspace"`
 	}
 	if !boundedCockpitJSON(w, r, &selection, 4096, "workspace") {
+		ObserveRejection(r.Context(), "invalid_request", "fix_request", string(b.requestIngress(r.Context())))
 		http.Error(w, "invalid Library grant request", http.StatusBadRequest)
 		return
 	}
@@ -69,6 +75,7 @@ func (b *BrowserBoundary) issueScopedLibraryGrant(w http.ResponseWriter, r *http
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		if routes == nil || routes.ConsoleScope(ctx, b.cockpitAccess(state), selection.Workspace) != nil {
+			ObserveRejection(r.Context(), "denied", "permission_denied", string(b.requestIngress(r.Context())))
 			http.Error(w, "Library workspace denied", http.StatusForbidden)
 			return
 		}
@@ -86,6 +93,7 @@ func (b *BrowserBoundary) issueScopedLibraryGrant(w http.ResponseWriter, r *http
 	}
 	if len(b.libraryGrants) >= 128 {
 		b.mu.Unlock()
+		ObserveRejection(r.Context(), "busy", "rate_limited", string(b.requestIngress(r.Context())))
 		http.Error(w, "Library grant unavailable", http.StatusTooManyRequests)
 		return
 	}
@@ -102,9 +110,14 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if b.libraryOrigin == "" || r.TLS != nil || r.Host != strings.TrimPrefix(b.libraryOrigin, "http://") || !DirectLoopback(r) {
-			rejectLibraryRequest(w, r, "Library origin denied", http.StatusForbidden)
+			ObserveRejection(r.Context(), "permission_denied", "library_origin_denied", string(router.DesktopLibrary))
+			if r.URL.Path == libraryOpenPath {
+				w.Header().Set(libraryOpenDispatchedHeader, "false")
+			}
+			http.Error(w, "Library origin denied", http.StatusForbidden)
 			return
 		}
+		SetIngressClass(r.Context(), string(router.DesktopLibrary))
 		origin := r.Header.Values("Origin")
 		admitted := r.Method == http.MethodPost && r.URL.RawQuery == "" && !r.URL.ForceQuery &&
 			slices.Equal(origin, []string{b.libraryOrigin}) && fetchMetadata(r.Header, false)
@@ -116,13 +129,13 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 				(r.URL.Path == contracts.LibraryViewPath || strings.HasPrefix(r.URL.Path, contracts.LibraryLogicalPrefix))
 		}
 		if !admitted {
-			rejectLibraryRequest(w, r, "Library request denied", http.StatusForbidden)
+			rejectLibraryRequest(w, r, "Library request denied", http.StatusForbidden, "permission_denied", "library_boundary_denied")
 			return
 		}
 		values := r.Header.Values(LibraryGrantHeader)
 		r.Header.Del(LibraryGrantHeader)
 		if len(values) != 1 || !auth.ValidSecret(values[0]) {
-			rejectLibraryRequest(w, r, "Library grant required", http.StatusUnauthorized)
+			rejectLibraryRequest(w, r, "Library grant required", http.StatusUnauthorized, "unauthenticated", "library_grant_unauthenticated")
 			return
 		}
 		key := auth.SecretDigest(values[0])
@@ -131,18 +144,26 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 		grant, ok := b.libraryGrants[key]
 		b.mu.Unlock()
 		if !ok || !now.Before(grant.expires) {
-			rejectLibraryRequest(w, r, "Library grant expired", http.StatusUnauthorized)
+			rejectLibraryRequest(w, r, "Library grant expired", http.StatusUnauthorized, "unauthenticated", "library_grant_expired")
 			return
 		}
 		state := &authRequest{owner: b, ingress: ingress(router.DesktopLibrary), origin: b.libraryOrigin, libraryWorkspace: grant.workspace}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		bound, release, err := b.Sessions.BindGrant(ctx, grant.session, r.URL.Path == LibraryWatchPath || r.URL.Path == libraryContextStagePath)
 		if err != nil {
-			rejectLibraryRequest(w, r, "Library session unavailable", http.StatusUnauthorized)
+			switch {
+			case errors.Is(err, auth.ErrSessionCapacity):
+				rejectLibraryRequest(w, r, "Library session capacity exceeded", http.StatusServiceUnavailable, "unavailable", "session_capacity_exceeded")
+			case errors.Is(err, auth.ErrUnavailable):
+				rejectLibraryRequest(w, r, "Library session service unavailable", http.StatusServiceUnavailable, "unavailable", "session_unavailable")
+			default:
+				rejectLibraryRequest(w, r, "Library session unavailable", http.StatusUnauthorized, "unauthenticated", "session_unauthenticated")
+			}
 			return
 		}
 		defer release()
 		if document && !libraryDocumentMatches(r, grant.workspace) {
+			ObserveRejection(bound, "not_found", "route_not_found", string(router.DesktopLibrary))
 			http.NotFound(w, r)
 			return
 		}
@@ -166,11 +187,11 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 		state, ok := ctx.Value(authRequestKey{}).(*authRequest)
 		bootstrap := r.URL.Path == LibraryPrefix+"ReadBootstrap"
 		if !ok || state.owner != b || state.ingress != remoteIngress && state.ingress != ingress(router.DesktopLibrary) && !(bootstrap && state.ingress == desktopIngress) {
-			rejectLibraryRequest(w, r, "Library ingress denied", http.StatusForbidden)
+			rejectLibraryRequest(w, r, "Library ingress denied", http.StatusForbidden, "permission_denied", "library_ingress_denied")
 			return
 		}
 		if routes == nil {
-			rejectLibraryRequest(w, r, "404 page not found", http.StatusNotFound)
+			rejectLibraryRequest(w, r, "404 page not found", http.StatusNotFound, "not_found", "route_not_found")
 			return
 		}
 		access := b.cockpitAccess(state)
@@ -180,10 +201,12 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			if !boundedCockpitJSON(w, r, &in, 8192, "workspace", "version_id", "session_id", "document_id", "page",
 				"page_query", "page_fragment", "position", "key", "if_match", "if_none_match") ||
 				access.Ingress == router.DesktopLibrary && in.Workspace != state.libraryWorkspace {
+				ObserveRejection(ctx, "invalid_request", "fix_request", string(state.ingress))
 				http.Error(w, "invalid Library position", http.StatusBadRequest)
 				return
 			}
 			if err := b.allowProduct(ctx, r.URL.Path); err != nil {
+				ObserveRejection(ctx, "busy", "rate_limited", string(state.ingress))
 				http.Error(w, "Library position unavailable", http.StatusTooManyRequests)
 				return
 			}
@@ -191,6 +214,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			defer cancel()
 			out, failure := routes.LibraryPagePosition(ctx, access, in, r.URL.Path == LibraryPrefix+"SavePagePosition", b.LibraryReservedOrigins())
 			if failure != nil {
+				ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(state.ingress))
 				writeCockpitJSON(w, failure.Status, failure.Error)
 			} else {
 				writeCockpitJSON(w, http.StatusOK, out)
@@ -201,10 +225,12 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			var input router.ReaderRequest
 			if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "page", "cursor") ||
 				access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
+				ObserveRejection(ctx, "invalid_request", "fix_request", string(state.ingress))
 				http.Error(w, "invalid Library request", http.StatusBadRequest)
 				return
 			}
 			if err := b.allowProduct(ctx, r.URL.Path); err != nil {
+				ObserveRejection(ctx, "busy", "rate_limited", string(state.ingress))
 				http.Error(w, "Library request unavailable", http.StatusTooManyRequests)
 				return
 			}
@@ -212,6 +238,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			defer cancel()
 			out, failure := routes.ReadBootstrap(ctx, access, input, b.LibraryReservedOrigins())
 			if failure != nil {
+				ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(state.ingress))
 				writeCockpitJSON(w, failure.Status, failure.Error)
 			} else {
 				writeCockpitJSON(w, http.StatusOK, out)
@@ -232,22 +259,24 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			path = serviceclient.RenderClosePath
 		case LibraryWatchPath:
 		default:
+			ObserveRejection(ctx, "not_found", "route_not_found", string(state.ingress))
 			http.NotFound(w, r)
 			return
 		}
 		if err := b.allowProduct(ctx, r.URL.Path); err != nil {
-			rejectLibraryRequest(w, r, "Library request unavailable", http.StatusTooManyRequests)
+			rejectLibraryRequest(w, r, "Library request unavailable", http.StatusTooManyRequests, "busy", "rate_limited")
 			return
 		}
 		var input router.RenderRequest
 		if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "session_id", "content_origins_key", "page") ||
 			access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
-			rejectLibraryRequest(w, r, "invalid Library request", http.StatusBadRequest)
+			rejectLibraryRequest(w, r, "invalid Library request", http.StatusBadRequest, "invalid_request", "fix_request")
 			return
 		}
 		if r.URL.Path == LibraryWatchPath {
 			release, err := b.reserveStream(ctx)
 			if err != nil {
+				ObserveRejection(ctx, "busy", "rate_limited", string(state.ingress))
 				http.Error(w, "Library watch unavailable", http.StatusTooManyRequests)
 				return
 			}
@@ -265,6 +294,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 				return controller.Flush()
 			})
 			if failure != nil && !started {
+				ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(state.ingress))
 				writeCockpitJSON(w, failure.Status, failure.Error)
 			}
 			return
@@ -273,6 +303,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 		defer cancel()
 		result, failure := routes.Render(ctx, access, input, path, b.LibraryReservedOrigins())
 		if failure != nil {
+			ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(state.ingress))
 			if path == serviceclient.RenderOpenPath && failure.OpenNotDispatched {
 				w.Header().Set(libraryOpenDispatchedHeader, "false")
 			}
@@ -333,12 +364,14 @@ func (b *BrowserBoundary) LocalLibraryDocumentAccess(ctx context.Context) router
 }
 
 func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request, routes *router.Router, access router.Access) {
+	ctx := r.Context()
 	if access.Ingress != router.DesktopLibrary {
+		ObserveRejection(ctx, "denied", "library_ingress_denied", string(access.Ingress))
 		http.Error(w, "Library context denied", http.StatusForbidden)
 		return
 	}
-	ctx := r.Context()
 	if err := b.allowProduct(ctx, r.URL.Path); err != nil {
+		ObserveRejection(ctx, "busy", "rate_limited", string(access.Ingress))
 		http.Error(w, "Library request unavailable", http.StatusTooManyRequests)
 		return
 	}
@@ -348,11 +381,13 @@ func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request,
 	var aborted func() bool
 	if r.URL.Path == libraryContextStagePath {
 		if !libraryContextMetadata(r, &in) || in.Ref != "" || in.Workspace != state.libraryWorkspace {
+			ObserveRejection(ctx, "invalid_request", "fix_request", string(access.Ingress))
 			http.Error(w, "invalid Library context", http.StatusBadRequest)
 			return
 		}
 		release, err := b.reserveStream(ctx)
 		if err != nil {
+			ObserveRejection(ctx, "busy", "rate_limited", string(access.Ingress))
 			http.Error(w, "Library upload unavailable", http.StatusTooManyRequests)
 			return
 		}
@@ -368,6 +403,7 @@ func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request,
 		}
 	} else {
 		if !cockpitEventRequest(w, r, &in) || in.Ref == "" || in.Workspace != state.libraryWorkspace {
+			ObserveRejection(ctx, "invalid_request", "fix_request", string(access.Ingress))
 			http.Error(w, "invalid Library context", http.StatusBadRequest)
 			return
 		}
@@ -380,6 +416,7 @@ func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request,
 		w.Header().Set("Connection", "close")
 	}
 	if failure != nil {
+		ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(access.Ingress))
 		writeCockpitJSON(w, failure.Status, failure.Error)
 	} else if result == nil {
 		w.WriteHeader(status)

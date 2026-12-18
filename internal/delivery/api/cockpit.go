@@ -34,6 +34,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		ctx := r.Context()
 		state, ok := ctx.Value(authRequestKey{}).(*authRequest)
 		if !ok || state.owner != b || state.origin == "" {
+			ObserveRejection(ctx, "unauthenticated", "session_unauthenticated", "")
 			_ = connect.NewErrorWriter().Write(w, r, authError(auth.ErrInvalidSession))
 			return
 		}
@@ -41,6 +42,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		input, status := cockpitInput(w, r, download)
 		libraryDownload := download && input.Tool == domain.ToolHaeryong && input.Operation == "library-file"
 		if libraryDownload && access.Ingress != router.Remote {
+			ObserveRejection(ctx, "denied", "permission_denied", string(state.ingress))
 			writeCockpitJSON(w, http.StatusForbidden, contracts.RemoteError{Code: "denied", Class: contracts.ActionDenied})
 			return
 		}
@@ -61,12 +63,14 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			err = b.allowProduct(ctx, r.URL.Path)
 		}
 		if err != nil {
+			observeConnectError(ctx, b, err)
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
 		if observerRead {
 			release, err := b.reserveObserverRead(ctx, input.Tool)
 			if err != nil {
+				observeConnectError(ctx, b, err)
 				_ = connect.NewErrorWriter().Write(w, r, err)
 				return
 			}
@@ -80,12 +84,14 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		} else if !usageRead && !observerRead {
 			release, err := b.reserveStream(ctx)
 			if err != nil {
+				observeConnectError(ctx, b, err)
 				_ = connect.NewErrorWriter().Write(w, r, err)
 				return
 			}
 			defer release()
 		}
 		if status != 0 {
+			ObserveRejection(ctx, "invalid_request", "fix_request", string(state.ingress))
 			writeCockpitJSON(w, status, contracts.RemoteError{Code: "invalid_request", Class: contracts.ActionFixRequest})
 			return
 		}
@@ -116,6 +122,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			w.Header().Set("Connection", "close")
 		}
 		if failure != nil {
+			ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(state.ingress))
 			for name, values := range failure.Header {
 				w.Header()[name] = values
 			}

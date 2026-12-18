@@ -1,3 +1,4 @@
+import {type ObservedErrorMetadata} from "./components/error-card";
 import {
   isDefinitiveFirstExecuteRefusal,
   newMemoIdempotencyKey,
@@ -35,14 +36,14 @@ import {
 export type MemoRecoveryFeedback =
   | {kind: "idle"}
   | {kind: "committed"; operation: MemoOperation; replayed: boolean; memoId: string}
-  | {kind: "refused"; failure: MemoFailureKind; code: string; conflict: boolean; fromRetry?: boolean}
-  | {kind: "uncertain"; code: string; reason: "network" | "replay_unavailable" | "idempotency_conflict" | "unrecognized"}
+  | {kind: "refused"; failure: MemoFailureKind; code: string; conflict: boolean; fromRetry?: boolean; errorMeta?: ObservedErrorMetadata | undefined}
+  | {kind: "uncertain"; code: string; reason: "network" | "replay_unavailable" | "idempotency_conflict" | "unrecognized"; errorMeta?: ObservedErrorMetadata | undefined}
   | {kind: "not_executed"}
   | {kind: "installation_mismatch"; expected: string; actual: string}
   | {kind: "storage_persist_failed"; unsent: boolean}
   | {kind: "notice_cap_reached"}
   | {kind: "abandoned"}
-  | {kind: "identity_unavailable"; failure: MemoFailureKind; code: string}
+  | {kind: "identity_unavailable"; failure: MemoFailureKind; code: string; errorMeta?: ObservedErrorMetadata | undefined}
   | {kind: "invalid_payload"}
   | {kind: "blocked"};
 
@@ -360,7 +361,7 @@ export class MemoRecoveryController {
       }
       if (!idOutcome.ok) {
         this.preparing = false;
-        this.feedback = {kind: "identity_unavailable", failure: idOutcome.failure, code: idOutcome.code};
+        this.feedback = {kind: "identity_unavailable", failure: idOutcome.failure, code: idOutcome.code, errorMeta: idOutcome.errorMeta};
         this.emit();
         return this.feedback;
       }
@@ -430,7 +431,7 @@ export class MemoRecoveryController {
       }
       if (!idOutcome.ok) {
         this.preparing = false;
-        this.feedback = {kind: "identity_unavailable", failure: idOutcome.failure, code: idOutcome.code};
+        this.feedback = {kind: "identity_unavailable", failure: idOutcome.failure, code: idOutcome.code, errorMeta: idOutcome.errorMeta};
         this.emit();
         return this.feedback;
       }
@@ -494,7 +495,7 @@ export class MemoRecoveryController {
       }
       if (!idOutcome.ok) {
         this.preparing = false;
-        this.feedback = {kind: "identity_unavailable", failure: idOutcome.failure, code: idOutcome.code};
+        this.feedback = {kind: "identity_unavailable", failure: idOutcome.failure, code: idOutcome.code, errorMeta: idOutcome.errorMeta};
         this.emit();
         return this.feedback;
       }
@@ -682,6 +683,7 @@ export class MemoRecoveryController {
         code: outcome.code,
         conflict: outcome.failure === "conflict" || outcome.failure === "memoNotOpen",
         ...(fromRetry ? {fromRetry: true} : {}),
+        errorMeta: outcome.errorMeta,
       };
       this.emit();
       return this.feedback;
@@ -709,7 +711,7 @@ export class MemoRecoveryController {
         : outcome.status === 0
           ? "network"
           : "unrecognized";
-    this.markUncertain(updatedPending, outcome.code, reason);
+    this.markUncertain(updatedPending, outcome.code, reason, outcome.errorMeta);
     return this.feedback;
   }
 
@@ -717,11 +719,12 @@ export class MemoRecoveryController {
     pending: PendingMemoAttempt,
     code: string,
     reason: "network" | "replay_unavailable" | "idempotency_conflict" | "unrecognized",
+    errorMeta?: ObservedErrorMetadata,
   ) {
     const uncertain: PendingMemoAttempt = {...pending, status: "uncertain"};
     this.persist({version: 1, active: uncertain, notices: this.record.notices}, null);
     if (!this.storageError) {
-      this.feedback = {kind: "uncertain", code, reason};
+      this.feedback = {kind: "uncertain", code, reason, ...(errorMeta ? {errorMeta} : {})};
       this.emit();
     }
   }

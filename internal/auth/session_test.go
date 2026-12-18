@@ -187,7 +187,7 @@ func TestSessionFailuresAndBoundedRequests(t *testing.T) {
 		}
 		releases = append(releases, release)
 	}
-	if _, _, err := s.Bind(t.Context(), credentials.Token, false); err != ErrUnavailable {
+	if _, _, err := s.Bind(t.Context(), credentials.Token, false); !errors.Is(err, ErrSessionCapacity) || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("unbounded active calls", err)
 	}
 	r.failure = errors.New("private dependency")

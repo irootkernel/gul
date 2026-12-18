@@ -232,6 +232,7 @@ describe("same-origin browser authentication transport", () => {
     await createClient(SessionService, client.transport).listSessions({}).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(checked).toBe(1); expect(states.at(-1)).toBe(false);
+    expect(client.getLastRejection!()?.status).toBeUndefined();
     unsubscribe();
   });
 
@@ -299,7 +300,9 @@ describe("same-origin browser authentication transport", () => {
       await new Promise(resolve => setTimeout(resolve, 0));
       expect(messages).toEqual([7n]); expect(failure).toBeInstanceOf(ConnectError);
       expect(ConnectError.from(failure).code).toBe(code === "canceled" ? Code.Canceled : Code.PermissionDenied);
-      expect(checked).toBe(1); expect(states).toEqual([true, false]); unsubscribe();
+      expect(checked).toBe(1); expect(states).toEqual([true, false]);
+      expect(client.getLastRejection!()?.status).toBeUndefined();
+      unsubscribe();
     }
   });
 
@@ -426,4 +429,99 @@ describe("same-origin browser authentication transport", () => {
     expect(signal?.aborted).toBe(true);
     unsubscribe();
   }, 15_000);
+
+  test("401 on cockpit read captures correlation metadata before clearing auth state", async () => {
+    origin();
+    const reqId = "99999999-aaaa-bbbb-cccc-dddddddddddd";
+    globalThis.fetch = (async (url) => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/GetSession")) return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: true, authenticated: false}});
+      return Response.json(
+        {code: "session_required", class: "denied", retryable: false},
+        {
+          status: 401,
+          headers: {
+            "X-Gul-Request-Id": reqId,
+            "X-Gul-Error-Code": "session_required",
+            "X-Gul-Error-Reason": "session_missing",
+          },
+        },
+      );
+    }) as typeof globalThis.fetch;
+    const client = createBrowserAuth();
+    const rejections: Array<ReturnType<NonNullable<typeof client.getLastRejection>>> = [];
+    const unsub = client.subscribeRejection!(value => rejections.push(value));
+    await client.login(" exact 한글 😀 password ");
+    await expect(client.cockpit("Invoke", {tool: "haepari", operation: "resources.list", arguments: {}}, new AbortController().signal)).rejects.toMatchObject({name: "AbortError"});
+    expect(client.getLastRejection!()).toEqual({
+      operation: "cockpit.Invoke:resources.list",
+      status: 401,
+      code: "session_required",
+      reason: "session_missing",
+      request_id: reqId,
+      source: "api",
+    });
+    expect(rejections.at(-1)?.request_id).toBe(reqId);
+    unsub();
+  });
+
+  test("R12 & R17: delayed 401 body cannot clobber a fresh session and GetSession fallback reports AuthService/GetSession", async () => {
+    origin();
+    let resolveDelayedBody!: (chunk: string) => void;
+    let getSessionShouldFail = false;
+    let loginCount = 0;
+    const reqId = "aaaaaaaa-1111-2222-3333-444444444444";
+    globalThis.fetch = (async (url) => {
+      if (String(url).endsWith("/Login")) {
+        loginCount++;
+        return reply(LoginResponseSchema, {
+          session: {...session(), csrfToken: loginCount === 1 ? csrf : "n".repeat(43)},
+        });
+      }
+      if (String(url).endsWith("/GetSession")) {
+        if (getSessionShouldFail) return denied("permission_denied");
+        return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: true, authenticated: false}});
+      }
+      if (String(url).includes("/Invoke")) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            resolveDelayedBody = (text: string) => {
+              controller.enqueue(new TextEncoder().encode(text));
+              controller.close();
+            };
+          },
+        });
+        return new Response(stream, {
+          status: 401,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Gul-Request-Id": reqId,
+            "X-Gul-Error-Code": "unauthenticated",
+            "X-Gul-Error-Reason": "session_missing",
+          },
+        });
+      }
+      throw new DOMException("Aborted", "AbortError");
+    }) as typeof globalThis.fetch;
+
+    const client = createBrowserAuth();
+    await client.login(" exact 한글 😀 password ");
+    await expect(client.cockpit("Invoke", {tool: "haepari", operation: "resources.list", arguments: {}}, new AbortController().signal))
+      .rejects.toMatchObject({name: "AbortError"});
+    expect(client.getLastRejection!()?.request_id).toBe(reqId);
+
+    // Log in again before the delayed 401 body finishes streaming.
+    await client.login(" exact 한글 😀 password ");
+    expect(client.getLastRejection!()).toBeUndefined();
+    resolveDelayedBody(JSON.stringify({code: "late_body_overwrite"}));
+    await new Promise(resolve => setTimeout(resolve, 10));
+    // Old 401 body must NOT overwrite the newly signed-in session state!
+    expect(client.getLastRejection!()).toBeUndefined();
+
+    // R17: definitive GetSession failure on background revocation check records gul.v2.AuthService/GetSession.
+    getSessionShouldFail = true;
+    await createClient(SessionService, client.transport).listSessions({}).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(client.getLastRejection!()?.operation).toBe("gul.v2.AuthService/GetSession");
+  });
 });

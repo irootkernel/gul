@@ -32,4 +32,8 @@ test("diagnostic view and copy share the bounded public projection", () => {
   expect(closed).not.toContain(canary);
   expect(closed.length).toBeLessThan(2048);
   expect(JSON.parse(closed)).toMatchObject({providerVersion: "unknown", toolchainVersion: "unknown", tailscaleVersion: "unknown", providerHealth: "unavailable", certificateHealth: "unknown", providerProtocol: "unknown", databaseVersion: "unknown", providerRestartsRemaining: 0});
+  summary.serveReason = "foreground_serve_unsupported";
+  expect(diagnosticProjection(summary).serveReason).toBe("foreground_serve_unsupported");
+  summary.serveReason = "not_tested";
+  expect(diagnosticProjection(summary).serveReason).toBe("not_tested");
 });

@@ -1,4 +1,5 @@
 import {ObservedAt} from "./cockpit-observation";
+import {ErrorCard} from "./components/error-card";
 import {reviewsCopy as copy} from "./i18n/ko";
 import {hideValue, reviewsAttr} from "./reviews-model";
 import type {ContentPanel} from "./reviews-watch";
@@ -23,7 +24,9 @@ export function ReviewsContent({content, onContinue, onClose}: {content: Content
       <p className="reviews-content-title"><Selected content={content} /></p>
       <button type="button" onClick={onClose}>{copy.close}</button>
     </header>
-    {content.state !== "live" && <p className="read-banner" role="status">{copy.content[content.state]}</p>}
+    {content.state !== "live" && (content.state === "loading"
+      ? <p className="read-banner" role="status">{copy.content[content.state]}</p>
+      : <ErrorCard message={copy.content[content.state]} error={content.error} className="read-banner" />)}
     {content.state === "live" && <>
       <div className="reviews-content-body">
         {content.lines.map((line, index) => <span key={index} className="reviews-line"><UntrustedText plain text={line} /></span>)}

@@ -83,7 +83,7 @@ test("results classify by class, then by status (§1.7)", async () => {
   for (const [name, answer, expected] of table) {
     const {queue} = recordingQueue(() => { if (answer instanceof Error) throw answer; return answer.clone(); });
     const outcome = await createResourcesClient(queue, noRequest).resources(signal());
-    expect(outcome, name).toEqual({ok: false, failure: expected} as never);
+    expect(outcome, name).toMatchObject({ok: false, failure: expected});
   }
   expect(classifyFailure(503, undefined)).toBe("unavailable");
   const empty = await createResourcesClient(recordingQueue(() => Response.json({state: "empty", observed_at})).queue, noRequest).jobs(true, signal());

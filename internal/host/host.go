@@ -42,6 +42,7 @@ import (
 var ErrAlreadyRunning = errors.New("Gul core is already running; open Gul.app to attach")
 var ErrPortCollision = errors.New("Gul loopback port is occupied; identify its owner before stopping it or select an explicit free port")
 var ErrUnverifiedOwner = errors.New("existing Gul core could not be verified; do not start a second runtime")
+var ErrLocalDeliveryFailed = errors.New("Gul owner is bound, but local HTTPS delivery verification failed")
 
 const NativeHeader = "X-Gul-Native-Host"
 const DefaultPort = 17423
@@ -59,6 +60,7 @@ type Config struct {
 	SettingsInitial     *settingsconfig.Record
 	SettingsEffective   settingsconfig.Record
 	FlagOverrides       map[string]bool
+	ValidatePort        func(int) (string, bool)
 	Settings            *settings.Service
 	DirectoryPicker     workspace.Picker
 	FilePicker          settings.Picker
@@ -115,6 +117,7 @@ type Host struct {
 	library        *http.Server
 	libraryOrigin  string
 	cancel         context.CancelFunc
+	remote         *remoteGate
 	remoteDone     <-chan struct{}
 	pushService    *push.Service
 	pushDone       <-chan struct{}
@@ -286,6 +289,8 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		}
 		remoteOrigins = []string{origin}
 		remote = &remoteGate{hostPort: h.config.TailnetHost, port: uint16(port), inspector: h.config.ServeInspector}
+	} else if h.config.ServeInspector != nil {
+		remote = &remoteGate{disabled: true, port: uint16(port), inspector: h.config.ServeInspector}
 	}
 	accounts := auth.NewService(h.store.Auth())
 	sessions := auth.NewSessionsWithClock(h.store.Auth(), now)
@@ -349,6 +354,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}
 	h.production = assembled.production
 	h.Core = app.NewCore(app.Dependencies{Authorization: h.Boundary, Persistence: h.store, Provider: provider, Lifecycle: lifecycle})
+	h.remote = remote
 	diagnostics := newDiagnostics(h.Core, h.store, h.cert, remote)
 	if h.production != nil {
 		h.production.diagnostics = diagnostics
@@ -384,10 +390,11 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}
 	if h.config.Settings != nil {
 		manager := h.manager
-		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, DolgoraeRow: func() settings.ToolRow { return dolgoraeRow(manager) }}
+		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, HostFacts: diagnostics.HostFacts, DolgoraeRow: func() settings.ToolRow { return dolgoraeRow(manager) }}
 		if h.manager != nil {
 			features.Settings.RetryProbe = h.manager.Probe
 		}
+		features.Settings.ValidatePort = h.config.ValidatePort
 	}
 	features.Push = pushHandler
 	features.Diagnostics = diagnostics
@@ -433,11 +440,13 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	// All RPCs share the same boundary; unmatched service names fail closed.
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == strings.TrimSuffix(contracts.LibrarySavePrefix, "/") || strings.HasPrefix(r.URL.Path, contracts.LibrarySavePrefix) {
+			api.ObserveRejection(r.Context(), "not_found", "route_not_found", "")
 			w.Header().Set("Cache-Control", "no-store")
 			http.NotFound(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/gul.v1.") {
+			api.ObserveRejection(r.Context(), "not_found", "retired_api_not_found", "")
 			http.NotFound(w, r)
 			return
 		}
@@ -447,6 +456,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		}
 		if isLibraryDocument(r.URL.Path) {
 			if !admittedLibraryIngress(r, tailnetOrigin) {
+				api.ObserveRejection(r.Context(), "not_found", "route_not_found", "")
 				w.Header().Set("Cache-Control", "no-store")
 				http.NotFound(w, r)
 				return
@@ -458,7 +468,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}))
 	mux.HandleFunc("/_gul/verify", h.nativeHandler)
 	mux.HandleFunc("/_gul/native-bootstrap", h.nativeHandler)
-	handler := protectIngress(h.listener.Addr().String(), tailnetOrigin, remote, mux)
+	handler := api.ObserveHTTP(h.config.logger, protectIngress(h.listener.Addr().String(), tailnetOrigin, remote, mux))
 	// Publish ownership before admitting handlers. A publication failure can
 	// then close persistence without racing a request against that store.
 	if h.config.logger != nil {
@@ -475,7 +485,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.server = &http.Server{Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{h.cert}}, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024, BaseContext: func(net.Listener) context.Context { return serverCtx }}
 	if libraryListener != nil {
 		h.library = &http.Server{
-			Handler:           libraryHandler(h.Boundary, features.Library, features.Cockpit, libraryDocuments, libraryListener.Addr().String()),
+			Handler:           api.ObserveHTTP(h.config.logger, libraryHandler(h.Boundary, features.Library, features.Cockpit, libraryDocuments, libraryListener.Addr().String())),
 			ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024,
 			BaseContext: func(net.Listener) context.Context { return serverCtx },
 		}
@@ -524,10 +534,12 @@ func dolgoraeRow(manager *dolgoraev2.Manager) settings.ToolRow {
 }
 
 func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
+	api.SetIngressClass(r.Context(), "native")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	origin, _ := url.Parse(h.record.Origin)
 	if !api.DirectLoopbackTLS(r) || r.Host != origin.Host || r.Method != http.MethodPost || r.URL.RawQuery != "" || len(r.Header.Values(NativeHeader)) != 1 || subtle.ConstantTimeCompare([]byte(r.Header.Get(NativeHeader)), []byte(h.record.Capability)) != 1 || len(r.Header.Values("Origin")) != 0 {
+		api.ObserveRejection(r.Context(), "permission_denied", "native_host_denied", "native")
 		http.Error(w, "native host unavailable", http.StatusForbidden)
 		return
 	}
@@ -537,19 +549,95 @@ func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 	d.DisallowUnknownFields()
 	if d.Decode(&in) != nil || !auth.ValidSecret(in.Challenge) || d.Decode(new(any)) != io.EOF {
+		api.ObserveRejection(r.Context(), "invalid_request", "fix_request", "native")
 		http.Error(w, "native host unavailable", http.StatusBadRequest)
 		return
 	}
 	out := struct {
-		Instance          string `json:"instance"`
-		Challenge         string `json:"challenge"`
-		SetupCredential   string `json:"setupCredential,omitempty"`
-		DesktopCredential string `json:"desktopCredential,omitempty"`
-		LibraryOrigin     string `json:"libraryOrigin,omitempty"`
+		Instance          string        `json:"instance"`
+		Challenge         string        `json:"challenge"`
+		SetupCredential   string        `json:"setupCredential,omitempty"`
+		DesktopCredential string        `json:"desktopCredential,omitempty"`
+		LibraryOrigin     string        `json:"libraryOrigin,omitempty"`
+		Runtime           *RuntimeState `json:"runtime,omitempty"`
 	}{Instance: h.record.Instance, Challenge: in.Challenge}
+	if r.URL.Path == "/_gul/verify" {
+		effectivePort := h.config.Port
+		if effectivePort == 0 {
+			if parsed, parseErr := url.Parse(h.record.Origin); parseErr == nil {
+				if p, convErr := strconv.Atoi(parsed.Port()); convErr == nil {
+					effectivePort = p
+				}
+			}
+		}
+		var overrides []string
+		for _, key := range []string{"port", "tailnet-host", "dolgorae-executable", "dolgorae-socket", "workspace-root", "policy"} {
+			if h.config.FlagOverrides[key] {
+				overrides = append(overrides, key)
+			}
+		}
+		remoteEnabled := h.config.TailnetHost != ""
+		remoteAllowed := false
+		remoteReason := ""
+		if remoteEnabled {
+			if h.remote == nil {
+				remoteReason = "serve_unsafe"
+			} else if h.remote.admission() == nil {
+				remoteAllowed = true
+				remoteReason = "verified"
+			} else {
+				_, _, _, reason := h.remote.diagnosticState()
+				if reason == "" || reason == "verified" {
+					reason = "proof_expired"
+				}
+				remoteReason = reason
+			}
+		} else if h.remote != nil {
+			checked, unsafe, _, reason := h.remote.diagnosticState()
+			if unsafe && reason != "" {
+				remoteReason = reason
+			} else if !checked {
+				remoteReason = "not_tested"
+			} else if reason != "" {
+				remoteReason = reason
+			} else {
+				remoteReason = "disabled_clean"
+			}
+		}
+		restartRequired := false
+		if h.config.Settings != nil && h.config.Settings.Store != nil {
+			if saved, getErr := h.config.Settings.Store.Get(); getErr == nil {
+				restartRequired = api.RestartRequired(saved, h.config.Settings.Effective, h.config.Settings.Explicit)
+			}
+		} else if h.config.Settings != nil {
+			if saved, effective, snapErr := h.config.Settings.HostSnapshot(); snapErr == nil {
+				restartRequired = api.RestartRequired(saved, effective, h.config.FlagOverrides)
+			}
+		} else if h.config.DataDirectory != "" {
+			if saved, loadErr := settingsconfig.Load(h.config.DataDirectory); loadErr == nil {
+				effective := settingsconfig.Record{
+					Port:               effectivePort,
+					TailnetHost:        h.config.TailnetHost,
+					DolgoraeExecutable: h.config.DolgoraeExecutable,
+					DolgoraeSocket:     h.config.DolgoraeSocket,
+				}
+				restartRequired = api.RestartRequired(saved, effective, h.config.FlagOverrides)
+			}
+		}
+		out.Runtime = &RuntimeState{
+			EffectivePort:        effectivePort,
+			EffectiveTailnetHost: h.config.TailnetHost,
+			RemoteEnabled:        remoteEnabled,
+			RemoteAllowed:        remoteAllowed,
+			RemoteReason:         remoteReason,
+			RestartRequired:      restartRequired,
+			FlagOverrides:        overrides,
+		}
+	}
 	if r.URL.Path == "/_gul/native-bootstrap" {
 		secret, e := h.Boundary.GrantNativeSetup(r.Context())
 		if e != nil && !errors.Is(e, auth.ErrAlreadyConfigured) {
+			api.ObserveRejection(r.Context(), "unavailable", "native_setup_unavailable", "native")
 			http.Error(w, "native setup unavailable", http.StatusServiceUnavailable)
 			return
 		}
@@ -636,6 +724,7 @@ func (h *Host) Stop(ctx context.Context) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.remote = nil
 	h.remoteDone = nil
 	h.pushDone = nil
 	h.authDone = nil
@@ -662,12 +751,23 @@ func (h *Host) Stop(ctx context.Context) error {
 
 // Attachment owns no core lifecycle. Closing a desktop window attached to a
 // headless host must never stop the existing owner's runtime.
+type RuntimeState struct {
+	EffectivePort        int      `json:"effectivePort"`
+	EffectiveTailnetHost string   `json:"effectiveTailnetHost"`
+	RemoteEnabled        bool     `json:"remoteEnabled"`
+	RemoteAllowed        bool     `json:"remoteAllowed"`
+	RemoteReason         string   `json:"remoteReason,omitempty"`
+	RestartRequired      bool     `json:"restartRequired"`
+	FlagOverrides        []string `json:"flagOverrides,omitempty"`
+}
+
 type Attachment struct {
 	Origin            string
 	CertificateDER    []byte
 	SetupCredential   string
 	DesktopCredential string
 	LibraryOrigin     string
+	Runtime           *RuntimeState
 }
 
 func Attach(ctx context.Context, root string) (Attachment, error) { return attach(ctx, root, true) }
@@ -704,16 +804,16 @@ func attach(ctx context.Context, root string, bootstrap bool) (Attachment, error
 	// Attach never creates/rotates a certificate; only the singleton owner may.
 	pemBytes, e := readPrivate(filepath.Join(root, "localhost.pem"))
 	if e != nil {
-		return Attachment{}, ErrUnverifiedOwner
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
 	pair, e := tls.X509KeyPair(pemBytes, pemBytes)
 	clear(pemBytes)
 	if e != nil {
-		return Attachment{}, ErrUnverifiedOwner
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
 	leaf, e := x509.ParseCertificate(pair.Certificate[0])
 	if e != nil {
-		return Attachment{}, ErrUnverifiedOwner
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
@@ -733,32 +833,33 @@ func attach(ctx context.Context, root string, bootstrap bool) (Attachment, error
 	}
 	request, e := http.NewRequestWithContext(ctx, http.MethodPost, rec.Origin+endpoint, strings.NewReader(string(body)))
 	if e != nil {
-		return Attachment{}, ErrUnverifiedOwner
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
 	request.Header.Set(NativeHeader, rec.Capability)
 	request.Header.Set("Content-Type", "application/json")
 	response, e := client.Do(request)
 	if e != nil {
-		return Attachment{}, ErrUnverifiedOwner
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return Attachment{}, ErrUnverifiedOwner
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
 	var result struct {
-		Instance          string `json:"instance"`
-		Challenge         string `json:"challenge"`
-		SetupCredential   string `json:"setupCredential"`
-		DesktopCredential string `json:"desktopCredential"`
-		LibraryOrigin     string `json:"libraryOrigin"`
+		Instance          string        `json:"instance"`
+		Challenge         string        `json:"challenge"`
+		SetupCredential   string        `json:"setupCredential"`
+		DesktopCredential string        `json:"desktopCredential"`
+		LibraryOrigin     string        `json:"libraryOrigin"`
+		Runtime           *RuntimeState `json:"runtime"`
 	}
 	d = json.NewDecoder(io.LimitReader(response.Body, 4097))
 	d.DisallowUnknownFields()
 	if d.Decode(&result) != nil || d.Decode(new(any)) != io.EOF ||
-		result.LibraryOrigin != "" && (!bootstrap || !contracts.DesktopLibraryOrigin(result.LibraryOrigin)) || result.Instance != rec.Instance || result.Challenge != challenge || (result.SetupCredential != "" && !auth.ValidSecret(result.SetupCredential)) || (bootstrap && !auth.ValidSecret(result.DesktopCredential)) || (!bootstrap && result.DesktopCredential != "") {
-		return Attachment{}, ErrUnverifiedOwner
+		result.LibraryOrigin != "" && (!bootstrap || !contracts.DesktopLibraryOrigin(result.LibraryOrigin)) || result.Instance != rec.Instance || result.Challenge != challenge || (result.SetupCredential != "" && !auth.ValidSecret(result.SetupCredential)) || (bootstrap && !auth.ValidSecret(result.DesktopCredential)) || (!bootstrap && result.DesktopCredential != "") || (bootstrap && result.Runtime != nil) {
+		return Attachment{Origin: rec.Origin}, errors.Join(ErrUnverifiedOwner, ErrLocalDeliveryFailed)
 	}
-	return Attachment{Origin: rec.Origin, CertificateDER: append([]byte(nil), pair.Certificate[0]...), SetupCredential: result.SetupCredential, DesktopCredential: result.DesktopCredential, LibraryOrigin: result.LibraryOrigin}, nil
+	return Attachment{Origin: rec.Origin, CertificateDER: append([]byte(nil), pair.Certificate[0]...), SetupCredential: result.SetupCredential, DesktopCredential: result.DesktopCredential, LibraryOrigin: result.LibraryOrigin, Runtime: result.Runtime}, nil
 }
 func (h *Host) NativeView(ctx context.Context) (Attachment, error) {
 	return Attach(ctx, h.config.DataDirectory)

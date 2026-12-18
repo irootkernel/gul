@@ -4,9 +4,13 @@ import {AuthService, type BrowserSession} from "../../api/generated/ts/gul/v2/gu
 import {librarySelection, libraryViewURL} from "./read-router";
 import {libraryNativeOpener, requestCockpit, requestLibrary, type CockpitRequest, type LibraryRequest} from "./platform/library-transport";
 import {LocalSetupFailure, validSetupPassword} from "./first-run-setup";
+import {extractConnectErrorMetadata, extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 
 export class AuthFailure extends Error {
-  constructor(readonly kind: "credentials" | "rate-limit" | "unavailable") { super("Gul authentication failed"); }
+  constructor(
+    readonly kind: "credentials" | "rate-limit" | "unavailable",
+    readonly metadata?: ObservedErrorMetadata,
+  ) { super("Gul authentication failed"); }
 }
 
 export type AuthClient = {
@@ -17,6 +21,9 @@ export type AuthClient = {
   stepUp(password: string): Promise<void>;
   logout(): Promise<void>;
   subscribe(listener: (authenticated: boolean) => void): () => void;
+  getLastRejection?: () => ObservedErrorMetadata | undefined;
+  subscribeRejection?: (listener: (rejection: ObservedErrorMetadata | undefined) => void) => () => void;
+  clearRejection?: () => void;
 };
 
 // The browser shares this transport with every feature client. Cookies are
@@ -33,7 +40,13 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
   let viewerWorkspace = "";
   let generation = 0;
   let expiry: ReturnType<typeof setTimeout> | undefined;
+  let lastRejection: ObservedErrorMetadata | undefined;
   const listeners = new Set<(authenticated: boolean) => void>();
+  const rejectionListeners = new Set<(rejection: ObservedErrorMetadata | undefined) => void>();
+  function publishRejection(rejection: ObservedErrorMetadata | undefined) {
+    lastRejection = rejection;
+    for (const listener of rejectionListeners) listener(rejection);
+  }
   function clear(keepLogoutCSRF = false) {
     authenticated = false;
     active.abort(); active = new AbortController(); if (!keepLogoutCSRF) csrf = ""; generation++;
@@ -51,26 +64,38 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     if (csrf !== session.csrfToken) { active.abort(); active = new AbortController(); generation++; }
     csrf = session.csrfToken;
     authenticated = true;
+    publishRejection(undefined);
     clearTimeout(expiry);
     expiry = setTimeout(() => clear(), Math.min(expires - Date.now(), 7 * 24 * 60 * 60 * 1000));
     for (const listener of listeners) listener(true);
     return session;
   }
-  function invalidated(error: unknown, captured: number) {
+  function invalidated(error: unknown, captured: number, operation: string) {
     if (captured !== generation) return;
     const code = ConnectError.from(error).code;
-    if (code === Code.Unauthenticated) clear();
-    else if (code === Code.Canceled || code === Code.DeadlineExceeded || code === Code.PermissionDenied) {
+    if (code === Code.Unauthenticated) {
+      publishRejection(extractConnectErrorMetadata(error, operation));
+      clear();
+    } else if (code === Code.Canceled || code === Code.DeadlineExceeded || code === Code.PermissionDenied) {
+      const fallbackMeta = extractConnectErrorMetadata(error, operation);
       // Session expiry or durable revocation cancels idle streams. Confirm the
       // saved cookie state before leaving protected content on screen.
       void client.getSession({}, authCall).then(response => {
-        if (captured === generation) accept(response.session);
+        if (captured === generation) {
+          if (response.session && !response.session.authenticated) {
+            publishRejection(fallbackMeta);
+          }
+          accept(response.session);
+        }
       }).catch(error => {
         // A failed network read cannot prove cookie revocation. Keep the last
         // presentation until confirmed rejection or its existing expiry; every
         // server operation still requires current cookie/CSRF authorization.
         const code = ConnectError.from(error).code;
-        if (captured === generation && ![Code.Unknown, Code.Unavailable, Code.Canceled, Code.DeadlineExceeded].includes(code)) clear();
+        if (captured === generation && ![Code.Unknown, Code.Unavailable, Code.Canceled, Code.DeadlineExceeded].includes(code)) {
+          publishRejection(extractConnectErrorMetadata(error, "gul.v2.AuthService/GetSession"));
+          clear();
+        }
       });
     }
   }
@@ -80,27 +105,31 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     if (csrf) request.header.set("X-Gul-CSRF", csrf);
     const captured = generation;
     const product = request.service.typeName !== AuthService.typeName;
+    const operation = `${request.service.typeName}/${request.method.name}`;
     const call = product ? {...request, signal: AbortSignal.any([request.signal, active.signal])} : request;
     try {
       const response = await next(call);
       if (response.stream) {
         const source = response.message;
         return {...response, message: (async function* () {
-          try { yield* source; } catch (error) { invalidated(error, captured); throw error; }
+          try { yield* source; } catch (error) { invalidated(error, captured, operation); throw error; }
         })()};
       }
       return response;
-    } catch (error) { if (product) invalidated(error, captured); throw error; }
+    } catch (error) { if (product) invalidated(error, captured, operation); throw error; }
   };
   const transport = createConnectTransport({baseUrl: location.origin, useBinaryFormat: true, useHttpGet: false, interceptors: [protection]});
   const authCall = {timeoutMs: 10_000};
   const client = createClient(AuthService, transport);
-  function failure(error: unknown): AuthFailure {
+  function failure(error: unknown, operation: string): AuthFailure {
     const code = ConnectError.from(error).code;
-    return new AuthFailure(code === Code.Unauthenticated ? "credentials" : code === Code.ResourceExhausted ? "rate-limit" : "unavailable");
+    return new AuthFailure(
+      code === Code.Unauthenticated ? "credentials" : code === Code.ResourceExhausted ? "rate-limit" : "unavailable",
+      extractConnectErrorMetadata(error, operation),
+    );
   }
   async function getSession() {
-    try { return accept((await client.getSession({}, authCall)).session); } catch (error) { throw error instanceof AuthFailure ? error : failure(error); }
+    try { return accept((await client.getSession({}, authCall)).session); } catch (error) { throw error instanceof AuthFailure ? error : failure(error, "gul.v2.AuthService/GetSession"); }
   }
   const productHeaders = () => ({
     "X-Gul-Request": "1", "X-Gul-CSRF": csrf, ...(nativeDesktopSecret ? {"X-Gul-Desktop": nativeDesktopSecret} : {}),
@@ -109,7 +138,16 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     const signal = init?.signal ? AbortSignal.any([active.signal, init.signal]) : active.signal;
     const captured = generation;
     const response = await requestLibrary(operation, input, productHeaders(), "same-origin", {...init, signal});
-    if (response.status === 401 && captured === generation) clear();
+    if (response.status === 401 && captured === generation) {
+      publishRejection(extractResponseErrorMetadata(response, `library.${operation}`));
+      clear();
+      const postClearGeneration = generation;
+      void response.clone().json().then(body => {
+        if (postClearGeneration === generation && !authenticated) {
+          publishRejection(extractResponseErrorMetadata(response, `library.${operation}`, body));
+        }
+      }).catch(() => {});
+    }
     return response;
   };
   const cockpit: CockpitRequest = async (operation, input, signal) => {
@@ -118,7 +156,19 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     const lifetime = AbortSignal.any([active.signal, signal]);
     lifetime.throwIfAborted();
     const response = await requestCockpit(operation, input, productHeaders(), lifetime);
-    if (response.status === 401 && captured === generation) clear();
+    if (response.status === 401 && captured === generation) {
+      const opName = "operation" in input && typeof input.operation === "string"
+        ? `cockpit.${operation}:${input.operation}`
+        : `cockpit.${operation}`;
+      publishRejection(extractResponseErrorMetadata(response, opName));
+      clear();
+      const postClearGeneration = generation;
+      void response.clone().json().then(body => {
+        if (postClearGeneration === generation && !authenticated) {
+          publishRejection(extractResponseErrorMetadata(response, opName, body));
+        }
+      }).catch(() => {});
+    }
     lifetime.throwIfAborted();
     return response;
   };
@@ -171,22 +221,26 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
       if (!validSetupPassword(password)) throw new AuthFailure("credentials");
       const bytes = new TextEncoder().encode(password);
       try { accept((await client.login({password: bytes}, authCall)).session); }
-      catch (error) { throw error instanceof AuthFailure ? error : failure(error); }
+      catch (error) { throw error instanceof AuthFailure ? error : failure(error, "gul.v2.AuthService/Login"); }
       finally { bytes.fill(0); }
     },
     async stepUp(password) {
       if (!csrf || !validSetupPassword(password)) throw new AuthFailure("credentials");
       const bytes = new TextEncoder().encode(password);
       try { await client.stepUp({password: bytes}, authCall); }
-      catch (error) { throw failure(error); }
+      catch (error) { throw failure(error, "gul.v2.AuthService/StepUp"); }
       finally { bytes.fill(0); }
     },
     async logout() {
+      publishRejection(undefined);
       clear(true);
       try { await client.logout({}, authCall); clear(); }
-      catch (error) { clear(true); throw failure(error); }
+      catch (error) { clear(true); throw failure(error, "gul.v2.AuthService/Logout"); }
     },
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    getLastRejection() { return lastRejection; },
+    subscribeRejection(listener) { rejectionListeners.add(listener); return () => { rejectionListeners.delete(listener); }; },
+    clearRejection() { publishRejection(undefined); },
   };
 }
 

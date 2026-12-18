@@ -15,6 +15,35 @@ import (
 	"strings"
 )
 
+var (
+	ErrServeStatusInvalid          = errors.New("Serve status is malformed")
+	ErrServeForegroundUnsupported  = errors.New("foreground Serve configuration claims Gul's port")
+	ErrServeWrongUpstream          = errors.New("Serve proxy does not match verified loopback HTTPS target")
+	ErrServeFunnelEnabled          = errors.New("Funnel route is malformed or exposes Gul's port")
+	ErrServeEndpointMissing        = errors.New("expected endpoint must have one root proxy handler")
+	ErrServeStaleWhenDisabled      = errors.New("Tailscale Serve still targets Gul's loopback port while remote access is disabled")
+)
+
+// ServeFailureReason maps a Serve validation error to a closed safe identifier.
+func ServeFailureReason(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ErrServeStaleWhenDisabled):
+		return "stale_serve_when_disabled"
+	case errors.Is(err, ErrServeForegroundUnsupported):
+		return "foreground_serve_unsupported"
+	case errors.Is(err, ErrServeWrongUpstream):
+		return "wrong_upstream"
+	case errors.Is(err, ErrServeFunnelEnabled):
+		return "funnel_enabled"
+	case errors.Is(err, ErrServeEndpointMissing):
+		return "serve_missing"
+	default:
+		return "serve_unsafe"
+	}
+}
+
 // ServeExpectation is supplied by the host after it has verified its own
 // authenticated HTTPS listener, pinned local certificate, and absence of
 // alternate Tailscale Service routes to Gul. HostPort is the
@@ -90,19 +119,126 @@ func ValidateServeStatus(status []byte, want ServeExpectation) error {
 	}
 	tcp := config.TCP[port]
 	if tcp == nil || !tcp.HTTPS || tcp.HTTP || tcp.TCPForward != "" || tcp.TerminateTLS != "" || tcp.ProxyProtocol != 0 {
-		return errors.New("expected endpoint is not exclusive HTTPS Serve")
+		return ErrServeEndpointMissing
 	}
 	web := config.Web[want.HostPort]
 	if web == nil || len(web.Handlers) != 1 || web.Handlers["/"] == nil {
-		return errors.New("expected endpoint must have one root proxy handler")
+		return ErrServeEndpointMissing
 	}
 	target := "https+insecure://127.0.0.1:" + strconv.FormatUint(uint64(want.LoopbackPort), 10)
 	handler := web.Handlers["/"]
 	if handler.Proxy != target && handler.Proxy != target+"/" {
-		return errors.New("Serve proxy does not match verified loopback HTTPS target")
+		return ErrServeWrongUpstream
 	}
 	if handler.Path != "" || handler.Text != "" || handler.Redirect != "" || len(handler.AcceptAppCaps) != 0 {
-		return errors.New("Serve root handler contains an extra delivery mode")
+		return ErrServeWrongUpstream
+	}
+	return nil
+}
+
+// ValidateServeDisabled verifies that an active Tailscale Serve config does not
+// expose any of Gul's loopback ports when remote access is disabled.
+func ValidateServeDisabled(status []byte, loopbackPorts ...uint16) error {
+	if len(status) == 0 || len(status) > 1<<20 {
+		return errors.New("Serve status is empty or exceeds 1 MiB")
+	}
+	if bytes.Equal(bytes.TrimSpace(status), []byte("null")) {
+		return nil
+	}
+	var config serveConfig
+	decoder := json.NewDecoder(bytes.NewReader(status))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&config); err != nil {
+		return fmt.Errorf("decode Serve status: %w", err)
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("Serve status contains trailing JSON")
+	}
+	if err := validateDisabledConfig(config, loopbackPorts, 0); err != nil {
+		return err
+	}
+	return nil
+}
+
+func decodeStrictServeConfig(raw json.RawMessage) (serveConfig, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return serveConfig{}, ErrServeStatusInvalid
+	}
+	var cfg serveConfig
+	d := json.NewDecoder(bytes.NewReader(trimmed))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&cfg); err != nil {
+		return serveConfig{}, ErrServeStatusInvalid
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return serveConfig{}, ErrServeStatusInvalid
+	}
+	return cfg, nil
+}
+
+func validateDisabledConfig(config serveConfig, loopbackPorts []uint16, depth int) error {
+	if depth > 4 {
+		return ErrServeStatusInvalid
+	}
+	targetsGulPort := func(target string) bool {
+		for _, port := range loopbackPorts {
+			if port != 0 && proxyUsesPort(target, port) {
+				return true
+			}
+		}
+		return false
+	}
+	exposedPorts := make(map[string]bool)
+	for port, handler := range config.TCP {
+		if !canonicalPort(port) || handler == nil {
+			return ErrServeStatusInvalid
+		}
+		if handler.TCPForward != "" && targetsGulPort(handler.TCPForward) {
+			return ErrServeStaleWhenDisabled
+		}
+	}
+	for address, server := range config.Web {
+		port, err := routePort(address)
+		if err != nil || server == nil {
+			return ErrServeStatusInvalid
+		}
+		for _, handler := range server.Handlers {
+			if handler == nil {
+				return ErrServeStatusInvalid
+			}
+			if handler.Proxy != "" && targetsGulPort(handler.Proxy) {
+				exposedPorts[port] = true
+				return ErrServeStaleWhenDisabled
+			}
+		}
+	}
+	for address, enabled := range config.AllowFunnel {
+		port, err := routePort(address)
+		if err != nil {
+			return ErrServeStatusInvalid
+		}
+		if enabled && exposedPorts[port] {
+			return ErrServeFunnelEnabled
+		}
+	}
+	for _, raw := range config.Foreground {
+		foreground, err := decodeStrictServeConfig(raw)
+		if err != nil {
+			return err
+		}
+		if err := validateDisabledConfig(foreground, loopbackPorts, depth+1); err != nil {
+			return err
+		}
+	}
+	for _, raw := range config.Services {
+		svc, err := decodeStrictServeConfig(raw)
+		if err != nil {
+			return err
+		}
+		if err := validateDisabledConfig(svc, loopbackPorts, depth+1); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -113,7 +249,7 @@ func validateRoutes(config serveConfig, want ServeExpectation, gulPort string, r
 	for address, enabled := range config.AllowFunnel {
 		port, err := routePort(address)
 		if err != nil || (enabled && port == gulPort) {
-			return errors.New("Funnel route is malformed or exposes Gul's port")
+			return ErrServeFunnelEnabled
 		}
 	}
 	for port, handler := range config.TCP {
@@ -122,7 +258,7 @@ func validateRoutes(config serveConfig, want ServeExpectation, gulPort string, r
 		}
 		if port == gulPort {
 			if !root {
-				return errors.New("foreground Serve configuration claims Gul's port")
+				return ErrServeForegroundUnsupported
 			}
 			continue // The root Gul handler is checked exactly by the caller.
 		}
@@ -152,7 +288,7 @@ func validateRoutes(config serveConfig, want ServeExpectation, gulPort string, r
 		}
 		if port == gulPort {
 			if !root || address != want.HostPort {
-				return errors.New("another Web Serve route claims Gul's port")
+				return ErrServeForegroundUnsupported
 			}
 			continue // The root Gul handler is checked exactly by the caller.
 		}

@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,8 +15,18 @@ import (
 	"testing"
 	"time"
 
+	appconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/host"
 )
+
+type stubServeInspector struct {
+	evidence host.ServeEvidence
+	err      error
+}
+
+func (s stubServeInspector) Inspect(context.Context) (host.ServeEvidence, error) {
+	return s.evidence, s.err
+}
 
 func commandConfig(t *testing.T) host.Config {
 	t.Helper()
@@ -214,5 +228,276 @@ func TestLibraryPortDevelopmentIsolation(t *testing.T) {
 		if !errors.Is(err, errDevelopmentState) {
 			t.Fatalf("development accepted the production Library override: %v", err)
 		}
+	}
+}
+
+func captureDiagnoseJSON(t *testing.T, args []string) (diagnoseReport, error) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStdout := os.Stdout
+	os.Stdout = w
+	done := make(chan []byte, 1)
+	go func() {
+		var buf bytes.Buffer
+		_, _ = io.Copy(&buf, r)
+		done <- buf.Bytes()
+	}()
+	cmdErr := runCommand(t.Context(), args, noDesktop)
+	_ = w.Close()
+	os.Stdout = oldStdout
+	raw := <-done
+	_ = r.Close()
+	var rep diagnoseReport
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		t.Fatalf("diagnose --json output=%q unmarshal err=%v", string(raw), err)
+	}
+	return rep, cmdErr
+}
+
+func TestRunDiagnoseJSONFiveStateSeparation(t *testing.T) {
+	// Isolate PATH upfront so host-installed Tailscale never flakes unbound/local subcases.
+	t.Setenv("PATH", t.TempDir())
+	c := commandConfig(t)
+	// 1. Unbound / unconfigured JSON separates bound from local_delivery/remote_verified via not_tested
+	// and truthfully marks effective runtime config as unknown.
+	rep, err := captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory})
+	if err == nil || rep.Schema != "gul.diagnose/v1" || rep.OK {
+		t.Fatalf("unbound diagnose = %+v, err=%v", rep, err)
+	}
+	if rep.Configured.Status != "unconfigured" || rep.Configured.EffectiveState != "unknown" || rep.Bound.Status != "not_bound" || rep.LocalDelivery.Status != "not_tested" || rep.Remote.Status != "not_tested" {
+		t.Fatalf("unexpected unbound breakdown: %+v", rep)
+	}
+	if strings.Join(rep.NotTested, ",") != "local_delivery,remote_verified" {
+		t.Fatalf("unexpected not_tested: %v", rep.NotTested)
+	}
+
+	// 2a. FlagOverrides["port"] overrides saved.Port -> RestartRequired MUST stay false when only port differs.
+	savedPort := c.Port + 1
+	c.FlagOverrides = map[string]bool{"port": true}
+	h := host.New(c)
+	if err := h.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = h.Stop(context.Background()) })
+	store, err := appconfig.Open(c.DataDirectory, appconfig.Record{Port: savedPort, DolgoraeExecutable: c.DolgoraeExecutable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory})
+	if err != nil {
+		t.Fatalf("bound diagnose failed: %v (%+v)", err, rep)
+	}
+	if !rep.OK || rep.Configured.Status != "configured" || rep.Configured.EffectiveState != "observed" {
+		t.Fatalf("unexpected configured state: %+v", rep.Configured)
+	}
+	if rep.Configured.SavedPort != savedPort || rep.Configured.EffectivePort != c.Port || rep.Configured.RestartRequired || rep.Configured.RemoteEnabled {
+		t.Fatalf("flag-overridden port should not trigger restart_required: %+v", rep.Configured)
+	}
+	if len(rep.Configured.FlagOverrides) != 1 || rep.Configured.FlagOverrides[0] != "port" {
+		t.Fatalf("missing port flag override from running host: %v", rep.Configured.FlagOverrides)
+	}
+
+	// 2b. Editing un-overridden tailnet_host without restarting sets RestartRequired=true while preserving live remote_enabled=false.
+	cur, err := store.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(cur.Revision, func(r *appconfig.Record) error {
+		r.TailnetHost = "stale.tail123.ts.net:443"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory})
+	if err != nil {
+		t.Fatalf("bound diagnose with pending tailnet change failed: %v (%+v)", err, rep)
+	}
+	if !rep.OK || !rep.Configured.RestartRequired || rep.Configured.RemoteEnabled {
+		t.Fatalf("pending tailnet change not reflected cleanly: %+v", rep.Configured)
+	}
+	if rep.Bound.Status != "bound" || rep.LocalDelivery.Status != "verified" {
+		t.Fatalf("unexpected bound/local_delivery: %+v / %+v", rep.Bound, rep.LocalDelivery)
+	}
+	if rep.Remote.Status != "not_tested" || len(rep.NotTested) != 1 || rep.NotTested[0] != "remote_verified" {
+		t.Fatalf("unexpected disabled remote state: %+v / %v", rep.Remote, rep.NotTested)
+	}
+
+	// 2c. Explicit --tailnet-host target when running owner has remote OFF MUST fail (R03).
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory, "--tailnet-host", "stale.tail123.ts.net:443"})
+	if err == nil || rep.OK || rep.Remote.Status != "failed" || rep.Remote.Reason != "owner_remote_disabled" {
+		t.Fatalf("explicit --tailnet-host against disabled owner did not fail cleanly: %+v err=%v", rep, err)
+	}
+
+	// 2d. R21: Changing DolgoraeExecutable in config.json without --dolgorae-executable flag sets RestartRequired=true with zero leaked paths.
+	cur, err = store.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherExec := filepath.Join(filepath.Dir(c.DataDirectory), "other-dolgorae-canary")
+	if _, err := store.Update(cur.Revision, func(r *appconfig.Record) error {
+		r.TailnetHost = ""
+		r.DolgoraeExecutable = otherExec
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory})
+	if err != nil {
+		t.Fatalf("bound diagnose with pending executable change failed: %v (%+v)", err, rep)
+	}
+	if !rep.OK || !rep.Configured.RestartRequired {
+		t.Fatalf("DolgoraeExecutable drift did not trigger restart_required: %+v", rep.Configured)
+	}
+	encodedRep, _ := json.Marshal(rep)
+	if strings.Contains(string(encodedRep), "other-dolgorae-canary") {
+		t.Fatalf("diagnose leaked DolgoraeExecutable path: %s", string(encodedRep))
+	}
+
+	// 2e. R21: Clean SettingsInitial/SettingsEffective + real Manager (empty DolgoraeSocket) reports restart_required=false;
+	// editing DolgoraeSocket in config.json without --dolgorae-socket flips restart_required=true with zero leaked paths.
+	dc := commandConfig(t)
+	dcInitial := appconfig.Record{Port: dc.Port, DolgoraeExecutable: dc.DolgoraeExecutable}
+	dc.SettingsInitial = &dcInitial
+	dc.SettingsEffective = dcInitial
+	dh := host.New(dc)
+	if err := dh.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dh.Stop(context.Background()) })
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", dc.DataDirectory})
+	if err != nil {
+		t.Fatalf("clean SettingsEffective diagnose failed: %v (%+v)", err, rep)
+	}
+	if !rep.OK || rep.Configured.RestartRequired {
+		t.Fatalf("clean default startup falsely reported restart_required: %+v", rep.Configured)
+	}
+	dcStore, err := appconfig.Open(dc.DataDirectory, dcInitial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dcCur, err := dcStore.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSocket := filepath.Join(filepath.Dir(dc.DataDirectory), "other-dolgorae-sock")
+	if _, err := dcStore.Update(dcCur.Revision, func(r *appconfig.Record) error {
+		r.DolgoraeSocket = otherSocket
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", dc.DataDirectory})
+	if err != nil {
+		t.Fatalf("diagnose with pending DolgoraeSocket drift failed: %v (%+v)", err, rep)
+	}
+	if !rep.OK || !rep.Configured.RestartRequired {
+		t.Fatalf("DolgoraeSocket drift did not trigger restart_required: %+v", rep.Configured)
+	}
+	encodedSocketRep, _ := json.Marshal(rep)
+	if strings.Contains(string(encodedSocketRep), "other-dolgorae-sock") {
+		t.Fatalf("diagnose leaked DolgoraeSocket path: %s", string(encodedSocketRep))
+	}
+
+	// 3. Corrupt config.json MUST report configured.status="invalid" and ok=false (R04).
+	if err := os.WriteFile(filepath.Join(c.DataDirectory, "config.json"), []byte("{not-json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory})
+	if err == nil || rep.OK || rep.Configured.Status != "invalid" {
+		t.Fatalf("corrupt config.json = %+v, err=%v", rep, err)
+	}
+
+	// 4. Bound owner whose local TLS delivery fails MUST report bound + local_delivery=failed, not not_bound.
+	if err := os.WriteFile(filepath.Join(c.DataDirectory, "localhost.pem"), []byte("corrupt-pem"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", c.DataDirectory})
+	if err == nil || rep.OK {
+		t.Fatalf("expected failed diagnose on broken local delivery, got ok=%v err=%v", rep.OK, err)
+	}
+	if rep.Bound.Status != "bound" || rep.LocalDelivery.Status != "failed" || rep.Remote.Status != "not_tested" {
+		t.Fatalf("broken local delivery misclassified: %+v", rep)
+	}
+	if strings.Join(rep.NotTested, ",") != "remote_verified" {
+		t.Fatalf("unexpected not_tested on local delivery failure: %v", rep.NotTested)
+	}
+
+	// 5. R01 hardening: Running owner with remote enabled whose own gate blocks Serve STILL fails diagnose --json
+	// even when standalone `tailscale` CLI on PATH reports a passing Serve snapshot!
+	binDir := t.TempDir()
+	stubTailscale := filepath.Join(binDir, "tailscale")
+	stubScript := "#!/bin/sh\n" +
+		"case \"$1\" in\n" +
+		"  version) echo '{\"majorMinorPatch\":\"1.102.4\",\"gitCommit\":\"3caf7d9e7dcaba589cfc58beda596929733e4fea\",\"long\":\"1.102.4-t3caf7d9e7-g084ee3b64\",\"daemonLong\":\"1.102.4-t3caf7d9e7-g084ee3b64\"}' ;;\n" +
+		"  status) echo '{\"BackendState\":\"Running\",\"Self\":{\"Online\":true,\"DNSName\":\"blocked.tail123.ts.net.\",\"TailscaleIPs\":[\"100.64.0.1\"]}}' ;;\n" +
+		"  serve) echo '{\"TCP\":{\"443\":{\"HTTPS\":true}},\"Web\":{\"blocked.tail123.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:" + "'\"$GUL_TEST_PORT\"'\"}}}}}' ;;\n" +
+		"esac\n"
+	rc := commandConfig(t)
+	rc.TailnetHost = "blocked.tail123.ts.net:443"
+	stubScript = strings.ReplaceAll(stubScript, "'\"$GUL_TEST_PORT\"'", strconv.Itoa(rc.Port))
+	if err := os.WriteFile(stubTailscale, []byte(stubScript), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	rh := host.New(rc)
+	if err := rh.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rh.Stop(context.Background()) })
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", rc.DataDirectory})
+	if err == nil || rep.OK || rep.Remote.Status != "failed" || !rep.Configured.RemoteEnabled {
+		t.Fatalf("blocked owner remote gate must override passing CLI probe: %+v, err=%v", rep, err)
+	}
+
+	// 6. R20: Disabled owner that observed stale Serve preserves remote_verified="failed" even when `tailscale` CLI is missing.
+	t.Setenv("PATH", t.TempDir())
+	sc := commandConfig(t)
+	sc.ServeInspector = stubServeInspector{
+		evidence: host.ServeEvidence{
+			Complete:      true,
+			NodeAddresses: []netip.Addr{netip.MustParseAddr("100.64.0.1")},
+			Status:        []byte(`{"TCP":{"443":{"HTTPS":true}},"Web":{"stale.tail123.ts.net:443":{"Handlers":{"/":{"Proxy":"https+insecure://127.0.0.1:` + strconv.Itoa(sc.Port) + `"}}}}}`),
+		},
+	}
+	sh := host.New(sc)
+	if err := sh.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sh.Stop(context.Background()) })
+	rep, err = captureDiagnoseJSON(t, []string{"diagnose", "--json", "--data-directory", sc.DataDirectory})
+	if err == nil || rep.OK || rep.Remote.Status != "failed" || rep.Remote.Reason != "stale_serve_when_disabled" {
+		t.Fatalf("disabled owner unsafe Serve lost when tailscale CLI absent: %+v, err=%v", rep, err)
+	}
+}
+
+func TestValidateConfiguredPortRejectsDevLibraryCollisions(t *testing.T) {
+	if code, ok := validateConfiguredPort(host.DefaultLibraryPort, 0, true); !ok || code != "" {
+		t.Fatalf("release disabled library port (--library-port=0) blocked %d: (%q, %v)", host.DefaultLibraryPort, code, ok)
+	}
+	if code, ok := validateConfiguredPort(host.DefaultLibraryPort, host.DefaultLibraryPort, true); ok || code != "library_port_conflict" {
+		t.Fatalf("release active library port %d collision allowed: (%q, %v)", host.DefaultLibraryPort, code, ok)
+	}
+	if code, ok := validateConfiguredPort(18999, 18999, true); ok || code != "library_port_conflict" {
+		t.Fatalf("release custom active library port collision allowed: (%q, %v)", code, ok)
+	}
+	if code, ok := validateConfiguredPort(18999, 18999, false); ok || code != "library_port_conflict" {
+		t.Fatalf("dev active library port collision allowed: (%q, %v)", code, ok)
+	}
+	if code, ok := validateConfiguredPort(17426, 17426, false); ok || code != "library_port_conflict" {
+		t.Fatalf("dev default library port collision allowed: (%q, %v)", code, ok)
+	}
+	for _, reserved := range []int{host.DefaultPort, host.DefaultLibraryPort} {
+		if code, ok := validateConfiguredPort(reserved, 18999, false); ok || code != "reserved_port" {
+			t.Fatalf("dev reserved port %d allowed: (%q, %v)", reserved, code, ok)
+		}
+	}
+	if code, ok := validateConfiguredPort(17424, 17426, false); !ok || code != "" {
+		t.Fatalf("allowed dev port rejected: (%q, %v)", code, ok)
+	}
+	if _, ok := validateConfiguredPort(host.DefaultPort, 0, true); !ok {
+		t.Fatal("release build rejected default port")
 	}
 }

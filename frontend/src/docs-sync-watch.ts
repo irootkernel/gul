@@ -1,4 +1,5 @@
 import {readDocsSyncFrames, type DocsSyncClient, type DocsSyncSnapshot} from "./docs-sync-client";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {CockpitFocus} from "./platform/library-transport";
 
 // The visible refs and focused ref must fit the Watch route's 4096-byte request limit.
@@ -15,6 +16,7 @@ export type DocsSyncPollEntry = (DocsSyncSnapshot | {state: "resync"}) & {receiv
 export type DocsSyncWatchState = {
   observations: ReadonlyMap<string, DocsSyncPollEntry>;
   status: "idle" | "ready" | "resync" | "unavailable" | "incompatible";
+  error?: ObservedErrorMetadata | undefined;
 };
 
 export const initialDocsSyncWatch: DocsSyncWatchState = {observations: new Map(), status: "idle"};
@@ -91,34 +93,44 @@ export class DocsSyncWatch {
       };
       this.sendFocus = focus;
       let reopen = false;
+      let lastError: ObservedErrorMetadata | undefined;
       try {
         const response = await this.client.watch(this.workspace, this.selected, this.refs, this.cursor, this.focusValue, lifetime);
         lifetime.throwIfAborted();
         if (response.status === 400 || response.status === 409) {
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          lastError = extractResponseErrorMetadata(response, "cockpit.Watch", body);
           this.cursor = "";
           this.onRevalidate?.();
           if (response.status === 409) {
-            this.publish({status: "incompatible", observations: new Map()});
+            this.publish({status: "incompatible", observations: new Map(), error: lastError});
           } else {
-            this.publish({status: "unavailable", observations: this.staleObservations()});
+            this.publish({status: "unavailable", observations: this.staleObservations(), error: lastError});
           }
           return;
         }
         if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          lastError = !response.ok ? extractResponseErrorMetadata(response, "cockpit.Watch", body) : undefined;
           if (response.status === 503 && this.state.status !== "unavailable") {
             this.onRevalidate?.();
           }
         } else {
+          lastError = undefined;
           for await (const frame of readDocsSyncFrames(response.body, lifetime)) {
             if (frame.type === "ready") {
               subscription = frame.subscription;
               focus();
-              if (this.state.status !== "resync") this.publish({status: "ready"});
+              if (this.state.status !== "resync") this.publish({status: "ready", error: undefined});
             } else if (frame.type === "incompatible") {
               this.onRevalidate?.();
-              this.publish({status: "incompatible", observations: new Map()});
+              this.publish({status: "incompatible", observations: new Map(), error: undefined});
               return;
             } else if (frame.type === "resync") {
               this.cursor = "";
@@ -127,13 +139,13 @@ export class DocsSyncWatch {
               this.publish({status: "resync", observations: new Map(this.refs.map(ref => [ref, {state: "resync", receivedSeq: seq}]))});
               reopen = !reopenedForResync;
               if (reopen) break;
-              this.publish({status: "ready"});
+              this.publish({status: "ready", error: undefined});
             } else if (frame.type === "snapshot" && this.refs.includes(frame.ref)) {
               reopenedForResync = false;
               delay = 500;
               if (frame.cursor) this.cursor = frame.cursor;
               const entry: DocsSyncPollEntry = {...frame, receivedSeq: nextDocsSyncSeq()};
-              this.publish({status: "ready", observations: new Map(this.state.observations).set(frame.ref, entry)});
+              this.publish({status: "ready", observations: new Map(this.state.observations).set(frame.ref, entry), error: undefined});
             }
           }
         }
@@ -148,7 +160,7 @@ export class DocsSyncWatch {
       if (reopen) continue;
       // Plain transport disconnect/retry keeps the 500ms..5s reconnect loop alive
       // without firing health refetch (which would fail during a Gul restart).
-      this.publish({status: "unavailable", observations: this.staleObservations()});
+      this.publish({status: "unavailable", observations: this.staleObservations(), error: lastError});
       await pause(delay, signal);
       delay = Math.min(delay * 2, 5000);
     }

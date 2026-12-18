@@ -139,6 +139,7 @@ their original selections.
 | ADR-0056 | Adopt public v2 and qualify the joint release before cutover | Accepted, modified | ADR-0057 |
 | ADR-0057 | Complete whole Epics through five sequential repository phases | Accepted | None |
 | ADR-0058 | Adopt the Aquarium cockpit | Accepted in E18-T1 | None |
+| ADR-0059 | Adopt single-gateway overhaul diagnostics, settings validation, and 1:1 error correlation | Accepted in E34-T1 | None |
 
 ## 3. Retained decisions
 
@@ -1329,3 +1330,36 @@ delivery. Verify Mac-local context freshness against the issuing principal,
 render session, page and digest. Keep provider spending off by default and
 require explicit remote Invoke with the current Mac setting and independently
 approved policy. D33 still leaves Haeryong lifecycle with its owner.
+
+### ADR-0059: Adopt single-gateway overhaul diagnostics, settings validation, and 1:1 error correlation
+
+**Status:** Accepted in E34-T1
+
+**Context:** Saved desktop settings previously lacked loopback port editing and clean
+Tailscale disablement (`tailnetHost: ""`), returned a generic `"invalid settings"`
+error on invalid inputs (`E29-FB-001` also exposed a Haeryong-specific UDS path
+message from generic `bindSocket`), masked live vs. saved vs. effective Serve
+precedence under LaunchAgent flag overrides, had no machine-readable multi-state
+CLI output, and omitted browser-visible `request_id` / host-log correlation on
+HTTP rejections.
+
+**Decision:** Keep saved (`config.json`), effective (running process + explicit CLI
+flags, queried from the live verified owner in `gul diagnose --json`), and live
+Tailscale Serve states distinct across the Settings API, UI, and
+`gul diagnose --json` (`configured`, `bound`, `local_delivery`,
+`remote_verified`, `not_tested`), continue Serve inspection even when
+`tailnet_host` is empty to flag stale Serve or `Services` exposure (`not_tested`
+until first observed), enforce dev-build `reserved_port` checks on save, return
+typed `SettingsValidationError` (`field`, `code`) details (plus
+`ErrUnixSocketPathLength` preserving existing sentinels), mint one outermost
+`X-Gul-Request-Id` per listener ingress (`protectIngress` and `libraryHandler`,
+reused by `library_console.go`), emit scrubbed `http.rejected` host log records
+on `401/403/404/409/410/429/503`, and roll out shared `<ErrorCard>` displays
+(only showing actually observed HTTP status codes, keeping `iframe` handshake
+failures distinct from server API errors, and keeping §2.4/§11 remote error
+DTOs strictly free of upstream `message`/`details`/`recovery`).
+
+**Consequences:** Remote rejection failures retain 1:1 host-log correlation on
+mobile and desktop without loosening secret redaction or host-path bounds. E34
+proceeds cleanly to shell consolidation (`E34-T2`) and opaque-sandbox gateway cutover
+(`E34-T4`) without reworking error contracts.

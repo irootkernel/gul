@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -16,7 +17,10 @@ const (
 	StepUpLifetime  = 5 * time.Minute
 )
 
-var ErrInvalidSession = errors.New("Gul session is unavailable")
+var (
+	ErrInvalidSession  = errors.New("Gul session is unavailable")
+	ErrSessionCapacity = fmt.Errorf("session binding capacity exceeded: %w", ErrUnavailable)
+)
 
 type SessionIdentity struct {
 	SessionID    string
@@ -252,7 +256,7 @@ func (s *Sessions) bind(ctx context.Context, digest string, expected SessionIden
 	if len(s.active) >= 128 {
 		s.mu.Unlock()
 		cancel()
-		return nil, nil, ErrUnavailable
+		return nil, nil, ErrSessionCapacity
 	}
 	s.active[binding] = cancel
 	s.mu.Unlock()

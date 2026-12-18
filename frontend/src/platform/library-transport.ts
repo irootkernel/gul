@@ -1,4 +1,5 @@
 import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryong-k2/index.mjs";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
 
 export type CockpitFocus = "focused" | "visible" | "hidden";
 type PodwayWorkspace = {tool: "podway"; workspace: string};
@@ -203,6 +204,12 @@ const blobLimit = 16 * 1024 * 1024;
 type DownloadFile = {path: string; size_bytes?: number};
 type DownloadTarget = {workspace: string; version_id: string};
 
+export class LibraryAttachmentError extends Error {
+  constructor(message: string, readonly metadata?: ObservedErrorMetadata) {
+    super(message);
+  }
+}
+
 async function libraryAttachment(request: LibraryRequest, target: DownloadTarget, file: DownloadFile, signal: AbortSignal) {
   const response = await request("Download", {workspace: target.workspace, tool: "haeryong", operation: "library-file",
     arguments: {params: {id: target.version_id}, query: {path: file.path}}}, {signal});
@@ -212,8 +219,12 @@ async function libraryAttachment(request: LibraryRequest, target: DownloadTarget
   if (response.status !== 200 || response.headers.get("Content-Type") !== "application/octet-stream" ||
       response.headers.get("X-Content-Type-Options") !== "nosniff" || !response.body || !encoded ||
       length !== null && !/^\d+$/.test(length)) {
-    await response.body?.cancel();
-    throw Error("Library attachment unavailable");
+    const body = response.headers.get("Content-Type")?.includes("json")
+      ? await response.json().catch(() => null)
+      : null;
+    if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+    const metadata = response.ok ? undefined : extractResponseErrorMetadata(response, "cockpit.Download", body);
+    throw new LibraryAttachmentError("Library attachment unavailable", metadata);
   }
   return {body: response.body, disposition, length, name: decodeURIComponent(encoded)};
 }

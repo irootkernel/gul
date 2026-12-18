@@ -185,3 +185,25 @@ test("DocsSyncWatch never hides a resync frame even before the first live snapsh
   expect(revalidations).toBe(1);
   expect(states.some(s => s.status === "resync" && s.observations.get(refA)?.state === "resync")).toBe(true);
 });
+
+test("R18: DocsSyncWatch preserves JSON 409 metadata without locked-stream TypeError", async () => {
+  const reqId = "22222222-4090-4090-4090-222222222222";
+  const states: DocsSyncWatchState[] = [];
+  const client = createDocsSyncClient(async () => Response.json(
+    {code: "incompatible", class: "incompatible"},
+    {status: 409, headers: {"X-Gul-Request-Id": reqId}},
+  ));
+  const watch = new DocsSyncWatch(client, "work", refA, [refA], "focused", state => states.push(state));
+  watch.start();
+  await settle();
+  watch.stop();
+  expect(states.at(-1)?.status).toBe("incompatible");
+  expect(states.at(-1)?.error).toEqual({
+    operation: "cockpit.Watch",
+    status: 409,
+    code: "incompatible",
+    reason: "incompatible",
+    request_id: reqId,
+    source: "api",
+  });
+});

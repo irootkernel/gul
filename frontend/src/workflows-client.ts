@@ -1,3 +1,4 @@
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, rows, text, readCockpitLines, type CockpitFocus, type CockpitRead, type CockpitRequest} from "./platform/library-transport";
 
 export type PodwayData = Record<string, unknown>;
@@ -34,13 +35,13 @@ function watchFrame(raw: string): WatchFrame | undefined {
 }
 
 export class WorkflowError extends Error {
-  constructor(readonly status: number, readonly code = "") { super("Podway read unavailable"); }
+  constructor(readonly status: number, readonly code = "", readonly metadata?: ObservedErrorMetadata) { super("Podway read unavailable"); }
 }
 
-async function requireOK(response: Response) {
+async function requireOK(response: Response, operation: string) {
   if (!response.ok) {
     const error = object(await response.json().catch(() => null));
-    throw new WorkflowError(response.status, text(error?.code));
+    throw new WorkflowError(response.status, text(error?.code), extractResponseErrorMetadata(response, operation, error));
   }
   return response;
 }
@@ -64,7 +65,7 @@ export function createWorkflowsClient(request: CockpitRequest) {
   async function invokeResult(target: WorkflowTarget, read: CockpitRead, signal: AbortSignal) {
     signal.throwIfAborted();
     if (read.operation === "history item" && !canReadItem(target)) throw new WorkflowError(403);
-    const response = await requireOK(await request("Invoke", {tool: "podway", workspace: target.inventory.workspace, worktree_ref: target.ref, ...read}, signal));
+    const response = await requireOK(await request("Invoke", {tool: "podway", workspace: target.inventory.workspace, worktree_ref: target.ref, ...read}, signal), `/gul.v2.Cockpit/Invoke:${read.operation}`);
     const result = object(parsePodwayJSON(await response.text()));
     signal.throwIfAborted();
     const data = object(result?.data);
@@ -73,7 +74,7 @@ export function createWorkflowsClient(request: CockpitRequest) {
   }
   return {
     async list(workspace: string, signal: AbortSignal): Promise<WorktreeInventory> {
-      const response = await requireOK(await request("ListWorktrees", {tool: "podway", workspace}, signal));
+      const response = await requireOK(await request("ListWorktrees", {tool: "podway", workspace}, signal), "/gul.v2.Cockpit/ListWorktrees:podway");
       const value = object(await response.json());
       signal.throwIfAborted();
       if (value?.workspace !== workspace || typeof value.current_worktree_ref !== "string" || !Array.isArray(value.worktrees)) {
@@ -106,7 +107,7 @@ export function createWorkflowsClient(request: CockpitRequest) {
       return request("Watch", {tool: "podway", workspace, review: "", worktree_ref: selected, worktree_refs: refs, after, focus}, signal);
     },
     async focus(subscription: string, focus: CockpitFocus, signal: AbortSignal) {
-      await requireOK(await request("Focus", {subscription, focus}, signal));
+      await requireOK(await request("Focus", {subscription, focus}, signal), "podway.focus");
     },
   };
 }

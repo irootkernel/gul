@@ -17,6 +17,7 @@ import (
 type DiagnosticHostFacts struct {
 	TailscaleVersion   string
 	Certificate, Serve pb.DiagnosticHealth
+	ServeReason        string
 }
 
 // Diagnostics exposes a bounded projection, never raw logs or identities.
@@ -50,6 +51,18 @@ func diagnosticHealth(value pb.DiagnosticHealth) pb.DiagnosticHealth {
 		return value
 	default:
 		return pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_UNAVAILABLE
+	}
+}
+
+func diagnosticServeReason(value string) string {
+	switch value {
+	case "disabled_clean", "not_tested", "verified", "stale_serve_when_disabled",
+		"foreground_serve_unsupported", "wrong_upstream", "funnel_enabled",
+		"serve_missing", "node_mismatch", "tailscale_unavailable",
+		"serve_unsafe", "proof_expired":
+		return value
+	default:
+		return ""
 	}
 }
 func (h *DiagnosticsHandler) GetSummary(ctx context.Context, _ *connect.Request[pb.GetSummaryRequest]) (*connect.Response[pb.GetSummaryResponse], error) {
@@ -127,6 +140,7 @@ func (h *DiagnosticsHandler) GetSummary(ctx context.Context, _ *connect.Request[
 		facts := h.HostFacts()
 		out.TailscaleVersion = diagnosticVersion(facts.TailscaleVersion)
 		out.CertificateHealth, out.ServeHealth = diagnosticHealth(facts.Certificate), diagnosticHealth(facts.Serve)
+		out.ServeReason = diagnosticServeReason(facts.ServeReason)
 	}
 	return connect.NewResponse(out), nil
 }

@@ -26,13 +26,33 @@ func newDiagnostics(core *app.Core, store *storage.Store, cert tls.Certificate, 
 			facts.Certificate = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_READY
 		}
 		if remote != nil {
-			facts.Serve = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_BLOCKED
-			if remote.admission() == nil {
-				facts.Serve = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_READY
+			checked, unsafe, version, reason := remote.diagnosticState()
+			facts.TailscaleVersion = version
+			if remote.disabled {
+				if unsafe {
+					facts.Serve = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_BLOCKED
+					facts.ServeReason = reason
+				} else {
+					facts.Serve = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_NOT_PRESENT
+					if !checked {
+						facts.ServeReason = "not_tested"
+					} else if reason != "" {
+						facts.ServeReason = reason
+					} else {
+						facts.ServeReason = "disabled_clean"
+					}
+				}
+			} else {
+				facts.Serve = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_BLOCKED
+				if remote.admission() == nil {
+					facts.Serve = pb.DiagnosticHealth_DIAGNOSTIC_HEALTH_READY
+					facts.ServeReason = "verified"
+				} else if reason != "" && reason != "verified" {
+					facts.ServeReason = reason
+				} else {
+					facts.ServeReason = "proof_expired"
+				}
 			}
-			remote.mu.RLock()
-			facts.TailscaleVersion = remote.version
-			remote.mu.RUnlock()
 		}
 		return facts
 	}}

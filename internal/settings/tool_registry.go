@@ -77,14 +77,20 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 		registration = registration.Clone()
 		registration.CLI.DeadlineMillis = domain.GaebokchiDefaultDeadlineMillis
 	}
-	if expected == 0 || registration.Validate() != nil ||
+	if expected == 0 {
+		return &ValidationError{Field: "expected_revision", Code: "missing_expected_revision"}
+	}
+	if registration.Validate() != nil ||
 		registration.ID == domain.ToolMulgae && !domain.MulgaeSaveValid(registration) {
-		return config.ErrInvalid
+		return &ValidationError{Field: "registration", Code: "invalid_tool_registration"}
 	}
 	if registration.ID == domain.ToolHaeryong {
 		socket, err := serviceclient.HaeryongSocketPath(registration.Locator.Path)
 		if err != nil {
-			return err
+			if errors.Is(err, serviceclient.ErrSocketPathLength) {
+				return &ValidationError{Field: "locator.path", Code: "haeryong_socket_path_too_long", Cause: err}
+			}
+			return &ValidationError{Field: "locator.path", Code: "tool_path_unavailable", Cause: err}
 		}
 		// Persist the same physical profile whose socket length was checked.
 		registration.Locator.Path = filepath.Dir(filepath.Dir(socket))
@@ -92,7 +98,10 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 	if registration.ID == domain.ToolHaepari {
 		socket, err := serviceclient.HaepariSocketPath(registration.Locator.Path)
 		if err != nil {
-			return err
+			if errors.Is(err, serviceclient.ErrHaepariSocketPathLength) {
+				return &ValidationError{Field: "locator.path", Code: "haepari_socket_path_too_long", Cause: err}
+			}
+			return &ValidationError{Field: "locator.path", Code: "tool_path_unavailable", Cause: err}
 		}
 		// Persist the physical root (D14). Connect requires it to stay physical.
 		registration.Locator.Path = filepath.Dir(socket)
@@ -100,7 +109,10 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 	if registration.ID == domain.ToolSorage {
 		socket, err := serviceclient.SorageSocketPath(registration.Locator.Path)
 		if err != nil {
-			return err
+			if errors.Is(err, serviceclient.ErrSorageSocketPathLength) {
+				return &ValidationError{Field: "locator.path", Code: "sorage_socket_path_too_long", Cause: err}
+			}
+			return &ValidationError{Field: "locator.path", Code: "tool_path_unavailable", Cause: err}
 		}
 		// Persist the physical root whose run/daemon.sock length was checked.
 		registration.Locator.Path = filepath.Dir(filepath.Dir(socket))
@@ -119,7 +131,7 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 		}
 		for _, id := range registration.WorkspaceIDs {
 			if !attached[id] {
-				return config.ErrInvalid
+				return &ValidationError{Field: "workspace_ids", Code: "workspace_not_attached"}
 			}
 		}
 	}

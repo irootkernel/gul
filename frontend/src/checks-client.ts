@@ -1,3 +1,4 @@
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, readCockpitLines, rows, text, type ChecksReads, type CockpitFocus, type CockpitRequest} from "./platform/library-transport";
 
 export type {GaoriReads, ChecksReads} from "./platform/library-transport";
@@ -13,13 +14,13 @@ export type ChecksFrame = ChecksSnapshot | {type: "ready"; subscription: string}
 const worktreeRef = /^aq:git:worktree:[a-f0-9]{64}$/;
 
 export class ChecksError extends Error {
-  constructor(readonly status: number, readonly code = "", readonly action = "") { super("Gaori read unavailable"); }
+  constructor(readonly status: number, readonly code = "", readonly action = "", readonly metadata?: ObservedErrorMetadata) { super("Gaori read unavailable"); }
 }
 
-async function requireOK(response: Response) {
+async function requireOK(response: Response, opName: string) {
   if (!response.ok) {
     const error = object(await response.json().catch(() => null));
-    throw new ChecksError(response.status, text(error?.code), text(error?.class));
+    throw new ChecksError(response.status, text(error?.code), text(error?.class), extractResponseErrorMetadata(response, opName, error));
   }
   return response;
 }
@@ -46,7 +47,7 @@ export async function* readChecksFrames(body: ReadableStream<Uint8Array>, signal
 export function createChecksClient(request: CockpitRequest) {
   return {
     async list(workspace: string, signal: AbortSignal): Promise<ChecksInventory> {
-      const response = await requireOK(await request("ListWorktrees", {tool: "gaori", workspace}, signal));
+      const response = await requireOK(await request("ListWorktrees", {tool: "gaori", workspace}, signal), "gaori.listWorktrees");
       const data = object(await response.json());
       signal.throwIfAborted();
       if (data?.workspace !== workspace || typeof data.current_worktree_ref !== "string" || !Array.isArray(data.worktrees)) {
@@ -65,7 +66,7 @@ export function createChecksClient(request: CockpitRequest) {
     async invoke({workspace, ref}: ChecksTarget, read: ChecksReads, signal: AbortSignal): Promise<ChecksResult> {
       signal.throwIfAborted();
       const response = await requireOK(await request("Invoke", read.operation === "runs stats" || read.operation === "runs estimate"
-        ? {tool: "gaori", workspace, ...read} : {tool: "gaori", workspace, worktree_ref: ref, ...read}, signal));
+        ? {tool: "gaori", workspace, ...read} : {tool: "gaori", workspace, worktree_ref: ref, ...read}, signal), `gaori.${read.operation}`);
       const value = object(await response.json());
       signal.throwIfAborted();
       const observed_at = text(value?.observed_at);
@@ -88,7 +89,7 @@ export function createChecksClient(request: CockpitRequest) {
     },
 
     async focus(subscription: string, focus: CockpitFocus, signal: AbortSignal) {
-      await requireOK(await request("Focus", {subscription, focus}, signal));
+      await requireOK(await request("Focus", {subscription, focus}, signal), "gaori.focus");
     },
   };
 }

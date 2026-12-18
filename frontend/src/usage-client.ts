@@ -1,3 +1,4 @@
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {cockpitObservedAt, object, rows, text, type CockpitRequest} from "./platform/library-transport";
 
 export type UsageSnapshot = {rows: Record<string, unknown>[]; observed_at: string};
@@ -5,7 +6,7 @@ export type UsageResult = {state: "empty"} | {state: "ready"; snapshot: UsageSna
   {state: "timeout" | "cancelled"; snapshot?: UsageSnapshot};
 
 export class UsageError extends Error {
-  constructor(readonly status: number, readonly code = "", readonly action = "", readonly fetchedAt: string | null = null) {
+  constructor(readonly status: number, readonly code = "", readonly action = "", readonly fetchedAt: string | null = null, readonly metadata?: ObservedErrorMetadata) {
     super("Gaebokchi read unavailable");
   }
 }
@@ -17,7 +18,8 @@ export function createUsageClient(request: CockpitRequest) {
     const value = object(await response.json().catch(() => null));
     signal.throwIfAborted();
     if (!response.ok) throw new UsageError(response.status, text(value?.code), text(value?.class),
-      response.status === 429 ? response.headers.get("X-Gul-Usage-Fetched-At") : null);
+      response.status === 429 ? response.headers.get("X-Gul-Usage-Fetched-At") : null,
+      extractResponseErrorMetadata(response, `gaebokchi.${operation || "refresh"}`, value));
 
     if (!value) throw new UsageError(0);
     const state = value.state;

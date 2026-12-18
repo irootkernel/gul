@@ -1,4 +1,5 @@
 import {defaultQueueTimers, type CockpitInvokeQueue, type QueueTimers} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, readCockpitLines, text, type CockpitFocus} from "./platform/library-transport";
 import {validJobID, type ListPage, type ReadOutcome, type ResourcesClient} from "./resources-client";
 import {
@@ -79,18 +80,22 @@ export async function* readResourcesFrames(body: ReadableStream<Uint8Array>, sig
 }
 
 export type SectionStatus = "loading" | "ready" | "empty" | "unavailable" | "denied" | "incompatible" | "busy";
-export type Section<T> = {status: SectionStatus; rows: T[]; observedAt?: string | undefined; stale: boolean; next?: string | undefined; pages: number; limit: boolean};
+export type Section<T> = {
+  status: SectionStatus; rows: T[]; observedAt?: string | undefined; stale: boolean; next?: string | undefined; pages: number; limit: boolean;
+  error?: ObservedErrorMetadata | undefined;
+};
 export type SectionName = "resources" | "jobs" | "locks";
 export type Notice = "cursorReset" | "cursorUnavailable" | "pagesClosed" | "pageLimit";
 export type JobStatus = "loading" | "ready" | "resultGone" | "targetMissing" | "incompatible";
 export type JobPanel = {
   id: string; status: JobStatus; detail?: Job | undefined; observedAt?: string | undefined; stale: boolean; log: EventLog;
-  ended: boolean; queued: boolean; resynced: boolean;
+  ended: boolean; queued: boolean; resynced: boolean; error?: ObservedErrorMetadata | undefined;
 };
 export type BatchKind = "invalidation" | "resync" | "manual";
 export type ResourcesState = {
   connection: Connection;
   failure?: "denied" | "unavailable" | undefined;
+  error?: ObservedErrorMetadata | undefined;
   sawFrame: boolean;
   resyncing: boolean;
   resyncedAt?: string | undefined;
@@ -119,9 +124,9 @@ export type ResourcesWatchDeps = {
   update(state: ResourcesState): void;
 };
 
-const failedSection = <T>(section: Section<T>, failure: ReturnType<typeof sectionFailure>): Section<T> =>
-  failure === "denied" || failure === "incompatible" ? {...emptySection<T>(), status: failure}
-    : {...section, status: failure, stale: true};
+const failedSection = <T>(section: Section<T>, failure: ReturnType<typeof sectionFailure>, error?: ObservedErrorMetadata): Section<T> =>
+  failure === "denied" || failure === "incompatible" ? {...emptySection<T>(), status: failure, error}
+    : {...section, status: failure, stale: true, error};
 
 function sectionFailure(outcome: Extract<ReadOutcome<unknown>, {ok: false}>): "unavailable" | "denied" | "incompatible" | "busy" {
   switch (outcome.failure) {
@@ -249,7 +254,7 @@ export class ResourcesWatch {
       const page = await this.list(name, signal).catch(() => undefined);
       if (page && !signal.aborted) this.applyList(name, page);
     } else {
-      this.setSection(name, failedSection(current as Section<unknown>, sectionFailure(outcome)));
+      this.setSection(name, failedSection(current as Section<unknown>, sectionFailure(outcome), outcome.errorMeta));
     }
   }
 
@@ -296,7 +301,7 @@ export class ResourcesWatch {
     this.jobReads?.abort();
     this.backfill?.abort();
     this.closeStream();
-    this.publish({connection: "idle", failure: undefined, resyncing: false});
+    this.publish({connection: "idle", failure: undefined, error: undefined, resyncing: false});
   }
 
   private closeStream() {
@@ -318,7 +323,7 @@ export class ResourcesWatch {
     const stream = new AbortController();
     this.stream = stream;
     this.release = this.deps.queue.watchOpened();
-    this.publish({connection: "connecting", failure: undefined, resyncing: false});
+    this.publish({connection: "connecting", failure: undefined, error: undefined, resyncing: false});
     // The Watch body carries the focus, so Focus is sent only on a change.
     this.sentFocus = this.deps.focus();
     void this.follow(stream.signal, this.state.job?.id, this.generation, this.sentFocus);
@@ -346,17 +351,17 @@ export class ResourcesWatch {
     }, delay);
   }
 
-  private lost(connection: "waiting" | "busy") {
+  private lost(connection: "waiting" | "busy", error?: ObservedErrorMetadata) {
     this.closeStream();
-    this.publish({connection, resyncing: false, sections: this.stale()});
+    this.publish({connection, resyncing: false, error, sections: this.stale()});
     if (connection === "waiting") this.healthOnce();
     this.schedule(connection === "busy" ? busyDelays : waitingDelays);
   }
 
-  private incompatible(open: boolean) {
+  private incompatible(open: boolean, error?: ObservedErrorMetadata) {
     if (!open) this.closeStream();
     this.resyncPending = false;
-    this.publish({connection: open ? "incompatibleOpen" : "incompatibleClosed", resyncing: false, sawFrame: true,
+    this.publish({connection: open ? "incompatibleOpen" : "incompatibleClosed", resyncing: false, error, sawFrame: true,
       sections: this.cleared()});
     this.healthOnce();
   }
@@ -374,8 +379,10 @@ export class ResourcesWatch {
       return;
     }
     if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
-      void response.body?.cancel().catch(() => {});
-      this.refused(response.status, job);
+      const body = response.ok ? undefined : await response.json().catch(() => null);
+      if (response.ok) void response.body?.cancel().catch(() => {});
+      if (signal.aborted) return;
+      this.refused(response, body, job);
       return;
     }
     try {
@@ -390,13 +397,14 @@ export class ResourcesWatch {
     if (!signal.aborted && this.stream?.signal === signal) this.lost("waiting");
   }
 
-  private refused(status: number, job: string | undefined) {
-    switch (status) {
+  private refused(response: Response, body: unknown, job: string | undefined) {
+    const error = extractResponseErrorMetadata(response, "haepari.watch", body);
+    switch (response.status) {
       case 409:
-        this.incompatible(false);
+        this.incompatible(false, error);
         return;
       case 429:
-        this.lost("busy");
+        this.lost("busy", error);
         return;
       case 400:
         if (job !== undefined) {
@@ -408,22 +416,22 @@ export class ResourcesWatch {
           this.open();
           return;
         }
-        this.stopWith("unavailable");
+        this.stopWith("unavailable", error);
         return;
       case 401:
-        this.stopWith("unavailable");
+        this.stopWith("unavailable", error);
         return;
       case 403:
-        this.stopWith("denied");
+        this.stopWith("denied", error);
         return;
       default:
-        this.lost("waiting");
+        this.lost("waiting", error);
     }
   }
 
-  private stopWith(failure: "denied" | "unavailable") {
+  private stopWith(failure: "denied" | "unavailable", error?: ObservedErrorMetadata) {
     this.closeStream();
-    this.publish({connection: "idle", failure, resyncing: false});
+    this.publish({connection: "idle", failure, error, resyncing: false});
   }
 
   private frame(frame: ResourcesFrame, generation: number) {
@@ -461,7 +469,7 @@ export class ResourcesWatch {
       this.resyncPending = false;
       this.attempts = 0;
       this.healthChecked = false;
-      this.publish({connection: "live", sawFrame: true});
+      this.publish({connection: "live", error: undefined, sawFrame: true});
       this.requestBatch(resync ? "resync" : "invalidation");
       return;
     }
@@ -515,7 +523,7 @@ export class ResourcesWatch {
         limit: false, ...(outcome.next ? {next: outcome.next} : {}), ...(name === "locks" ? {now} : {})}, notice);
       return;
     }
-    this.setSection(name, failedSection(current as Section<unknown>, sectionFailure(outcome)));
+    this.setSection(name, failedSection(current as Section<unknown>, sectionFailure(outcome), outcome.errorMeta));
   }
 
   private async readJobs() {
@@ -567,14 +575,14 @@ export class ResourcesWatch {
     const panel = this.state.job;
     if (outcome.ok) {
       this.publish({job: {...panel, status: panel.status === "loading" ? "ready" : panel.status, detail: outcome.value,
-        observedAt: outcome.observedAt, stale: false}});
+        observedAt: outcome.observedAt, stale: false, error: undefined}});
       return;
     }
     switch (outcome.failure) {
-      case "resultGone": this.publish({job: {...panel, status: "resultGone", detail: undefined, log: emptyEventLog}}); return;
-      case "targetMissing": this.publish({job: {...panel, status: "targetMissing", detail: undefined, log: emptyEventLog}}); return;
-      case "incompatible": this.publish({job: {...panel, status: "incompatible", detail: undefined, log: emptyEventLog}}); return;
-      default: this.publish({job: {...panel, stale: true}});
+      case "resultGone": this.publish({job: {...panel, status: "resultGone", detail: undefined, log: emptyEventLog, error: outcome.errorMeta}}); return;
+      case "targetMissing": this.publish({job: {...panel, status: "targetMissing", detail: undefined, log: emptyEventLog, error: outcome.errorMeta}}); return;
+      case "incompatible": this.publish({job: {...panel, status: "incompatible", detail: undefined, log: emptyEventLog, error: outcome.errorMeta}}); return;
+      default: this.publish({job: {...panel, stale: true, error: outcome.errorMeta}});
     }
   }
 
@@ -626,9 +634,10 @@ export class ResourcesWatch {
       if (!outcome || signal.aborted || generation !== this.generation || this.state.job?.id !== job) return;
       if (!outcome.ok) {
         if (outcome.failure === "incompatible") {
-          this.publish({job: {...this.state.job, status: "incompatible", log: emptyEventLog}});
+          this.publish({job: {...this.state.job, status: "incompatible", log: emptyEventLog, error: outcome.errorMeta}});
           return;
         }
+        this.publish({job: {...this.state.job, error: outcome.errorMeta}});
         break;
       }
       this.publish({job: {...this.state.job, log: mergeEvents(this.state.job.log, outcome.value.events)}});

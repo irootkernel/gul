@@ -1,3 +1,4 @@
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {cockpitObservedAt, object, readCockpitLines, text, type CockpitFocus, type CockpitRequest, type SanhoRead} from "./platform/library-transport";
 
 export type DocsSyncResult = {state: "empty"} | {state: "current"; data: Record<string, unknown>; observed_at: string};
@@ -18,13 +19,13 @@ const worktreeRef = /^aq:git:worktree:[a-f0-9]{64}$/;
 export const docsLogLimit = 50;
 
 export class DocsSyncError extends Error {
-  constructor(readonly status: number, readonly code = "", readonly action = "") { super("Sanho read unavailable"); }
+  constructor(readonly status: number, readonly code = "", readonly action = "", readonly metadata?: ObservedErrorMetadata) { super("Sanho read unavailable"); }
 }
 
-async function readResponse(response: Response, signal: AbortSignal) {
+async function readResponse(response: Response, opName: string, signal: AbortSignal) {
   const value = object(await response.json().catch(() => null));
   signal.throwIfAborted();
-  if (!response.ok) throw new DocsSyncError(response.status, text(value?.code), text(value?.class));
+  if (!response.ok) throw new DocsSyncError(response.status, text(value?.code), text(value?.class), extractResponseErrorMetadata(response, opName, value));
   return value;
 }
 
@@ -59,7 +60,7 @@ export function createDocsSyncClient(request: CockpitRequest) {
   return {
     async list(workspace: string, signal: AbortSignal): Promise<DocsInventory> {
       signal.throwIfAborted();
-      const data = await readResponse(await request("ListWorktrees", {tool: "sanho", workspace}, signal), signal);
+      const data = await readResponse(await request("ListWorktrees", {tool: "sanho", workspace}, signal), "sanho.listWorktrees", signal);
       const current = data?.current_worktree_ref;
       if (data?.workspace !== workspace || !Array.isArray(data.worktrees) ||
           !(current === "" || typeof current === "string" && worktreeRef.test(current))) throw new DocsSyncError(0);
@@ -81,7 +82,7 @@ export function createDocsSyncClient(request: CockpitRequest) {
       if (read.operation === "log" && (!Number.isInteger(read.cli.Limit) || read.cli.Limit < 1 || read.cli.Limit > docsLogLimit)) {
         throw new DocsSyncError(0);
       }
-      const value = await readResponse(await request("Invoke", {...target, ...read}, signal), signal);
+      const value = await readResponse(await request("Invoke", {...target, ...read}, signal), `sanho.${read.operation}`, signal);
       if (value?.state === "empty") return {state: "empty"};
       const data = object(value?.data);
       if (!data || !cockpitObservedAt(value?.observed_at)) throw new DocsSyncError(0);
@@ -98,7 +99,10 @@ export function createDocsSyncClient(request: CockpitRequest) {
     async focus(subscription: string, focus: CockpitFocus, signal: AbortSignal) {
       const response = await request("Focus", {subscription, focus}, signal);
       signal.throwIfAborted();
-      if (!response.ok) throw new DocsSyncError(response.status);
+      if (!response.ok) {
+        const value = object(await response.json().catch(() => null));
+        throw new DocsSyncError(response.status, text(value?.code), text(value?.class), extractResponseErrorMetadata(response, "sanho.focus", value));
+      }
     },
   };
 }

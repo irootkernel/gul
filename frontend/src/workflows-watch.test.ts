@@ -176,3 +176,25 @@ test("a replacement inventory discards a late response from an earlier selection
     expect(watches).toBe(1);
   } finally { watch.stop(); }
 });
+
+test("R18: WorkflowWatch handles JSON 409 reattach recovery cleanly and preserves request_id", async () => {
+  const reqId = "33333333-4090-4090-4090-333333333333";
+  const {watch, state} = start(async op => {
+    if (op === "ListWorktrees") return inventory(a, [a]);
+    return Response.json(
+      {code: "reattach_required", class: "target_missing"},
+      {status: 409, headers: {"X-Gul-Request-Id": reqId}},
+    );
+  });
+  try {
+    await until(() => state().status === "reattach" && state().error?.request_id === reqId);
+    expect(state().error).toEqual({
+      operation: "cockpit.Watch",
+      status: 409,
+      code: "reattach_required",
+      reason: "target_missing",
+      request_id: reqId,
+      source: "api",
+    });
+  } finally { watch.stop(); }
+});

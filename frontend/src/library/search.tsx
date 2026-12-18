@@ -1,4 +1,5 @@
 import {useRef, useState, type FormEvent} from "react";
+import {ErrorCard, type ObservedErrorMetadata} from "../components/error-card";
 import {consolePage, k2Id} from "../read-router";
 import {libraryConsoleCopy as copy} from "../i18n/ko";
 import {LibraryReadError, type ConsoleClient} from "./client";
@@ -12,7 +13,7 @@ export function LibrarySearch({client, open, base}: {client: ConsoleClient; open
   const [versions,setVersions] = useState("latest");
   const [page,setPage] = useState<SearchPage>();
   const [busy,setBusy] = useState(false);
-  const [error,setError] = useState(false);
+  const [errorState,setErrorState] = useState<{meta?: ObservedErrorMetadata | undefined}>();
   const criteria = useRef<Criteria>(undefined);
   const active = useRef(false);
 
@@ -20,7 +21,7 @@ export function LibrarySearch({client, open, base}: {client: ConsoleClient; open
     if (active.current) return;
     active.current = true;
     setBusy(true);
-    setError(false);
+    setErrorState(undefined);
     let append = cursor !== null;
     try {
       let result: SearchPage;
@@ -33,8 +34,8 @@ export function LibrarySearch({client, open, base}: {client: ConsoleClient; open
         result = await client.search<SearchPage>(input.q,input.filters,null);
       }
       setPage(previous => ({...result, items: append && previous ? [...previous.items,...result.items] : result.items}));
-    } catch {
-      setError(true);
+    } catch (error) {
+      setErrorState({meta: error instanceof LibraryReadError ? error.metadata : undefined});
     } finally {
       active.current = false;
       setBusy(false);
@@ -59,7 +60,7 @@ export function LibrarySearch({client, open, base}: {client: ConsoleClient; open
       </select></label>
       <button disabled={busy || !term.trim()}>{copy.search}</button>
     </form>
-    {error && <p role="alert">{copy.searchFailed}</p>}
+    {errorState && <ErrorCard message={copy.searchFailed} error={errorState.meta} />}
     {page && <><p role="status">{copy.matches} {page.total_matches} · {copy.indexState[page.index.state] ?? copy.indexState.unknown}</p>
       <ul>{page.items.map((hit,index) => {
         const path = k2Id(hit.document_id) && k2Id(hit.version_id) ?

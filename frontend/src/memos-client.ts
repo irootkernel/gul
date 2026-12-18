@@ -1,4 +1,5 @@
 import {InvokeQueueFull, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {HandoffShapeError, parseProjectList, type SorageProjectRow} from "./handoffs-model";
 import {object, text, type CockpitRequest, type SorageInvoke} from "./platform/library-transport";
 import {
@@ -38,7 +39,7 @@ export type MemoFailureKind =
 
 export type MemoOutcome<T> =
   | {ok: true; value: T}
-  | {ok: false; failure: MemoFailureKind; code: string; status: number};
+  | {ok: false; failure: MemoFailureKind; code: string; status: number; errorMeta?: ObservedErrorMetadata | undefined};
 
 const versionConflictCodes = new Set([
   "ROW_VERSION_CONFLICT",
@@ -161,27 +162,50 @@ async function settleMemoJSON<T>(
   pending: Promise<Response>,
   parse: (data: unknown, body: Record<string, unknown> | undefined) => T,
   signal: AbortSignal,
+  operation: string,
 ): Promise<MemoOutcome<T>> {
   let reply: Response;
   try {
     reply = await pending;
   } catch (error) {
     if (signal.aborted) throw error;
-    return {ok: false, failure: error instanceof InvokeQueueFull ? "busy" : "unavailable", code: "", status: 0};
+    return {
+      ok: false,
+      failure: error instanceof InvokeQueueFull ? "busy" : "unavailable",
+      code: "",
+      status: 0,
+      errorMeta: {operation, code: error instanceof InvokeQueueFull ? "busy" : "unavailable", source: "client"},
+    };
   }
   const body = object(await reply.json().catch(() => null));
   signal.throwIfAborted();
   if (!reply.ok) {
-    return {ok: false, ...classifyMemoFailure(reply.status, body)};
+    return {
+      ok: false,
+      ...classifyMemoFailure(reply.status, body),
+      errorMeta: extractResponseErrorMetadata(reply, operation, body),
+    };
   }
   if (!body || !("data" in body)) {
-    return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+    return {
+      ok: false,
+      failure: "incompatible",
+      code: "invalid_tool_response",
+      status: reply.status,
+      errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+    };
   }
   try {
     return {ok: true, value: parse(body.data, body)};
   } catch (error) {
     if (error instanceof MemoShapeError || error instanceof HandoffShapeError) {
-      return {ok: false, failure: "incompatible", code: "invalid_tool_response", status: reply.status};
+      return {
+        ok: false,
+        failure: "incompatible",
+        code: "invalid_tool_response",
+        status: reply.status,
+        errorMeta: {...extractResponseErrorMetadata(reply, operation, body), code: "invalid_tool_response"},
+      };
     }
     throw error;
   }
@@ -290,6 +314,7 @@ export function createMemosClient(queue: CockpitInvokeQueue, request: CockpitReq
       request("Invoke", buildMutationInvoke(dispatchInput), signal),
       data => parseMemoReceipt(data),
       signal,
+      `sorage.memo.${operation}`,
     );
   }
 
@@ -300,6 +325,7 @@ export function createMemosClient(queue: CockpitInvokeQueue, request: CockpitReq
         queue.invoke("inspect", {tool: "sorage", operation: "runtime.identity"}, signal),
         data => parseSorageIdentity(data),
         signal,
+        "sorage.runtime.identity",
       );
     },
     listProjects(signal: AbortSignal): Promise<MemoOutcome<SorageProjectRow[]>> {
@@ -307,6 +333,7 @@ export function createMemosClient(queue: CockpitInvokeQueue, request: CockpitReq
         queue.invoke("list", {tool: "sorage", operation: "project.list"}, signal),
         data => parseProjectList(data),
         signal,
+        "sorage.project.list",
       );
     },
     listMemos(filters: MemoFilters, signal: AbortSignal, cursor?: string): Promise<MemoOutcome<MemoListPage>> {
@@ -315,6 +342,7 @@ export function createMemosClient(queue: CockpitInvokeQueue, request: CockpitReq
         queue.invoke(cursor ? "backfill" : "list", {tool: "sorage", operation: "memo.list", arguments: {query}}, signal),
         (data, body) => parseMemoList(data, pageNextCursor(body)),
         signal,
+        "sorage.memo.list",
       );
     },
     getMemo(id: string, signal: AbortSignal, projectId?: string): Promise<MemoOutcome<MemoDetail>> {
@@ -330,6 +358,7 @@ export function createMemosClient(queue: CockpitInvokeQueue, request: CockpitReq
         ),
         data => parseMemoDetail(data),
         signal,
+        "sorage.memo.get",
       );
     },
 

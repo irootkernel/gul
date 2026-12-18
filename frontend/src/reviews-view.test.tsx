@@ -1,15 +1,17 @@
 import {expect, test} from "bun:test";
+import {Code, ConnectError} from "@connectrpc/connect";
 import {create} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ListWorkspacesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {fileURLToPath} from "node:url";
+import {ListToolsResponseSchema, ListWorkspacesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {
   ContentF001, digest, findingRows, HeadOID, inspectionB, LocalOnlyCanary, ReceiptA, ReceiptB, repo, RunA, RunB, RunC, rowA, rowB, rowC,
   runsPage, statusA, statusB,
 } from "../browser/reviews-fixture";
 import {reviewsCopy as copy, workflowsCopy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
-import {parseInspection, parseRunsPage, parseStatus, type AreaState} from "./reviews-model";
+import {parseInspection, parseRunsPage, parseStatus, reviewsHealth, type AreaState} from "./reviews-model";
 import {ReviewsObservation, ReviewsView, WorkspaceSelect, type ReviewsObservationProps} from "./reviews-view";
 import {initialReviews, type ContentPanel, type Notice, type RunPanel, type ReviewsState} from "./reviews-watch";
 import {workspacesKey} from "./settings";
@@ -249,4 +251,285 @@ test("the Workspace selector lists names without IDs; the view resolves the thre
   const error = render({area: "workspacesError", state: initialReviews, onRetryWorkspaces: () => {}});
   expect(error).toContain(`data-reviews-state="workspacesError"`);
   expect(error).toContain(`>${copy.retry}<`);
+});
+
+test("R22: workspace-empty ListTools plus unscoped 503 renders ErrorCard with request_id and keeps Watch stopped", async () => {
+  expect(reviewsHealth("remoteHidden", false, true)).toBe("unavailable");
+  expect(reviewsHealth("remoteHidden", false, false)).toBe("remoteHidden");
+  expect(reviewsHealth("remoteHidden", true, false)).toBe("outOfScope");
+
+  const reqId = "99999999-5030-5030-5030-999999999999";
+  const query = new QueryClient();
+  query.setQueryData(workspacesKey, create(ListWorkspacesResponseSchema, {workspaces: [{workspaceId: "w1", displayName: "Alpha"}]}));
+  query.setQueryData(["manual-settings-tools", "mulgae", "w1"], create(ListToolsResponseSchema, {tools: []}));
+  await query.prefetchQuery({
+    queryKey: ["manual-settings-tools", "mulgae", undefined],
+    retry: false,
+    queryFn: async () => {
+      throw new ConnectError("tools unavailable", Code.Unavailable, new Headers({
+        "x-gul-request-id": reqId,
+        "x-gul-error-code": "unavailable",
+        "x-gul-error-reason": "provider_offline",
+      }));
+    },
+  });
+  const clients = {
+    reviews: {watch: () => { throw new Error("unexpected watch on unscoped failure"); }},
+    cockpitQueue: {invoke: () => { throw new Error("unexpected read"); }, watchOpened: () => () => {}, stats: () => ({})},
+    settings: {listTools: () => new Promise(() => {})},
+    workspaces: {list: () => new Promise(() => {})},
+    workspaceRefs: () => ({rows: [], unresolved: 0, observedAt: ""}),
+  } as unknown as ReadClients;
+  const html = renderToStaticMarkup(<QueryClientProvider client={query}>
+    <ReviewsView clients={clients} workspace="w1" onWorkspaceChange={() => {}} />
+  </QueryClientProvider>);
+  expect(html).toContain(`data-reviews-state="unavailable"`);
+  expect(html).toContain(`data-reviews-area="unavailable"`);
+  expect(html).not.toContain(`data-reviews-state="remoteHidden"`);
+  expect(html).toContain('role="alert"');
+  expect(html).toContain(reqId);
+  expect(html).toContain("503");
+  expect(html).toContain("provider_offline");
+  expect(html).toContain("gul.v2.SettingsService/ListTools");
+
+  // Mounted lifecycle test: scoped empty + unscoped 503 runs useEffect without ever calling watch/invoke.
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import {Code, ConnectError} from "@connectrpc/connect";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    const hooks = {...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useState(v) { const s = frame, i = cursor++; if (!(i in s)) s[i] = typeof v === "function" ? v() : v; return [s[i], n => { s[i] = typeof n === "function" ? n(s[i]) : n; }]; },
+      useContext(ctx) { return ctx?._currentValue; },
+      useEffect(fn, d) { const s = frame, i = cursor++, p = s[i]; if (!changed(p, d)) return; effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; }); },
+      useSyncExternalStore(_sub, snap) { return snap(); },
+    };
+    mock.module("react", () => hooks);
+    globalThis.window = new EventTarget();
+    globalThis.document = Object.assign(new EventTarget(), {visibilityState: "visible", hasFocus: () => true});
+    const queryMod = await import("@tanstack/react-query");
+    const sharedQueryClient = new queryMod.QueryClient();
+    const qState = new Map();
+    let tick = 10;
+    mock.module("@tanstack/react-query", () => ({...queryMod, useQueryClient: () => sharedQueryClient, useQuery(opts) {
+      const key = JSON.stringify(opts.queryKey);
+      let s = qState.get(key);
+      if (!s) {
+        s = {
+          isPending: opts.enabled !== false, isSuccess: false, isError: false, isFetching: false,
+          data: undefined, error: undefined, dataUpdatedAt: 0, errorUpdatedAt: 0,
+          async refetch() {
+            s.isFetching = true;
+            try {
+              s.data = await opts.queryFn({signal: new AbortController().signal});
+              s.isSuccess = true; s.isError = false; s.error = undefined; s.dataUpdatedAt = ++tick;
+            } catch (err) {
+              s.isError = true; s.isSuccess = false; s.error = err; s.errorUpdatedAt = ++tick;
+            } finally {
+              s.isPending = false; s.isFetching = false;
+            }
+          },
+        };
+        qState.set(key, s);
+      }
+      hooks.useEffect(() => { if (opts.enabled !== false) queueMicrotask(() => void s.refetch()); }, [key]);
+      return s;
+    }}));
+    function walk(node, path) {
+      if (Array.isArray(node)) return node.map((c, i) => walk(c, path + "/" + i)).join(" ");
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (!react.isValidElement(node)) return "";
+      if (typeof node.type === "function") {
+        const k = path + "/" + (node.type.name || "fn") + ":" + String(node.key ?? "");
+        if (!frames.has(k)) frames.set(k, []);
+        seen.add(k); frame = frames.get(k); cursor = 0;
+        return walk(node.type(node.props), k);
+      }
+      const attrs = Object.entries(node.props)
+        .filter(([k, v]) => k !== "children" && (typeof v === "string" || typeof v === "number"))
+        .map(([k, v]) => k + "=" + v).join(" ");
+      return (attrs ? "[" + attrs + "] " : "") + walk(node.props.children, path + "/" + String(node.type));
+    }
+    const {ReviewsView} = await import("./frontend/src/reviews-view.tsx");
+    let watchCalls = 0;
+    const clients = {
+      workspaces: {list: async () => ({workspaces: [{workspaceId: "w1", displayName: "Alpha", hidden: false}]})},
+      settings: {listTools: async ({workspaceId}) => {
+        if (workspaceId) return {tools: []};
+        throw new ConnectError("tools unavailable", Code.Unavailable, new Headers({
+          "x-gul-request-id": "${reqId}",
+          "x-gul-error-code": "unavailable",
+          "x-gul-error-reason": "provider_offline",
+        }));
+      }},
+      cockpitQueue: {invoke: () => { watchCalls++; throw new Error("watch must stay stopped"); }, watchOpened: () => () => {}, stats: () => ({})},
+      reviews: {watch: () => { watchCalls++; throw new Error("watch must stay stopped"); }},
+      workspaceRefs: () => { throw new Error("unexpected refs"); },
+    };
+    let rendered = "";
+    for (let i = 0; i < 6; i++) {
+      seen = new Set(); effects = [];
+      rendered = walk(react.createElement(ReviewsView, {clients, workspace: "w1", onWorkspaceChange: () => {}}), "root");
+      for (const e of effects) e();
+      await new Promise(r => setTimeout(r, 10));
+    }
+    assert.equal(watchCalls, 0);
+    assert.ok(rendered.includes("data-reviews-state=unavailable"), rendered);
+    assert.ok(rendered.includes("data-reviews-area=unavailable"), rendered);
+    assert.ok(!rendered.includes("remoteHidden"), rendered);
+    assert.ok(rendered.includes("${reqId}"), rendered);
+    assert.ok(rendered.includes("503"), rendered);
+    assert.ok(rendered.includes("provider_offline"), rendered);
+  `;
+  const child = Bun.spawnSync({
+    cmd: [process.execPath, "--eval", script],
+    cwd: fileURLToPath(new URL("../../", import.meta.url)),
+    timeout: 10000,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+
+  // R22b: prior Watch sawFrame=true + prior unscoped error/data timestamps (e.g. scoped succeeds -> later empties while unscoped fails 503)
+  // MUST NOT let stale sum or sawFrame=true hide ErrorCard/request_id, and MUST keep Watch stopped.
+  const sawFrameReqId = "abab1212-5030-5030-5030-abababab1212";
+  const transitionScript = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import {Code, ConnectError} from "@connectrpc/connect";
+    import {reviewsCopy as copy} from "./frontend/src/i18n/ko";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    const hooks = {...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useState(v) { const s = frame, i = cursor++; if (!(i in s)) s[i] = typeof v === "function" ? v() : v; return [s[i], n => { s[i] = typeof n === "function" ? n(s[i]) : n; }]; },
+      useContext(ctx) { return ctx?._currentValue; },
+      useEffect(fn, d) { const s = frame, i = cursor++, p = s[i]; if (!changed(p, d)) return; effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; }); },
+      useSyncExternalStore(_sub, snap) { return snap(); },
+    };
+    mock.module("react", () => hooks);
+    globalThis.window = new EventTarget();
+    globalThis.document = Object.assign(new EventTarget(), {visibilityState: "visible", hasFocus: () => true});
+    const queryMod = await import("@tanstack/react-query");
+    const sharedQueryClient = new queryMod.QueryClient();
+    const qState = new Map();
+    let tick = 500;
+    mock.module("@tanstack/react-query", () => ({...queryMod, useQueryClient: () => sharedQueryClient, useQuery(opts) {
+      const key = JSON.stringify(opts.queryKey);
+      let s = qState.get(key);
+      if (!s) {
+        // Seed unscoped with older timestamps (dataUpdatedAt=300, errorUpdatedAt=350) whose sum (650) exceeds scoped.dataUpdatedAt!
+        const isUnscoped = key === JSON.stringify(["manual-settings-tools", "mulgae", undefined]);
+        s = {
+          isPending: opts.enabled !== false, isSuccess: false, isError: false, isFetching: false,
+          data: undefined, error: undefined, dataUpdatedAt: isUnscoped ? 300 : 0, errorUpdatedAt: isUnscoped ? 350 : 0,
+          async refetch() {
+            s.isFetching = true;
+            try {
+              s.data = await opts.queryFn({signal: new AbortController().signal});
+              s.isSuccess = true; s.isError = false; s.error = undefined; s.dataUpdatedAt = ++tick;
+            } catch (err) {
+              s.isError = true; s.isSuccess = false; s.error = err; s.errorUpdatedAt = ++tick;
+            } finally {
+              s.isPending = false; s.isFetching = false;
+            }
+          },
+        };
+        qState.set(key, s);
+      }
+      hooks.useEffect(() => { if (opts.enabled !== false) queueMicrotask(() => void s.refetch()); }, [key]);
+      return s;
+    }}));
+    const buttons = new Map();
+    function walk(node, path) {
+      if (Array.isArray(node)) return node.map((c, i) => walk(c, path + "/" + i)).join(" ");
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (!react.isValidElement(node)) return "";
+      if (typeof node.type === "function") {
+        const k = path + "/" + (node.type.name || "fn") + ":" + String(node.key ?? "");
+        if (!frames.has(k)) frames.set(k, []);
+        seen.add(k); frame = frames.get(k); cursor = 0;
+        return walk(node.type(node.props), k);
+      }
+      const attrs = Object.entries(node.props)
+        .filter(([k, v]) => k !== "children" && (typeof v === "string" || typeof v === "number"))
+        .map(([k, v]) => k + "=" + v).join(" ");
+      const inner = walk(node.props.children, path + "/" + String(node.type));
+      if (node.type === "button") buttons.set(inner.trim(), node.props);
+      return (attrs ? "[" + attrs + "] " : "") + inner;
+    }
+    const {ReviewsView} = await import("./frontend/src/reviews-view.tsx");
+    let phase = "live";
+    let watchCalls = 0;
+    const encode = new TextEncoder();
+    const clients = {
+      workspaces: {list: async () => ({workspaces: [{workspaceId: "w1", displayName: "Alpha", hidden: false}]})},
+      settings: {listTools: async ({workspaceId}) => {
+        if (workspaceId) {
+          return phase === "live" ? {tools: [{toolId: "mulgae", health: "compatible"}]} : {tools: []};
+        }
+        throw new ConnectError("tools unavailable", Code.Unavailable, new Headers({
+          "x-gul-request-id": "${sawFrameReqId}",
+          "x-gul-error-code": "unavailable",
+          "x-gul-error-reason": "provider_offline",
+        }));
+      }},
+      cockpitQueue: {invoke: () => ({}), watchOpened: () => () => {}, stats: () => ({})},
+      reviews: {watch: () => {
+        watchCalls++;
+        if (phase !== "live") throw new Error("watch reopened after unscoped failure");
+        const line = JSON.stringify({type: "ready", subscription: "s1"}) + "\\n" +
+          JSON.stringify({tool: "mulgae", type: "snapshot", source: "mulgae.runs", state: "empty", observed_at: "2026-12-10T00:00:05Z", data: {}}) + "\\n";
+        return Promise.resolve(new Response(new ReadableStream({
+          start(c) { c.enqueue(encode.encode(line)); },
+        }), {status: 200, headers: {"Content-Type": "application/x-ndjson"}}));
+      }},
+      workspaceRefs: () => { throw new Error("unexpected refs"); },
+    };
+    const draw = async () => {
+      let out = "";
+      for (let i = 0; i < 6; i++) {
+        buttons.clear(); seen = new Set(); effects = [];
+        out = walk(react.createElement(ReviewsView, {clients, workspace: "w1", onWorkspaceChange: () => {}}), "root");
+        for (const e of effects) e();
+        await new Promise(r => setTimeout(r, 10));
+      }
+      return out;
+    };
+    let rendered = await draw();
+    assert.ok(rendered.includes("data-reviews-state=empty") || rendered.includes("data-reviews-state=live"), rendered);
+    assert.equal(watchCalls, 1);
+
+    phase = "empty_and_503";
+    await qState.get(JSON.stringify(["manual-settings-tools", "mulgae", "w1"])).refetch();
+    rendered = await draw();
+    assert.equal(watchCalls, 1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    rendered = await draw();
+    assert.equal(watchCalls, 1);
+    assert.ok(rendered.includes("data-reviews-state=unavailable"), rendered);
+    assert.ok(rendered.includes("data-reviews-area=unavailable"), rendered);
+    assert.ok(rendered.includes("${sawFrameReqId}"), rendered);
+    assert.ok(rendered.includes("503"), rendered);
+    assert.ok(rendered.includes("provider_offline"), rendered);
+  `;
+  const child2 = Bun.spawnSync({
+    cmd: [process.execPath, "--eval", transitionScript],
+    cwd: fileURLToPath(new URL("../../", import.meta.url)),
+    timeout: 10000,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect({exit: child2.exitCode, error: child2.stderr.toString()}).toEqual({exit: 0, error: ""});
 });

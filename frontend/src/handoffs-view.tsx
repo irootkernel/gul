@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent} from "react";
 import {AuthFailure} from "./auth-client";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
+import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {handoffsCopy as copy, ko} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import type {CockpitFocus} from "./platform/library-transport";
@@ -136,6 +137,7 @@ export type HandoffActionFeedback = {
   status?: string | undefined;
   warning?: string | undefined;
   error?: string | undefined;
+  errorMeta?: ObservedErrorMetadata | undefined;
   conflict?: boolean | undefined;
   stepUp?: "required" | "verified" | undefined;
 };
@@ -166,6 +168,7 @@ function reviewNoteErrorText(failure?: HandoffFailureKind): string {
 export type HandoffsObservationProps = {
   area: HandoffsAreaState;
   state: HandoffsState;
+  toolsError?: ObservedErrorMetadata | undefined;
   wide: boolean;
   onRefresh: () => void;
   onFilterChange: (next: HandoffFilters) => void;
@@ -175,7 +178,7 @@ export type HandoffsObservationProps = {
   bodyState?: InlineBodyState | undefined;
   bodyBusy: boolean;
   bodyNotice?: string | undefined;
-  bodyError?: string | undefined;
+  bodyError?: string | {message: string; meta?: ObservedErrorMetadata | undefined} | undefined;
   onLoadBody: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
   onDownloadAttachment: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
   actionBusy: boolean;
@@ -281,7 +284,7 @@ function HandoffDetailPane({
   bodyState?: InlineBodyState | undefined;
   bodyBusy: boolean;
   bodyNotice?: string | undefined;
-  bodyError?: string | undefined;
+  bodyError?: string | {message: string; meta?: ObservedErrorMetadata | undefined} | undefined;
   onLoadBody: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
   onDownloadAttachment: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
   actionBusy: boolean;
@@ -371,11 +374,8 @@ function HandoffDetailPane({
     </header>
 
     {detail.status === "loading" && !handoff && <p role="status">{copy.detail.loading}</p>}
-    {detail.status === "targetMissing" && <p className="read-banner" role="alert">{copy.detail.targetMissing}</p>}
-    {detail.status === "unavailable" && <p className="read-banner" role="alert">{copy.detail.unavailable}</p>}
-    {detail.status === "denied" && <p className="read-banner" role="alert">{copy.detail.denied}</p>}
-    {detail.status === "incompatible" && <p className="read-banner" role="alert">{copy.detail.incompatible}</p>}
-    {detail.status === "busy" && <p className="read-banner" role="status">{copy.detail.busy}</p>}
+    {(detail.status === "targetMissing" || detail.status === "unavailable" || detail.status === "denied" || detail.status === "incompatible" || detail.status === "busy") &&
+      <ErrorCard message={copy.detail[detail.status]} error={detail.error} className="read-banner" />}
     {detail.stale && <p className="read-banner" role="status" data-handoff-stale="true">{copy.detail.staleNotice}</p>}
 
     {handoff && <>
@@ -432,11 +432,12 @@ function HandoffDetailPane({
         <h4>{copy.actions.heading}</h4>
         {actionFeedback.status && <p role="status" data-handoff-action-status="ok">{actionFeedback.status}</p>}
         {actionFeedback.warning && <p className="read-banner" role="status"><UntrustedText text={actionFeedback.warning} /></p>}
-        {actionFeedback.conflict && <div className="read-banner" role="alert" data-handoff-conflict="true">
-          <p>{actionFeedback.error || copy.actions.errors.conflict}</p>
-          <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+        {actionFeedback.conflict && <div data-handoff-conflict="true">
+          <ErrorCard message={actionFeedback.error || copy.actions.errors.conflict!} error={actionFeedback.errorMeta} className="read-banner">
+            <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+          </ErrorCard>
         </div>}
-        {actionFeedback.error && !actionFeedback.conflict && <p className="read-error" role="alert">{actionFeedback.error}</p>}
+        {actionFeedback.error && !actionFeedback.conflict && <ErrorCard message={actionFeedback.error} error={actionFeedback.errorMeta} />}
 
         <div className="handoffs-actions-bar">
           {!deleted && <>
@@ -600,7 +601,10 @@ function HandoffDetailPane({
             </button>
           </div>
           {bodyNotice && <p role="status">{bodyNotice}</p>}
-          {bodyError && <p className="read-error" role="alert">{bodyError}</p>}
+          {bodyError && <ErrorCard
+            message={typeof bodyError === "string" ? bodyError : bodyError.message}
+            error={typeof bodyError === "string" ? undefined : bodyError.meta}
+          />}
           {activeBody && <div className="handoffs-body-box" data-handoff-body-mode={activeBody.mode}>
             {activeBody.mode === "markdown"
               ? <SafeMarkdown text={activeBody.text} />
@@ -612,9 +616,10 @@ function HandoffDetailPane({
       <section className="handoffs-section" aria-label={copy.detail.reviewNote}>
         <h4>{copy.detail.reviewNote}</h4>
         {detail.reviewNoteStatus === "loading" ? <p role="status">{copy.detail.reviewNoteLoading}</p>
-          : detail.reviewNoteStatus === "error" ? <div className="read-banner" role="alert" data-handoff-review-note-error="true">
-            <p>{reviewNoteErrorText(detail.reviewNoteError)}</p>
-            <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+          : detail.reviewNoteStatus === "error" ? <div data-handoff-review-note-error="true">
+            <ErrorCard message={reviewNoteErrorText(detail.reviewNoteError)} error={detail.reviewNoteErrorMeta} className="read-banner">
+              <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+            </ErrorCard>
           </div>
             : detail.reviewNoteStatus === "ready" && detail.reviewNote ? <>
               <dl className="handoffs-fields">
@@ -697,7 +702,9 @@ export function HandoffsObservation(props: HandoffsObservationProps) {
     </header>
 
     <div aria-live="polite" className="handoffs-banner">
-      {area !== "ready" && <p className="read-banner" role="status" data-handoffs-area={area}>{copy.state[area]}</p>}
+      {area !== "ready" && ((area === "unavailable" || area === "denied" || area === "incompatible" || area === "busy")
+        ? <div data-handoffs-area={area}><ErrorCard message={copy.state[area]} error={area === "unavailable" && props.toolsError ? props.toolsError : state.error} className="read-banner" /></div>
+        : <p className="read-banner" role="status" data-handoffs-area={area}>{copy.state[area]}</p>)}
       <ResyncNotice resyncing={state.resyncing} resyncedAt={state.resyncedAt} />
       {state.notice && <p className="handoffs-notice" data-handoffs-notice={state.notice}>{copy.notices[state.notice]}</p>}
     </div>
@@ -709,7 +716,7 @@ export function HandoffsObservation(props: HandoffsObservationProps) {
           {state.list.status === "loading" && state.list.rows.length === 0 && <p role="status">{copy.state.loading}</p>}
           {state.list.status === "empty" && <p className="handoffs-notice" data-handoffs-empty="true">{copy.empty}</p>}
           {(state.list.status === "unavailable" || state.list.status === "denied" || state.list.status === "incompatible" || state.list.status === "busy") &&
-            <p className="read-banner" role="alert">{copy.state[state.list.status]}</p>}
+            <ErrorCard message={copy.state[state.list.status]} error={state.list.error} className="read-banner" />}
           {state.list.rows.length > 0 && <ul className="handoffs-list">
             {state.list.rows.map(row => {
               const selected = state.detail?.id === row.id;
@@ -795,18 +802,23 @@ export function HandoffsView({
   saveBlob = triggerBlobDownload,
   sharedWatch,
   sharedHealth,
+  sharedToolsError,
   sharedCheckHealth,
 }: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
   sharedWatch?: HandoffsWatch | undefined;
   sharedHealth?: ToolHealthState | undefined;
+  sharedToolsError?: ObservedErrorMetadata | undefined;
   sharedCheckHealth?: ((force?: boolean) => void) | undefined;
 }) {
   const client = clients.handoffs!;
   const queue = clients.cockpitQueue!;
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
   const health = sharedHealth ?? toolHealthState(tools, "sorage");
+  const toolsError = sharedToolsError ?? (tools.isError
+    ? extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")
+    : undefined);
   const [state, setState] = useState<HandoffsState>(sharedWatch?.snapshot ?? initialHandoffsState);
   const lastHealth = useRef(Number.NEGATIVE_INFINITY);
   const {refetch} = tools;
@@ -868,7 +880,7 @@ export function HandoffsView({
   const [bodyState, setBodyState] = useState<InlineBodyState>();
   const [bodyBusy, setBodyBusy] = useState(false);
   const [bodyNotice, setBodyNotice] = useState<string>();
-  const [bodyError, setBodyError] = useState<string>();
+  const [bodyError, setBodyError] = useState<{message: string; meta?: ObservedErrorMetadata | undefined}>();
 
   const [actionBusy, setActionBusy] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<HandoffActionFeedback>({});
@@ -942,7 +954,7 @@ export function HandoffsView({
       liveDetail.artifactMismatch ||
       artifactsDisagree(handoff.currentArtifact, artifact)
     ) {
-      setBodyError(copy.detail.artifactMismatchNotice);
+      setBodyError({message: copy.detail.artifactMismatchNotice});
       return;
     }
     if (liveDetail.status === "loading" || liveDetail.refreshing) {
@@ -950,7 +962,7 @@ export function HandoffsView({
     }
     const mode = classifyArtifactPreview(artifact);
     if (mode === "download-only") {
-      setBodyError(copy.detail.downloadOnlyNotice);
+      setBodyError({message: copy.detail.downloadOnlyNotice});
       return;
     }
     const expectedSha = handoff.currentArtifact?.sha256 ?? artifact?.sha256;
@@ -968,7 +980,7 @@ export function HandoffsView({
       }
       if (!outcome.ok) {
         if (isCurrent()) {
-          setBodyError(actionErrorText(outcome.failure, outcome.code));
+          setBodyError({message: actionErrorText(outcome.failure, outcome.code), meta: outcome.errorMeta});
           if (outcome.readMayHaveOccurred) {
             void watch.current!.refreshDetail();
           }
@@ -977,14 +989,14 @@ export function HandoffsView({
       }
       if (!artifactIdentityMatches(expectedSha, outcome.value)) {
         if (isCurrent()) {
-          setBodyError(copy.detail.artifactChangedNotice);
+          setBodyError({message: copy.detail.artifactChangedNotice});
           void watch.current!.refreshDetail();
         }
         return;
       }
       if (outcome.value.bytes.byteLength > MAX_INLINE_ARTIFACT_BYTES) {
         if (isCurrent()) {
-          setBodyError(copy.detail.bodyTooLarge);
+          setBodyError({message: copy.detail.bodyTooLarge});
           void watch.current!.refreshDetail();
         }
         return;
@@ -994,7 +1006,7 @@ export function HandoffsView({
         decoded = new TextDecoder("utf-8", {fatal: true}).decode(outcome.value.bytes);
       } catch {
         if (isCurrent()) {
-          setBodyError(copy.detail.bodyDecodeError);
+          setBodyError({message: copy.detail.bodyDecodeError});
           void watch.current!.refreshDetail();
         }
         return;
@@ -1021,7 +1033,7 @@ export function HandoffsView({
       liveDetail.artifactMismatch ||
       artifactsDisagree(handoff.currentArtifact, artifact)
     ) {
-      setBodyError(copy.detail.artifactMismatchNotice);
+      setBodyError({message: copy.detail.artifactMismatchNotice});
       return;
     }
     if (liveDetail.status === "loading" || liveDetail.refreshing) {
@@ -1042,7 +1054,7 @@ export function HandoffsView({
       }
       if (!outcome.ok) {
         if (isCurrent()) {
-          setBodyError(actionErrorText(outcome.failure, outcome.code));
+          setBodyError({message: actionErrorText(outcome.failure, outcome.code), meta: outcome.errorMeta});
           if (outcome.readMayHaveOccurred) {
             void watch.current!.refreshDetail();
           }
@@ -1059,7 +1071,7 @@ export function HandoffsView({
         : (cdName && cdName !== "artifact" ? cdName : safeDownloadFilename(`handoff-${handoff.id}-artifact`, null));
       saveBlob(outcome.value.bytes, filename);
       if (!matched) {
-        setBodyError(copy.detail.downloadChangedNotice);
+        setBodyError({message: copy.detail.downloadChangedNotice});
         void watch.current!.refreshDetail();
         return;
       }
@@ -1098,20 +1110,20 @@ export function HandoffsView({
           if (clients.stepUp) {
             setActionFeedback({stepUp: "required"});
           } else {
-            setActionFeedback({error: copy.actions.errors.stepUpUnavailable});
+            setActionFeedback({error: copy.actions.errors.stepUpUnavailable, errorMeta: outcome.errorMeta});
           }
           return;
         }
         if (outcome.failure === "conflict" || outcome.failure === "stateConflict") {
-          setActionFeedback({conflict: true, error: actionErrorText(outcome.failure, outcome.code)});
+          setActionFeedback({conflict: true, error: actionErrorText(outcome.failure, outcome.code), errorMeta: outcome.errorMeta});
           return;
         }
         if (outcome.failure === "pinnedConfirmRequired") {
-          setActionFeedback({error: copy.actions.errors.pinnedConfirmRequired});
+          setActionFeedback({error: copy.actions.errors.pinnedConfirmRequired, errorMeta: outcome.errorMeta});
           void watch.current!.refreshDetail();
           return;
         }
-        setActionFeedback({error: actionErrorText(outcome.failure, outcome.code)});
+        setActionFeedback({error: actionErrorText(outcome.failure, outcome.code), errorMeta: outcome.errorMeta});
         return;
       }
       if (isCurrent()) {
@@ -1173,7 +1185,11 @@ export function HandoffsView({
         : error instanceof AuthFailure && error.kind === "rate-limit"
           ? ko.rateLimit
           : ko.stepUpError;
-      setActionFeedback({stepUp: "required", error: msg});
+      setActionFeedback({
+        stepUp: "required",
+        error: msg,
+        errorMeta: error instanceof AuthFailure ? error.metadata : undefined,
+      });
     } finally {
       if (!signal.aborted) setActionBusy(false);
     }
@@ -1209,6 +1225,7 @@ export function HandoffsView({
   return <HandoffsObservation
     area={area}
     state={state}
+    toolsError={toolsError}
     wide={wide}
     onRefresh={handleRefresh}
     onFilterChange={next => watch.current!.setFilters(next)}
@@ -1302,6 +1319,9 @@ function SorageWatchedArea({
 }) {
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
   const health = toolHealthState(tools, "sorage");
+  const toolsError = tools.isError
+    ? extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")
+    : undefined;
   const lastHealth = useRef(Number.NEGATIVE_INFINITY);
   const {refetch} = tools;
 
@@ -1351,6 +1371,7 @@ function SorageWatchedArea({
       clients={clients}
       sharedWatch={watchRef.current}
       sharedHealth={health}
+      sharedToolsError={toolsError}
       sharedCheckHealth={checkHealth}
       {...(saveBlob ? {saveBlob} : {})}
     />;
@@ -1365,6 +1386,7 @@ function SorageWatchedArea({
     clients={clients}
     sharedWatch={watchRef.current}
     sharedHealth={health}
+    sharedToolsError={toolsError}
     sharedCheckHealth={checkHealth}
   />;
 }

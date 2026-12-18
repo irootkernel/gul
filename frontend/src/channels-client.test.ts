@@ -211,13 +211,14 @@ test("createChannelsClient invokes read-only channel ops, classifies capabilitie
   }
 
   const cursorBad = await client.listChannels(defaultChannelListFilters, sig, "bad-cursor");
-  expect(cursorBad).toEqual({ok: false, failure: "cursorInvalid", code: "CURSOR_INVALID", status: 422});
+  expect(cursorBad).toMatchObject({ok: false, failure: "cursorInvalid", code: "CURSOR_INVALID", status: 422});
+  if (!cursorBad.ok) expect(cursorBad.errorMeta).toMatchObject({operation: "sorage.channel.list", status: 422, code: "CURSOR_INVALID", source: "api"});
 
   const capMissing = await client.listChannels({state: "closed"}, sig);
-  expect(capMissing).toEqual({ok: false, failure: "denied", code: "denied", status: 403});
+  expect(capMissing).toMatchObject({ok: false, failure: "denied", code: "denied", status: 403});
 
   const detailMissing = await client.getChannel("missing", sig);
-  expect(detailMissing).toEqual({ok: false, failure: "targetMissing", code: "CHN_NOT_FOUND", status: 404});
+  expect(detailMissing).toMatchObject({ok: false, failure: "targetMissing", code: "CHN_NOT_FOUND", status: 404});
 
   const detailOk = await client.getChannel("ch-1", sig);
   expect(detailOk.ok).toBe(true);
@@ -231,7 +232,7 @@ test("createChannelsClient invokes read-only channel ops, classifies capabilitie
   if (msgs2.ok) expect(msgs2.value.items[0]?.seq).toBe(2);
 
   const badFrom = await client.listMessages("ch-1", {all: false, kind: "", from: "bad"}, sig);
-  expect(badFrom).toEqual({ok: false, failure: "fixRequest", code: "CHN_INVALID_INPUT", status: 422});
+  expect(badFrom).toMatchObject({ok: false, failure: "fixRequest", code: "CHN_INVALID_INPUT", status: 422});
 
   // Verify queue classes: initial list is "list", cursor page is "backfill", initial messages is "inspect", after page is "backfill".
   expect(calls.map(c => [c.cls, c.input.operation])).toEqual([
@@ -250,12 +251,12 @@ test("createChannelsClient maps malformed payloads to incompatible and InvokeQue
   const badQueue = stubQueue(() => Response.json({data: {items: [{seq: 0}]}}));
   const badClient = createChannelsClient(badQueue.queue);
   const badRes = await badClient.listMessages("ch-1", defaultChannelMessageFilters, new AbortController().signal);
-  expect(badRes).toEqual({ok: false, failure: "incompatible", code: "invalid_tool_response", status: 200});
+  expect(badRes).toMatchObject({ok: false, failure: "incompatible", code: "invalid_tool_response", status: 200});
 
   const fullQueue = stubQueue(() => { throw new InvokeQueueFull(); });
   const fullClient = createChannelsClient(fullQueue.queue);
   const fullRes = await fullClient.listChannels(defaultChannelListFilters, new AbortController().signal);
-  expect(fullRes).toEqual({ok: false, failure: "busy", code: "", status: 0});
+  expect(fullRes).toMatchObject({ok: false, failure: "busy", code: "", status: 0});
 });
 
 test("composeChannelsArea maps every REQ-COCKPIT-010 and capability-denied state honestly", () => {

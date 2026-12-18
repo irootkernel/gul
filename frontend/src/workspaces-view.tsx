@@ -4,6 +4,7 @@ import {SessionMode, SessionState} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ChangesPane, isGitListingAuthoritative, workspaceChangedFilesKey} from "./changes-pane";
 import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import {ko} from "./i18n/ko";
+import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
 import {workspacesKey} from "./settings";
 import type {ReadClients} from "./read-clients";
 
@@ -120,10 +121,12 @@ export function WorkspacesCockpitView({
 
       {workspacesQuery.isPending && <p role="status">{ko.loading}</p>}
       {workspacesQuery.isError && (
-        <div className="read-error" role="alert">
-          <p>{ko.readError}</p>
+        <ErrorCard
+          message={ko.readError}
+          error={extractConnectErrorMetadata(workspacesQuery.error, "gul.v2.WorkspaceService/List")}
+        >
           <button type="button" onClick={() => void workspacesQuery.refetch()}>{ko.retry}</button>
-        </div>
+        </ErrorCard>
       )}
 
       {!workspacesQuery.isPending && !workspacesQuery.isError && workspaces.length === 0 && !selectedId && (

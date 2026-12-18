@@ -306,7 +306,8 @@ export type ReviewsHealth = ToolHealthState | "outOfScope";
 export const reviewsStopStates: readonly ReviewsHealth[] = [...stopHealthStates, "outOfScope"];
 
 /** The scoped health, or outOfScope when only the unscoped listing has the row. */
-export function reviewsHealth(scoped: ToolHealthState, unscopedHasRow: boolean): ReviewsHealth {
+export function reviewsHealth(scoped: ToolHealthState, unscopedHasRow: boolean, unscopedError = false): ReviewsHealth {
+  if (scoped === "remoteHidden" && unscopedError) return "unavailable";
   return scoped === "remoteHidden" && unscopedHasRow ? "outOfScope" : scoped;
 }
 

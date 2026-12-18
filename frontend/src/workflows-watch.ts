@@ -1,4 +1,5 @@
 import type {CockpitFocus} from "./platform/library-transport";
+import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {readWorkflowFrames, WorkflowError, type Snapshot, type Worktree, type WorktreeInventory, type WorkflowsClient} from "./workflows-client";
 
 // 32 refs and the focused ref fit in the Watch route's 4096-byte JSON budget.
@@ -10,6 +11,7 @@ export type WorkflowWatchState = {
   visible: Worktree[];
   observations: ReadonlyMap<string, WorkflowObservation>;
   status: "loading" | "ready" | "resync" | "reattach" | "unavailable" | "incompatible";
+  error?: ObservedErrorMetadata | undefined;
 };
 export const initialWatchState: WorkflowWatchState = {selected: "", visible: [], observations: new Map(), status: "loading"};
 
@@ -79,7 +81,8 @@ export class WorkflowWatch {
       // recovery a denied inventory has withdrawn the previous attachment.
       const reattach = this.state.status === "reattach" || error instanceof WorkflowError &&
         (error.status === 409 || recovering && error.status === 403);
-      this.publish({status: reattach ? "reattach" : "unavailable", observations: new Map()});
+      const metadata = error instanceof WorkflowError ? error.metadata : undefined;
+      this.publish({status: reattach ? "reattach" : "unavailable", observations: new Map(), error: metadata});
       return false;
     }
     return this.state.selected !== "";
@@ -119,26 +122,32 @@ export class WorkflowWatch {
         });
       };
       this.sendFocus = focus;
+      let lastError: ObservedErrorMetadata | undefined;
       try {
         const response = await this.client.watch(this.workspace, selected, refs, this.cursor, this.focusValue, lifetime);
         lifetime.throwIfAborted();
         if (response.status === 409 || response.status === 400) {
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          lastError = extractResponseErrorMetadata(response, "cockpit.Watch", body);
           this.resync(refs, response.status === 409 ? "reattach" : "resync");
           if (!await this.revalidate(signal, true)) return;
           if (++conflicts > 1) {
-            this.publish({status: response.status === 409 ? "reattach" : "unavailable"});
+            this.publish({status: response.status === 409 ? "reattach" : "unavailable", error: lastError});
             return;
           }
           reopen = true;
         } else if (response.ok && response.body && response.headers.get("Content-Type")?.split(";")[0] === "application/x-ndjson") {
           conflicts = 0;
+          lastError = undefined;
           for await (const frame of readWorkflowFrames(response.body, lifetime)) {
             switch (frame.type) {
               case "ready":
                 subscription = frame.subscription;
                 focus();
-                this.publish({status: "ready"});
+                this.publish({status: "ready", error: undefined});
                 break;
               case "resync": {
                 this.resync(refs);
@@ -154,14 +163,14 @@ export class WorkflowWatch {
                 break;
               }
               case "incompatible":
-                this.publish({status: "incompatible", observations: new Map()});
+                this.publish({status: "incompatible", observations: new Map(), error: undefined});
                 break;
               case "snapshot":
                 if (!refs.includes(frame.ref)) break;
                 openedAfterResync = false;
                 delay = 500;
                 if (frame.cursor) this.cursor = frame.cursor;
-                this.publish({status: "ready", observations: new Map(this.state.observations).set(frame.ref, frame)});
+                this.publish({status: "ready", observations: new Map(this.state.observations).set(frame.ref, frame), error: undefined});
                 break;
             }
             if (reopen) {
@@ -170,10 +179,14 @@ export class WorkflowWatch {
             }
           }
         } else {
-          await response.body?.cancel();
+          const body = response.headers.get("Content-Type")?.includes("json")
+            ? await response.json().catch(() => null)
+            : null;
+          if (!response.bodyUsed) await response.body?.cancel().catch(() => {});
+          lastError = !response.ok ? extractResponseErrorMetadata(response, "cockpit.Watch", body) : undefined;
           if (response.status === 403) {
             this.resync(refs);
-            if (await this.revalidate(signal, true)) this.publish({status: "unavailable"});
+            if (await this.revalidate(signal, true)) this.publish({status: "unavailable", error: lastError});
             return;
           }
         }
@@ -184,7 +197,7 @@ export class WorkflowWatch {
         if (this.sendFocus === focus) this.sendFocus = undefined;
       }
       if (reopen) continue;
-      this.publish({status: "unavailable", observations: new Map(
+      this.publish({status: "unavailable", error: lastError, observations: new Map(
         [...this.state.observations].map(([ref, row]) => [ref, "type" in row && row.data ? {...row, state: "stale"} : row]),
       )});
       await pause(delay, signal);

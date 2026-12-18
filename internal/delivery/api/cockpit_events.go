@@ -80,12 +80,15 @@ func (b *BrowserBoundary) cockpitViewer(ctx context.Context) (fanin.Viewer, erro
 func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
+		ingressClass := string(b.requestIngress(ctx))
 		if err := b.allowProduct(ctx, cockpitWatchPath); err != nil {
+			observeConnectError(ctx, b, err)
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
 		release, err := b.reserveStream(ctx)
 		if err != nil {
+			observeConnectError(ctx, b, err)
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
@@ -95,6 +98,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 
 		var input cockpitWatchRequest
 		if !cockpitEventRequest(w, r, &input) || !input.valid() {
+			ObserveRejection(ctx, "invalid_request", "fix_request", ingressClass)
 			http.Error(w, "invalid cockpit watch request", http.StatusBadRequest)
 			return
 		}
@@ -103,10 +107,12 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 		}
 		viewer, err := b.cockpitViewer(ctx)
 		if err != nil {
+			observeConnectError(ctx, b, err)
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
 		if events == nil {
+			ObserveRejection(ctx, "unavailable", "unavailable", ingressClass)
 			http.Error(w, "cockpit events unavailable", http.StatusServiceUnavailable)
 			return
 		}
@@ -116,12 +122,16 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 		if err != nil {
 			switch {
 			case errors.Is(err, workspace.ErrReattachRequired):
+				ObserveRejection(ctx, "reattach_required", "target_missing", ingressClass)
 				writeCockpitJSON(w, http.StatusConflict, contracts.RemoteError{Code: "reattach_required", Class: contracts.ActionTargetMissing})
 			case errors.Is(err, contracts.ErrIncompatible):
+				ObserveRejection(ctx, string(domain.ToolIncompatible), "incompatible", ingressClass)
 				writeCockpitJSON(w, http.StatusConflict, contracts.RemoteError{Code: string(domain.ToolIncompatible), Class: contracts.ActionIncompatible})
 			case errors.Is(err, fanin.ErrSelection):
+				ObserveRejection(ctx, "invalid_request", "fix_request", ingressClass)
 				http.Error(w, "cockpit watch unavailable", http.StatusBadRequest)
 			default:
+				ObserveRejection(ctx, "unavailable", "unavailable", ingressClass)
 				http.Error(w, "cockpit watch unavailable", http.StatusServiceUnavailable)
 			}
 			return
@@ -144,13 +154,16 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 func (b *BrowserBoundary) cockpitFocus(events *fanin.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
+		ingressClass := string(b.requestIngress(ctx))
 		if err := b.allowProduct(ctx, cockpitFocusPath); err != nil {
+			observeConnectError(ctx, b, err)
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
 		var input cockpitFocusRequest
 		if !cockpitEventRequest(w, r, &input) || input.Subscription == "" ||
 			!cockpitSelector(input.Subscription) || input.Visible != nil && input.Focus != "" {
+			ObserveRejection(ctx, "invalid_request", "fix_request", ingressClass)
 			http.Error(w, "invalid cockpit focus request", http.StatusBadRequest)
 			return
 		}
@@ -161,15 +174,18 @@ func (b *BrowserBoundary) cockpitFocus(events *fanin.Broker) http.HandlerFunc {
 			}
 		}
 		if input.Focus != fanin.Focused && input.Focus != fanin.Visible && input.Focus != fanin.Hidden {
+			ObserveRejection(ctx, "invalid_request", "fix_request", ingressClass)
 			http.Error(w, "invalid cockpit focus request", http.StatusBadRequest)
 			return
 		}
 		viewer, err := b.cockpitViewer(ctx)
 		if err != nil {
+			observeConnectError(ctx, b, err)
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
 		if !events.Focus(input.Subscription, viewer, input.Focus) {
+			ObserveRejection(ctx, "not_found", "target_missing", ingressClass)
 			http.Error(w, "cockpit subscription unavailable", http.StatusNotFound)
 			return
 		}
