@@ -46,9 +46,15 @@ export function SubTabs<T extends string>({
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
 
+  const firstEnabled = items.find(item => !item.disabled);
+  const activeEnabled = items.find(item => item.id === activeId && !item.disabled);
+  const focusableId = activeEnabled?.id ?? firstEnabled?.id;
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const currentIndex = items.findIndex(item => item.id === activeId);
-    const nextIndex = nextSubTabIndex(items, currentIndex, event.key);
+    const focusIndex = items.findIndex(item => item.id === focusableId);
+    const baseIndex = currentIndex >= 0 ? currentIndex : focusIndex;
+    const nextIndex = nextSubTabIndex(items, baseIndex, event.key);
     if (nextIndex === undefined) return;
     const target = items[nextIndex];
     if (!target) return;
@@ -67,7 +73,7 @@ export function SubTabs<T extends string>({
         id={item.tabId}
         type="button"
         role="tab"
-        tabIndex={selected ? 0 : -1}
+        tabIndex={item.id === focusableId ? 0 : -1}
         aria-selected={selected}
         aria-controls={item.controls}
         disabled={item.disabled}

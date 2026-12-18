@@ -1,5 +1,8 @@
 import {useState, type MouseEvent, type ReactNode} from "react";
 import {SessionState, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {EmptyCard} from "./components/empty-card";
+import {ErrorCard} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
 import {formatDriverName, ko} from "./i18n/ko";
 
 export interface SessionTreeNode {
@@ -231,14 +234,13 @@ export function SessionTreeView({
           : ko.empty;
 
   return (
-    <section className="read-list">
-      <div className="read-list-head">
-        <div>
-          <h1>{ko.sessionsTreeTitle}</h1>
-          <p className="read-subtitle">{ko.sessionsTreeSubtitle}</p>
-        </div>
-        <a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a>
-      </div>
+    <section className="read-list gul-area">
+      <PageHeader
+        kicker="Gul v0.2"
+        title={ko.sessionsTreeTitle}
+        subtitle={ko.sessionsTreeSubtitle}
+        actions={<a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a>}
+      />
 
       <label className="read-search">
         {ko.search}
@@ -247,7 +249,7 @@ export function SessionTreeView({
 
       {contextFilter?.supported === false && !isError && <p className="read-muted-text">{ko.protocolIncompatible}</p>}
       {contextFilter && (contextFilter.supported || hasContextFilters) &&
-        <form className="read-form-card" onSubmit={event => {
+        <form className="gul-card" onSubmit={event => {
           event.preventDefault();
           contextFilter.apply({...(workspaceId && {workspaceId}), ...(contextRef && {contextRef})});
         }}>
@@ -279,12 +281,11 @@ export function SessionTreeView({
 
       {isPending && <p role="status">{ko.loading}</p>}
       {isError && (
-        <div className="read-error" role="alert">
-          <p>{errorMessage}</p>
+        <ErrorCard message={errorMessage}>
           <button type="button" onClick={refetch}>{ko.retry}</button>
-        </div>
+        </ErrorCard>
       )}
-      {!isPending && !isError && !filtered.length && <p>{!allLoaded.length && hasContextFilters ? ko.contextFilterEmpty : emptyMessage}</p>}
+      {!isPending && !isError && !filtered.length && <EmptyCard message={!allLoaded.length && hasContextFilters ? ko.contextFilterEmpty : emptyMessage} />}
 
       {workspaceGroups.map(([workspaceId, groupSessions]) => {
         const forest = buildSessionForest(groupSessions);

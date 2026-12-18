@@ -1,5 +1,5 @@
 import {useQuery} from "@tanstack/react-query";
-import {useEffect, useSyncExternalStore} from "react";
+import {useEffect, useRef, useSyncExternalStore} from "react";
 import type {ReadClients} from "./read-clients";
 
 export const toolsKey = ["settings-tools"];
@@ -69,6 +69,61 @@ export type ToolHealthQuery = {
   isPending: boolean; isError: boolean;
   data?: {tools: readonly {toolId: string; health: string; registration?: {enabled: boolean} | undefined}[]} | undefined;
 };
+
+const RECOVERY_BACKOFF_MS = [2000, 4000, 8000] as const;
+
+/**
+ * Bounded visibility-gated recovery loop for explicit daemon services (e.g. Sorage):
+ * polls ONLY while `unavailable && visible`, backs off smoothly, and stops cleanly on recovery
+ * or any terminal stop state.
+ */
+export function useUnavailableToolRecovery({
+  unavailable,
+  visible: isVisible = true,
+  recover,
+  backoffMs = RECOVERY_BACKOFF_MS,
+}: {
+  unavailable: boolean;
+  visible?: boolean;
+  recover: () => void | Promise<unknown>;
+  backoffMs?: readonly number[];
+}) {
+  const recoverRef = useRef(recover);
+  recoverRef.current = recover;
+  const wasUnavailableVisibleRef = useRef(false);
+
+  useEffect(() => {
+    if (!unavailable || !isVisible) {
+      if (!unavailable) wasUnavailableVisibleRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const schedule = () => {
+      if (cancelled) return;
+      const delay = backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 8000;
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        attempt++;
+        void recoverRef.current();
+        schedule();
+      }, delay);
+    };
+
+    if (wasUnavailableVisibleRef.current) {
+      // Visibility returned while still unavailable: probe immediately, then schedule next backoff.
+      void recoverRef.current();
+    }
+    wasUnavailableVisibleRef.current = true;
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [unavailable, isVisible, backoffMs]);
+}
 
 export function toolHealthState(tools: ToolHealthQuery, toolId: string): ToolHealthState {
   if (tools.isPending) return "loading";

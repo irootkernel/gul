@@ -1,5 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from "react";
+import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {Timestamp} from "./components/timestamp";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {cockpitCopy, manualToolCopy, toolRegistryCopy, usageCopy as copy} from "./i18n/ko";
 import {text} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -26,21 +30,21 @@ function errorMessage(error: UsageError) {
 
 export function UsageRows({snapshot}: {snapshot: UsageSnapshot}) {
   return <>
-    <p className="checks-observed">{copy.fetchedAt} <time dateTime={snapshot.observed_at}><UntrustedText text={snapshot.observed_at} /></time></p>
-    {snapshot.rows.length === 0 ? <p>{copy.noResults}</p> : <ul className="checks-records">{snapshot.rows.map((row, i) => {
+    <p className="checks-observed">{copy.fetchedAt} <Timestamp value={snapshot.observed_at} mode="utc" /></p>
+    {snapshot.rows.length === 0 ? <EmptyCard message={copy.noResults} /> : <ul className="gul-list-stack checks-records">{snapshot.rows.map((row, i) => {
       const status = text(row.status) as keyof typeof copy.status;
       const percent = row.used_percent;
       const period = text(row.period);
       const reset = text(row.reset_at);
       const account = text(row.account);
-      return <li key={i}>
+      return <li key={i} className="gul-card">
         <strong><UntrustedText text={text(row.provider)} /></strong>{account && <> <UntrustedText text={account} /></>}
         <dl className="read-observation-fields">
           <dt>{copy.measurement}</dt><dd>{status === "ok" ?
             (typeof percent === "number" && Number.isFinite(percent) ? `${percent}%` : copy.measurementMissing) :
             Object.hasOwn(copy.status, status) ? copy.status[status] : copy.status.unknown_status}</dd>
           <dt>{copy.period}</dt><dd>{period ? <UntrustedText text={period} /> : copy.periodUnreported}</dd>
-          {reset && <><dt>{copy.resetAt}</dt><dd><time dateTime={reset}><UntrustedText text={reset} /></time></dd></>}
+          {reset && <><dt>{copy.resetAt}</dt><dd><Timestamp value={reset} mode="utc" fallback={reset} /></dd></>}
         </dl>
         {row.cleanup_failed === true && <p>{copy.status.cleanup_failed}</p>}
       </li>;
@@ -49,6 +53,7 @@ export function UsageRows({snapshot}: {snapshot: UsageSnapshot}) {
 }
 
 export function UsageView({clients, client}: {clients: ReadClients; client: UsageClient}) {
+  const wide = useWideLayout();
   const tools = useToolHealth(clients, "gaebokchi", undefined, {manual: true});
   const health = readToolState(tools, "gaebokchi");
   const readable = health === undefined || health === "busy";
@@ -101,21 +106,24 @@ export function UsageView({clients, client}: {clients: ReadClients; client: Usag
     return () => {retired = true;};
   }, [canLoadSnapshot, load]);
 
-  return <section className="read-form-card read-observation">
-    <h1>{cockpitCopy.areas.usage.label}</h1>
-    <div className="checks-controls">
-      <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
-      <button type="button" disabled={!readable || pending === "refresh"} onClick={() => void load("refresh")}>{copy.refresh}</button>
-    </div>
+  return <section className="gul-area gul-card read-observation" data-usage-layout={wide ? "wide" : "narrow"}>
+    <PageHeader
+      kicker="Gul v0.2"
+      title={cockpitCopy.areas.usage.label}
+      actions={<div className="gul-toolbar">
+        <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
+        <button type="button" disabled={!readable || pending === "refresh"} onClick={() => void load("refresh")}>{copy.refresh}</button>
+      </div>}
+    />
     {health && (tools.isError
       ? <ErrorCard message={manualToolCopy[health]} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
       : <p className="read-banner" role="status">{manualToolCopy[health]}</p>)}
     {pending && <p role="status">{pending === "refresh" ? copy.refreshing : copy.loading}</p>}
-    {!snapshot && notice === "empty" && <p role="status">{copy.empty}</p>}
+    {!snapshot && notice === "empty" && <EmptyCard message={copy.empty} />}
     {(notice === "timeout" || notice === "cancelled") && <p className="read-banner" role="status">{copy[notice]}</p>}
     {notice instanceof UsageError && <ErrorCard message={errorMessage(notice)} error={notice.metadata}>
       {notice.status === 429 && notice.code === "usage_cooldown" && notice.fetchedAt && <p>{copy.lastFetchedAt}{" "}
-        <time dateTime={notice.fetchedAt}><UntrustedText text={notice.fetchedAt} /></time>
+        <Timestamp value={notice.fetchedAt} mode="utc" fallback={notice.fetchedAt} />
       </p>}
     </ErrorCard>}
     {snapshot && <UsageRows snapshot={snapshot} />}

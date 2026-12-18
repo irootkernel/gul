@@ -7,7 +7,7 @@ import type {ReadClients} from "./read-clients";
 import {test, expect} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, reconcileHostInputs, safeConnectionURL, SettingsPanel, settingsError, settingsKey, workspacesKey, type DefaultDraft} from "./settings";
+import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, reconcileHostInputs, resolveSettingsTab, safeConnectionURL, SettingsPanel, settingsError, settingsKey, settingsTabs, workspacesKey, type DefaultDraft} from "./settings";
 
 test("connection guidance contains only the canonical credential-free HTTPS root", () => {
   for (const url of ["https://user:password@example.ts.net/", "http://example.ts.net/", "https://example.ts.net/?token=secret", "https://example.ts.net/#secret", "https://example.ts.net/private", "not a url"]) {
@@ -332,4 +332,127 @@ test("E34-T1: Settings panel renders Port editing, Tailscale ON/OFF, flag overri
     {desc: SettingsValidationErrorSchema, value: create(SettingsValidationErrorSchema, {field: "locator.path", code: "unix_socket_path_too_long"})},
   ]);
   expect(toolSaveErrorMessage(genericSockErr)).toContain("도구 Unix 소켓 경로가 103바이트");
+});
+
+test("E34-T3: SettingsPanel organizes into 6 SubTabs and resolves section routes", () => {
+  expect(settingsTabs.map(t => t.label)).toEqual([
+    "일반",
+    "외부 접속·포트·Tailscale",
+    "워크스페이스",
+    "도구 레지스트리",
+    "알림",
+    "진단",
+  ]);
+  expect(resolveSettingsTab(undefined)).toBe("general");
+  expect(resolveSettingsTab("host")).toBe("general");
+  expect(resolveSettingsTab("tools")).toBe("tools");
+  expect(resolveSettingsTab("access")).toBe("access");
+  expect(resolveSettingsTab("connection")).toBe("access");
+  expect(resolveSettingsTab("workspaces")).toBe("workspaces");
+  expect(resolveSettingsTab("notifications")).toBe("notifications");
+  expect(resolveSettingsTab("diagnostics")).toBe("diagnostics");
+  expect(resolveSettingsTab("general", true)).toBe("workspaces");
+
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {configurable: true, value: {search: ""}});
+  try {
+    const query = new QueryClient();
+    query.setQueryData(settingsKey, create(SettingsSnapshotSchema, {desktop: true, revision: 1n}));
+    const html = renderToStaticMarkup(<QueryClientProvider client={query}>
+      <SettingsPanel clients={{} as ReadClients} section="tools" />
+    </QueryClientProvider>);
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('id="settings-tab-tools" type="button" role="tab" tabindex="0" aria-selected="true"');
+    expect(html).toContain('class="gul-card"');
+    expect(html).not.toContain("read-form-card");
+
+    const hostHtml = renderToStaticMarkup(<QueryClientProvider client={query}>
+      <SettingsPanel clients={{} as ReadClients} section="host" />
+    </QueryClientProvider>);
+    expect(hostHtml).toContain('id="settings-tab-general" type="button" role="tab" tabindex="0" aria-selected="true"');
+    expect(hostHtml).toContain('id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" class="gul-tabpanel"');
+    expect(hostHtml).toContain('id="settings-panel-access" role="tabpanel" aria-labelledby="settings-tab-access" hidden=""');
+  } finally {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+});
+
+test("E34-T3: SettingsPanel resets activeTab back to general when transitioning /settings/tools -> /settings", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import {create} from "@bufbuild/protobuf";
+    import {SettingsSnapshotSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    const hooks = {...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+      useSyncExternalStore(_sub, getSnap) { return getSnap(); },
+    };
+    mock.module("react", () => hooks);
+    globalThis.window = new EventTarget();
+    globalThis.document = Object.assign(new EventTarget(), {visibilityState: "visible", getElementById: () => null, hasFocus: () => true});
+    globalThis.location = {search: "", pathname: "/settings/tools"};
+    const snapshot = create(SettingsSnapshotSchema, {desktop: true, revision: 1n});
+    const queryMod = await import("@tanstack/react-query");
+    mock.module("@tanstack/react-query", () => ({...queryMod,
+      useQueryClient: () => ({invalidateQueries: async () => {}}),
+      useQuery: (opts) => {
+        if (opts.queryKey[0] === "settings") return {isSuccess: true, isPending: false, data: snapshot, dataUpdatedAt: 1, refetch: async () => ({})};
+        if (opts.queryKey[0] === "settings-tools") return {isSuccess: true, isPending: false, data: {desktop: true, revision: 1n, tools: []}};
+        if (opts.queryKey[0] === "workspaces") return {isSuccess: true, isPending: false, data: {workspaces: []}};
+        return {isSuccess: false, isPending: true, isFetched: false, data: undefined, refetch: async () => ({})};
+      },
+    }));
+    const {SettingsPanel} = await import("./frontend/src/settings");
+    const tabs = new Map();
+    function walk(node, path) {
+      if (Array.isArray(node)) return node.forEach((c, i) => walk(c, path + "/" + i));
+      if (!react.isValidElement(node)) return;
+      if (typeof node.type === "function") {
+        const key = path + "/" + node.type.name + ":" + node.key;
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        walk(node.type(node.props), key);
+        return;
+      }
+      if (node.type === "button" && node.props.role === "tab" && node.props.id) {
+        tabs.set(node.props.id, node.props["aria-selected"]);
+      }
+      walk(node.props.children, path + "/" + String(node.type));
+    }
+    const draw = section => {
+      for (let pass = 0; pass < 3; pass++) {
+        tabs.clear(); seen = new Set(); effects = [];
+        walk(react.createElement(SettingsPanel, {clients: {}, section}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+    };
+    draw("tools");
+    assert.equal(tabs.get("settings-tab-tools"), true);
+    assert.equal(tabs.get("settings-tab-general"), false);
+    globalThis.location.pathname = "/settings";
+    draw(undefined);
+    assert.equal(tabs.get("settings-tab-general"), true);
+    assert.equal(tabs.get("settings-tab-tools"), false);
+  `;
+  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script], cwd: new URL("../..", import.meta.url).pathname, timeout: 10000, stdout: "pipe", stderr: "pipe"});
+  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
 });

@@ -88,8 +88,30 @@ export function toolSaveErrorMessage(cause: unknown): string {
   return copy.saveFailed;
 }
 
+function toolHealthPillClass(health: string): string {
+  switch (health) {
+    case "compatible":
+      return "gul-status-pill gul-status-pill--ok";
+    case "registered":
+      return "gul-status-pill gul-status-pill--accent";
+    case "incompatible":
+    case "target_incompatible":
+      return "gul-status-pill gul-status-pill--danger";
+    case "absent":
+    case "unregistered":
+    case "disabled":
+      return "gul-status-pill";
+    default:
+      return "gul-status-pill gul-status-pill--attention";
+  }
+}
+
 export function ToolSummary({row}: {row: ToolRow}) {
-  return <p><strong>{toolNames[row.toolId] ?? row.toolId}</strong> · {copy.health[row.health] ?? copy.health.unavailable}{row.builtIn && ` · ${copy.builtIn}`}</p>;
+  const healthLabel = copy.health[row.health] ?? copy.health.unavailable;
+  return <div className="gul-tool-card__head">
+    <p><strong>{toolNames[row.toolId] ?? row.toolId}</strong> · {healthLabel}{row.builtIn && ` · ${copy.builtIn}`}</p>
+    <span className={toolHealthPillClass(row.health)} aria-hidden="true">{healthLabel}</span>
+  </div>;
 }
 
 function StoredTool({row, open}: {row: ToolRow; open?: boolean}) {
@@ -98,13 +120,16 @@ function StoredTool({row, open}: {row: ToolRow; open?: boolean}) {
   const pin = value.pin;
   return <details open={open}>
     <summary>{copy.latest}</summary>
-    <p>{copy.enabled} {value.enabled ? "켜짐" : "꺼짐"} · {copy.remote} {value.remote ? "켜짐" : "꺼짐"}</p>
-    <p style={{overflowWrap: "anywhere"}}>{value.locator?.path}{value.locator?.profile && ` · ${value.locator.profile}`}</p>
-    <p>{copy.scope} · {value.workspaceIds.join(", ") || copy.global}</p>
-    {pin && <p style={{overflowWrap: "anywhere"}}>{row.builtIn ? copy.consumerPin : copy.pins[pin.kind]} · {pin.value || `[${pin.min}, ${pin.max || "∞"})`}</p>}
-    {pin?.installationId && <p>{copy.installation} · {pin.installationId}</p>}
-    {row.apiVersion && <p>API · {row.apiVersion}</p>}
-    {row.consumerOpenapiCommit && <p style={{overflowWrap: "anywhere"}}>{ko.consumerOpenAPICommit} · {row.consumerOpenapiCommit}</p>}
+    <dl className="gul-tool-card__meta">
+      <div><dt>{copy.enabled}</dt><dd>{value.enabled ? "켜짐" : "꺼짐"}</dd></div>
+      <div><dt>{copy.remote}</dt><dd>{value.remote ? "켜짐" : "꺼짐"}</dd></div>
+      <div><dt>{copy.path}</dt><dd>{value.locator?.path}{value.locator?.profile && ` · ${value.locator.profile}`}</dd></div>
+      <div><dt>{copy.scope}</dt><dd>{value.workspaceIds.join(", ") || copy.global}</dd></div>
+      {pin && <div><dt>{row.builtIn ? copy.consumerPin : copy.pins[pin.kind]}</dt><dd>{pin.value || `[${pin.min}, ${pin.max || "∞"})`}</dd></div>}
+      {pin?.installationId && <div><dt>{copy.installation}</dt><dd>{pin.installationId}</dd></div>}
+      {row.apiVersion && <div><dt>API</dt><dd>{row.apiVersion}</dd></div>}
+      {row.consumerOpenapiCommit && <div><dt>{ko.consumerOpenAPICommit}</dt><dd>{row.consumerOpenapiCommit}</dd></div>}
+    </dl>
     {value.cli && <p style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>
       {copy.target} · {value.cli.targetMode} {value.cli.targetFlag}{"\n"}
       {copy.handshake} · {(value.cli.handshakeArgv.length ? value.cli.handshakeArgv : handshakeDefault).join(" ")}{"\n"}
@@ -213,7 +238,7 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
     }
   }
   const patch = (update: Partial<ToolRegistration>) => setDraft(current => ({...current, ...update}));
-  return <form className="read-form-card" onSubmit={submit}>
+  return <form className="gul-card" onSubmit={submit}>
     {editorError && <ErrorCard message={editorError.message} error={editorError.meta} />}
     {conflict && <button type="button" disabled={lock} onClick={() => void reviewLatest()}>{copy.reviewLatest}</button>}
     <fieldset disabled={lock} style={{minInlineSize: 0}}>
@@ -266,15 +291,17 @@ export function ToolRegistry({clients, tools, providerDisabled = false, workspac
     setSaved(true);
   }
 
-  return <section id="settings-tools" className="read-form-card">
-    <h2>{copy.heading}</h2>
+  return <section id="settings-tools" className="gul-card">
+    <div className="gul-card-head">
+      <h2>{copy.heading}</h2>
+      <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{copy.retry}</button>
+    </div>
     {tools.isPending && <p role="status">{copy.loading}</p>}
-    <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{copy.retry}</button>
     {tools.isError && <ErrorCard message={copy.loadFailed} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />}
     {saved && <p role="status">{copy.saved}</p>}
     {tools.data && <>
       {!tools.data.desktop && <p>{copy.desktopGuide}</p>}
-      {tools.data.tools.filter(row => tools.data.desktop || !providerDisabled || row.toolId !== "dolgorae").map(row => <section key={row.toolId}>
+      {tools.data.tools.filter(row => tools.data.desktop || !providerDisabled || row.toolId !== "dolgorae").map(row => <section key={row.toolId} className="gul-tool-card">
         <ToolSummary row={row} />
         {tools.data.desktop && <StoredTool row={row} {...(reviewing && editing === row.toolId ? {open: true} : {})} />}
         {tools.data.desktop && row.toolId === "podway" && row.health === "incompatible" &&

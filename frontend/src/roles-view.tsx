@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import type {RoleOption} from "../../api/generated/ts/gul/v2/gul_pb";
-import {approvalPolicyCopy, formatApprovalPolicy, formatDriverName, ko} from "./i18n/ko";
+import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {approvalPolicyCopy, formatApprovalPolicy, formatDriverName, ko} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
 import {ReadMarkdown} from "./read-markdown";
 import {writeErrorMessage} from "./read-write";
@@ -281,21 +282,25 @@ export function RolesView({
     : "/new";
 
   return (
-    <section className="cockpit-wide">
-      <div className="read-list-head">
-        <div>
-          <h1>{ko.rolesTitle}</h1>
-          <p className="read-subtitle">{ko.rolesSubtitle}</p>
+    <section className="cockpit-wide gul-area">
+      <header className="gul-page-header">
+        <div className="gul-page-header__main">
+          <p className="gul-page-header__kicker">Gul v0.2</p>
+          <h1 className="gul-page-header__title">{ko.rolesTitle}</h1>
+          <p className="gul-page-header__subtitle">{ko.rolesSubtitle}</p>
         </div>
-        <button type="button" className="read-primary-btn" disabled={!activeWorkspaceId} onClick={openNewForm}>
-          + {ko.newWorkspaceRole}
-        </button>
-      </div>
+        <div className="gul-page-header__actions">
+          <button type="button" className="read-primary-btn" disabled={!activeWorkspaceId} onClick={openNewForm}>
+            + {ko.newWorkspaceRole}
+          </button>
+        </div>
+      </header>
 
       {workspaces.length > 0 && (
-        <label className="read-field cockpit-ws-picker">
-          {ko.workspaceLabel}
+        <label className="gul-workspace-picker cockpit-ws-picker">
+          <span className="gul-picker-label">{ko.workspaceLabel}</span>
           <select
+            className="gul-picker-select"
             aria-label={ko.workspaceLabel}
             value={activeWorkspaceId}
             disabled={saveBusy}
@@ -345,7 +350,7 @@ export function RolesView({
 
         <div className="cockpit-split-main">
           {editing ? (
-            <form className="read-form-card" onSubmit={event => void submitRole(event)}>
+            <form className="gul-card" onSubmit={event => void submitRole(event)}>
               <h2>{editorMode === "edit" ? ko.editRole : ko.roleEditorTitle}</h2>
               <p className="read-muted-text">{ko.roleEditorPathHint}</p>
               {policyDowngraded && <p className="read-banner" role="status">{ko.rolePolicyDowngradedNotice}</p>}
@@ -478,9 +483,7 @@ export function RolesView({
               )}
             </article>
           ) : (
-            <div className="cockpit-empty-card">
-              <p>{ko.selectRoleHint}</p>
-            </div>
+            <EmptyCard message={ko.selectRoleHint} />
           )}
         </div>
       </div>

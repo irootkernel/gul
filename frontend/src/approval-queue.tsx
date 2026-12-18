@@ -1,5 +1,6 @@
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {AttemptStatus, InteractionState, SessionMode, SessionState, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {EmptyCard} from "./components/empty-card";
 import {formatDriverName, ko} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
 import {OperatorCardView, useOperatorStateQuery} from "./read-operator";
@@ -170,9 +171,7 @@ export function ApprovalQueue({
         <span className="read-pill">{pendingSessions.length > 0 ? `${pendingSessions.length}${ko.sessionsPendingUnit}` : ko.approvalQueueClearBadge}</span>
       </div>
       {visible.length === 0 ? (
-        <div className="cockpit-empty-card" role="status">
-          <p>{ko.approvalQueueEmpty}</p>
-        </div>
+        <EmptyCard message={ko.approvalQueueEmpty} />
       ) : (
         <div className="cockpit-approval-list">
           {visible.map(session => (

@@ -98,6 +98,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.getByRole('heading', {name:'Gul 초기 설정',exact:true}).waitFor();
           if (!await page.getByRole('button',{name:'초기 설정 마치기'}).isDisabled())
             throw Error('Incomplete setup was enabled');
+          await page.getByRole('tab', {name:/^워크스페이스/}).click();
           await page.getByRole('button', {name:'Mac에서 폴더 선택',exact:true}).click();
           await page.getByRole('heading', {name:'Mac에서 고른 폴더'}).waitFor();
           if (await page.evaluate(() => window.fixtureSetup.settings.tailnetEffective)) throw Error('Local setup required remote access');
@@ -109,10 +110,12 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
               !result.settings.setupComplete || (await page.locator('body').innerText()).includes(password))
             throw Error('S1 setup effects/password retention');
           await openNav('설정');
-          await page.getByRole('textbox', {name:'Tailnet 주소 (예: my-mac.example.ts.net)',exact:true}).fill('gul-mac.example.ts.net');
+          await page.getByRole('tab', {name:'외부 접속·포트·Tailscale',exact:true}).click();
+          await page.getByRole('textbox', {name:'Tailnet 주소 (예: my-mac.example.ts.net, 비우면 원격 접속 끄기)',exact:true}).fill('gul-mac.example.ts.net');
           await page.getByRole('button', {name:'연결 주소 저장',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.settings.tailnetSaved==='gul-mac.example.ts.net:443');
           await page.evaluate(() => {window.fixtureSetup.settings.setupComplete=false;});
+          await page.getByRole('tab', {name:'일반',exact:true}).click();
           await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
           await page.getByRole('heading', {name:'Gul 초기 설정',exact:true}).waitFor();
           if (!await page.getByRole('button',{name:'초기 설정 마치기'}).isDisabled()) throw Error('Pending host config completed');
@@ -163,17 +166,20 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           };
           let taps=0;
           taps+=await openNav('설정');
+          await page.getByRole('tab',{name:/^도구 레지스트리/}).click();
           const registry = page.locator('#settings-tools');
           await registry.getByText('도구 등록은 Mac의 Gul 앱에서 할 수 있습니다.', {exact:true}).waitFor();
           if (await registry.getByRole('button',{name:/편집/}).count())
             throw Error('Browser registry exposed editing');
+          await page.getByRole('tab',{name:/^워크스페이스/}).click();taps++;
           await page.getByRole('button',{name:'Workspace 추가',exact:true}).click();taps++;
           await page.getByRole('button',{name:'project 열기',exact:true}).click();taps++;
           await page.getByRole('button',{name:'이 폴더를 Workspace로 추가',exact:true}).click();taps++;
           await page.waitForFunction(() => window.fixtureSetup.settings.calls.register===1);
-          if (taps!==5 || await page.getByRole('button',{name:'Mac에서 폴더 선택',exact:true}).count() ||
+          if (taps!==6 || await page.getByRole('button',{name:'Mac에서 폴더 선택',exact:true}).count() ||
               (await page.locator('body').innerText()).includes('/fixture/bin/'))
             throw Error('Mobile remote tap count/authority/path regression');
+          await page.getByRole('tab',{name:'일반',exact:true}).click();
           await page.evaluate(() => {window.fixtureSetup.settings.conflictNext=true;});
           await page.getByRole('combobox',{name:'추론 수준',exact:true}).selectOption('high');
           await page.getByRole('button',{name:'기본 설정 저장',exact:true}).click();
@@ -188,26 +194,31 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.setViewportSize({width:1024,height:900});
           if (await page.evaluate(() => document.documentElement.scrollWidth>innerWidth))
             throw Error('Wide overflow');
+          await page.getByRole('tab',{name:'외부 접속·포트·Tailscale',exact:true}).click();
           if (await page.locator('svg[aria-label="Gul 연결 주소 QR 코드"]').count()!==1)
             throw Error('Local QR missing');
           await openNav('받은함');
           let desktopTaps=0;
           desktopTaps+=await openNav('설정');
+          await page.getByRole('tab',{name:/^워크스페이스/}).click();desktopTaps++;
           await page.getByRole('button',{name:'Workspace 추가',exact:true}).click();desktopTaps++;
           await page.getByRole('button',{name:'project 열기',exact:true}).click();desktopTaps++;
           await page.getByRole('button',{name:'이 폴더를 Workspace로 추가',exact:true}).click();desktopTaps++;
           await page.waitForFunction(() => window.fixtureSetup.settings.calls.register===2);
-          if (desktopTaps!==4) throw Error('Desktop four-tap path regression');
+          if (desktopTaps!==5) throw Error('Desktop five-tap path regression');
         """)
         cli(directory, "goto", url + "?configured")
         cli(directory, "snapshot")
         check(directory, """
           await page.getByRole('link',{name:'설정',exact:true}).click();
+          await page.getByRole('tab',{name:/^도구 레지스트리/}).click();
           const registry = page.locator('#settings-tools');
           await registry.getByRole('button',{name:'Podway 편집',exact:true}).waitFor();
           await page.evaluate(() => {window.fixtureSetup.settings.toolsOffline=true;});
+          await page.getByRole('tab',{name:'일반',exact:true}).click();
           await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
           await page.getByText('Dolgorae에 연결되지 않았습니다.', {exact:false}).waitFor();
+          await page.getByRole('tab',{name:/^도구 레지스트리/}).click();
           await registry.locator('p').filter({hasText:/Dolgorae.*중지됨/}).waitFor();
           await registry.locator('p').filter({hasText:/Haeryong.*설치 경로 없음/}).waitFor();
           await registry.getByRole('button',{name:'Podway 편집',exact:true}).click();
@@ -226,12 +237,16 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
               window.fixtureSetup.settings.registeredTools.podway.locator.path==='/fixture/bin/podway'))
             throw Error('Registry CAS committed an unexpected registration');
           await page.evaluate(() => {window.fixtureSetup.settings.toolsFail=true;});
+          await page.getByRole('tab',{name:'일반',exact:true}).click();
           await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
+          await page.getByRole('tab',{name:/^도구 레지스트리/}).click();
           await registry.getByRole('alert').getByText('도구 상태를 불러오지 못했습니다.',{exact:false}).waitFor();
+          await page.getByRole('tab',{name:'일반',exact:true}).click();
           await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('dark');
           await page.getByRole('button',{name:'기본 설정 저장',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.settings.defaults.theme==='dark');
           await page.evaluate(() => {window.fixtureSetup.settings.toolsFail=false;});
+          await page.getByRole('tab',{name:/^도구 레지스트리/}).click();
           await registry.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
           await registry.locator('p').filter({hasText:/Podway.*등록됨 · 호환성 확인 전/}).waitFor();
           const before = await page.evaluate(() => {
@@ -299,7 +314,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             history.pushState(null,'','/cockpit/checks?workspace=workspace');
             window.dispatchEvent(new PopStateEvent('popstate'));
           });
-          await page.getByText('도구가 호환되지 않습니다',{exact:true}).waitFor();
+          await page.getByText('도구가 호환되지 않습니다',{exact:true}).waitFor({timeout:10000});
           const selection=await page.evaluate(()=>window.fixtureSetup.settings.toolSelections.at(-1));
           if(selection.toolId!=='gaori' || selection.workspaceId!=='workspace')
             throw Error('Area status refreshed outside its selected scope');
@@ -348,14 +363,19 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
               const finish = page.getByRole('button', {name:'초기 설정 마치기', exact:true});
               await page.getByRole('heading', {name:'Gul 초기 설정', exact:true}).waitFor();
               await page.getByText('Dolgorae가 비활성화되어 있습니다.', {exact:true}).waitFor();
+              await page.getByRole('tab', {name:/^도구 레지스트리/}).click();
               await page.locator('#settings-tools').getByText('Haeryong', {exact:true}).waitFor();
-              if (scenario==='hidden') await page.getByRole('heading',{name:'숨긴 검증 폴더 (숨김)',exact:true}).waitFor();
+              if (scenario==='hidden') {
+                await page.getByRole('tab', {name:/^워크스페이스/}).click();
+                await page.getByRole('heading',{name:'숨긴 검증 폴더 (숨김)',exact:true}).waitFor();
+              }
               if (scenario==='hidden' || scenario==='disabled-tool') {
                 if (!await finish.isDisabled() || await page.evaluate(() => window.fixtureSetup.settings.calls.complete!==0))
                   throw Error('An excluded setup entry qualified for completion');
                 return;
               }
               if (scenario==='workspace') {
+                await page.getByRole('tab', {name:/^워크스페이스/}).click();
                 await page.getByRole('button',{name:'Mac에서 폴더 선택',exact:true}).click();
                 await page.getByRole('heading',{name:'Mac에서 고른 폴더',exact:true}).waitFor();
               }
@@ -365,6 +385,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
                 throw Error('Setup completed with unexpected Workspace prerequisites');
               if (scenario==='tool') {
                 await page.getByRole('link',{name:'설정',exact:true}).click();
+                await page.getByRole('tab',{name:'일반',exact:true}).click();
                 const useProvider = page.getByRole('switch',{name:'Dolgorae 사용',exact:true});
                 const autoStart = page.getByRole('switch',{name:'Dolgorae 자동 시작',exact:true});
                 if (await useProvider.isChecked() || !await autoStart.isChecked()) throw Error('Host switches ignored effective mode');
@@ -437,12 +458,13 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             if (await page.getByRole('link',{name:'세션 트리',exact:true}).count()) throw Error('Disabled remote session entry point remained visible');
           }
           await page.getByRole('link',{name:'설정',exact:true}).click();
+          await page.getByRole('tab',{name:/^도구 레지스트리/}).click();
           const tools = page.locator('#settings-tools');
           await tools.getByText('Haeryong',{exact:true}).waitFor();
           if (await tools.getByText('Dolgorae',{exact:true}).count() || await page.getByRole('switch',{name:/Dolgorae/}).count())
             throw Error('Remote Settings exposed disabled Dolgorae or its desktop switches');
         """)
-        print("PASS Settings: S1, 4-tap desktop and 5-tap mobile remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile reads, no duplicate create, completed-edit history, logout failure/retry, CAS draft preservation, narrow/wide layout, tool status and registry CAS, D50 setup eligibility, desktop switches, local Workspace reads and open remote health/resync/reconnect")
+        print("PASS Settings: S1, 5-tap desktop and 6-tap mobile remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile reads, no duplicate create, completed-edit history, logout failure/retry, CAS draft preservation, narrow/wide layout, tool status and registry CAS, D50 setup eligibility, desktop switches, local Workspace reads and open remote health/resync/reconnect")
         print("Evidence class: mounted Mac Chrome typed auth/provider/native-bootstrap/picker fixture; real Go route guards and provisioning are separate. No actual Wails/dialog/provider/device qualification.")
     finally:
         try:

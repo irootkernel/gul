@@ -11,6 +11,7 @@ import {
 import {Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {SorageProjectRow} from "./handoffs-model";
+import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {memosCopy as copy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
@@ -35,7 +36,7 @@ import type {MemoRecoveryController, MemoRecoveryFeedback, MemoRecoverySnapshot}
 import type {AbandonedMemoNotice} from "./memos-storage";
 import type {ReadClients} from "./read-clients";
 import {SafeMarkdown} from "./safe-markdown";
-import {toolHealthState, useToolHealth} from "./tool-health";
+import {toolHealthState, useToolHealth, useUnavailableToolRecovery} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
 
 function memoStateLabel(state: string): string {
@@ -522,6 +523,7 @@ export function MemosView({
 
   const snap: MemoRecoverySnapshot = useSyncExternalStore(recovery.subscribe, recovery.getSnapshot, recovery.getSnapshot);
   const wide = useWideLayout();
+  const docFocus = useDocumentFocus();
 
   const [projects, setProjects] = useState<SorageProjectRow[]>([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
@@ -812,6 +814,29 @@ export function MemosView({
       bootstrappedRef.current = false;
     }
   }, [health, bootstrap]);
+
+  const recoverMemos = useCallback(async () => {
+    const res = await refetch();
+    const row = res?.data?.tools.find(t => t.toolId === "sorage");
+    const nextHealth = row?.registration?.enabled === false
+      ? "disabled"
+      : row?.health === "compatible" || row?.health === "registered"
+        ? "usable"
+        : undefined;
+    if (nextHealth === "usable" && bootstrappedRef.current) {
+      void bootstrap();
+    }
+  }, [refetch, bootstrap]);
+
+  const recoveryUnavailable =
+    health === "unavailable" ||
+    (areaFailure === "unavailable" && (health === "usable" || health === "busy"));
+
+  useUnavailableToolRecovery({
+    unavailable: recoveryUnavailable,
+    visible: docFocus !== "hidden",
+    recover: recoverMemos,
+  });
 
   // React to confirmed settlement from MemoRecoveryController (both fresh execute & replay-only recovery,
   // including settlements completed while the user was on the Handoffs tab before switching back to Memos).

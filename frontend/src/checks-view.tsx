@@ -1,19 +1,23 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
+import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {SplitPane} from "./components/split-pane";
+import {SubTabs} from "./components/sub-tabs";
+import {WorkspacePicker} from "./components/workspace-picker";
+import {WorktreePicker} from "./components/worktree-picker";
+import {useDocumentFocus} from "./hooks/use-document-focus";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import type {ChecksClient, ChecksData, ChecksTarget, GaoriReads} from "./checks-client";
 import {CheckRunStatus, ChecksDetail, ChecksObservedAt, ChecksReadNotice, ChecksState, useChecksRead, type RunSelection} from "./checks-detail";
 import {ChecksWatch, checksWorktreePageSize, initialChecksWatch, type ChecksWatchState} from "./checks-watch";
 import {checksCopy as copy, cockpitCopy, workflowsCopy as worktreeCopy} from "./i18n/ko";
-import {object, rows, text, type CockpitFocus} from "./platform/library-transport";
+import {object, rows, text} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {workspacesKey} from "./settings";
 import {useToolHealth} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
-
-function documentFocus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
-}
 
 export function ChecksWorktrees({view, select}: {view: ChecksWatchState; select: (ref: string) => void}) {
   const {visible, selected, inventory, observations, status} = view;
@@ -23,41 +27,39 @@ export function ChecksWorktrees({view, select}: {view: ChecksWatchState; select:
   const next = worktrees[offset + checksWorktreePageSize];
   return <section className="checks-worktrees" data-repo-ref={inventory?.repoRef}>
     <h2>{worktreeCopy.worktrees}</h2>
-    <ul aria-label={worktreeCopy.worktrees} className="workflows-worktrees">{visible.map(row => {
-      const observation = observations.get(row.ref);
-      return <li key={row.ref}>
-        <button type="button" aria-pressed={row.ref === selected} disabled={status !== "ready"} onClick={() => select(row.ref)}>
-          <strong><UntrustedText text={row.branch || row.head.slice(0, 12) || worktreeCopy.unnamed} /></strong>
-          {row.primary && <span>{worktreeCopy.primary}</span>}{row.detached && <span>{worktreeCopy.detached}</span>}
-        </button>
-        <ChecksState state={observation?.state ?? "unknown"} />
-      </li>;
-    })}</ul>
-    {worktrees.length > checksWorktreePageSize && <div className="checks-controls">
-      <button type="button" disabled={!previous || status !== "ready"} onClick={() => previous && select(previous.ref)}>{worktreeCopy.previousPage}</button>
-      <button type="button" disabled={!next || status !== "ready"} onClick={() => next && select(next.ref)}>{worktreeCopy.nextPage}</button>
-    </div>}
+    <WorktreePicker
+      worktrees={visible}
+      selected={selected}
+      onSelect={select}
+      label={worktreeCopy.worktrees}
+      disabled={status !== "ready"}
+      renderStatus={row => <ChecksState state={observations.get(row.ref)?.state ?? "unknown"} />}
+      hasPrevious={status === "ready" && Boolean(previous)}
+      hasNext={status === "ready" && Boolean(next)}
+      onPrevious={() => previous && select(previous.ref)}
+      onNext={() => next && select(next.ref)}
+    />
   </section>;
 }
 
 function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: string}) {
   const [view, setView] = useState(initialChecksWatch);
   const watch = useRef<ChecksWatch>(undefined);
+  const documentFocus = useDocumentFocus();
+  const focusRef = useRef(documentFocus);
+  focusRef.current = documentFocus;
   useEffect(() => {
-    const controller = new ChecksWatch(client, workspace, documentFocus(), setView);
+    const controller = new ChecksWatch(client, workspace, focusRef.current, setView);
     watch.current = controller;
-    const onFocus = () => controller.focus(documentFocus());
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("blur", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
     controller.start();
     return () => {
       controller.stop();
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("blur", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
+      watch.current = undefined;
     };
   }, [client, workspace]);
+  useEffect(() => {
+    watch.current?.focus(documentFocus);
+  }, [documentFocus]);
 
   const [tab, setTab] = useState<"runs" | "stats">("runs");
   const entry = view.observations.get(view.selected);
@@ -71,20 +73,28 @@ function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: 
         <button type="button" onClick={() => watch.current?.start()}>{worktreeCopy.retry}</button>
       </ErrorCard>
       : <ChecksState state={view.status} />)}
-    {view.visible.length > 0 && <div className="checks-layout">
-      <ChecksWorktrees view={view} select={ref => watch.current?.select(ref)} />
-      <section className="checks-panel">
-        <div className="checks-controls">
-          <button type="button" aria-pressed={tab === "runs"} onClick={() => setTab("runs")}>{copy.runs}</button>
-          <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>{copy.stats}</button>
-        </div>
+    {view.visible.length > 0 && <SplitPane
+      ratio="wide"
+      sidebarLabel={worktreeCopy.worktrees}
+      sidebar={<ChecksWorktrees view={view} select={ref => watch.current?.select(ref)} />}
+    >
+      <section className="checks-panel gul-area">
+        <SubTabs
+          label={cockpitCopy.areas.checks.label}
+          activeId={tab}
+          onChange={setTab}
+          items={[
+            {id: "runs", label: copy.runs},
+            {id: "stats", label: copy.stats},
+          ]}
+        />
         {tab === "stats"
           ? view.status === "ready" && <ChecksStats key={view.selected} client={client} target={target} sibling={view.selected !== view.inventory?.current} />
           : runReads ? <ChecksRuns key={view.selected} client={client} target={target} snapshot={snapshot} />
           : entry?.state === "empty" ? <ChecksState state="empty" />
           : snapshot && <ChecksRunList data={snapshot.state === "stale" ? snapshot.data : undefined} observedAt={snapshot.observed_at} />}
       </section>
-    </div>}
+    </SplitPane>}
   </>;
 }
 
@@ -92,17 +102,19 @@ export function ChecksRunList({data, observedAt, select}: {data: ChecksData | un
   const runs = rows(data?.runs);
   return <>
     <ChecksObservedAt value={observedAt} />
-    {data && runs.length === 0 && <p role="status">{copy.noRuns}</p>}
+    {data && runs.length === 0 && <EmptyCard message={copy.noRuns} />}
     {typeof data?.skipped_runs === "number" && data.skipped_runs > 0 && <p role="status">{copy.skippedRuns} {data.skipped_runs}</p>}
-    {runs.length > 0 && <ul className="checks-records">{runs.map((run, index) => {
+    {runs.length > 0 && <ul className="gul-list-stack checks-records">{runs.map((run, index) => {
       const nativeId = text(run.native_id);
       const attemptId = text(run.attempt_id);
       const title = nativeId || copy.unnamedRun;
-      return <li key={nativeId ? JSON.stringify([nativeId, attemptId]) : index}>
-        {nativeId && select
-          ? <button type="button" onClick={() => select({nativeId, attemptId})}><UntrustedText text={title} /></button>
-          : <UntrustedText text={title} />}
-        {text(run.command_id) && <UntrustedText text={text(run.command_id)} />}
+      return <li key={nativeId ? JSON.stringify([nativeId, attemptId]) : index} className="gul-card">
+        <div className="gul-card-head">
+          {nativeId && select
+            ? <button type="button" className="gul-record-btn" onClick={() => select({nativeId, attemptId})}><UntrustedText text={title} /></button>
+            : <strong className="gul-mono-id"><UntrustedText text={title} /></strong>}
+          {text(run.command_id) && <span className="gul-status-pill"><UntrustedText text={text(run.command_id)} /></span>}
+        </div>
         <CheckRunStatus run={run} />
       </li>;
     })}</ul>}
@@ -126,7 +138,7 @@ export function ChecksRuns({client, target, snapshot}: {
   const cursor = list.result?.page?.next_cursor;
   return <>
     <form className="checks-controls" onSubmit={event => {event.preventDefault(); load();}}>
-      <label>{copy.scope} <select value={scope} onChange={event => {
+      <label className="read-field">{copy.scope} <select className="gul-picker-select" value={scope} onChange={event => {
         const value = event.target.value;
         if (value === "all" || value === "standalone" || value === "scoped") {
           setScope(value);
@@ -136,7 +148,7 @@ export function ChecksRuns({client, target, snapshot}: {
       }}>
         <option value="all">{copy.all}</option><option value="standalone">{copy.standalone}</option><option value="scoped">{copy.scoped}</option>
       </select></label>
-      <label>{copy.runId} <input value={runId} maxLength={4096} disabled={scope === "standalone"}
+      <label className="read-field">{copy.runId} <input value={runId} maxLength={4096} disabled={scope === "standalone"}
         onChange={event => {setRunId(event.target.value); reset();}} /></label>
       <button type="submit" disabled={list.pending}>{copy.list}</button>
       {explicit && <button type="button" onClick={reset}>{copy.liveList}</button>}
@@ -174,24 +186,24 @@ export function ChecksStats({client, target, sibling}: {client: ChecksClient; ta
     <h3>{copy.workspaceStats}</h3>
     {sibling && <p>{copy.attachedStats}</p>}
     <form className="checks-controls" onSubmit={showStats}>
-      <label>{copy.command} <input value={command} onChange={event => {
+      <label className="read-field">{copy.command} <input value={command} onChange={event => {
         setCommand(event.target.value); stats.reset(); estimate.reset();
       }} /></label>
       <button type="submit" disabled={!id || stats.pending}>{copy.readStats}</button>
     </form>
     <ChecksReadNotice read={stats} />
     {summary && <>
-      <dl className="checks-fields">
+      <dl className="checks-fields gul-kv-dl">
         <StatValue label={copy.availability} value={summary.availability} />
         <StatValue label={copy.samples} value={summary.observed_terminal_count} />
       </dl>
-      <ul className="checks-records">{rows(summary.recurring_failures).map((failure, index) => <li key={index}>
+      <ul className="gul-list-stack checks-records">{rows(summary.recurring_failures).map((failure, index) => <li key={index} className="gul-card">
         <UntrustedText text={text(failure.signature)} />
-        <dl className="checks-fields"><StatValue label={copy.failureRuns} value={failure.run_count} /></dl>
+        <dl className="checks-fields gul-kv-dl"><StatValue label={copy.failureRuns} value={failure.run_count} /></dl>
       </li>)}</ul>
     </>}
     <div className="checks-controls">
-      <label>{copy.elapsed} <input type="number" min="1" max="86400000" step="1" value={elapsed}
+      <label className="read-field">{copy.elapsed} <input type="number" min="1" max="86400000" step="1" value={elapsed}
         onChange={event => {setElapsed(event.target.value); estimate.reset();}} /></label>
       <button type="button" disabled={!id || !validElapsed || estimate.pending} onClick={() => {
         if (id && validElapsed && !estimate.pending) void estimate.load({operation: "runs estimate", cli: {CommandID: id, ElapsedMillis: millis}});
@@ -209,6 +221,7 @@ export function ChecksStats({client, target, sibling}: {client: ChecksClient; ta
 export function ChecksView({clients, client, workspace, onWorkspaceChange}: {
   clients: ReadClients; client: ChecksClient; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
 }) {
+  const wide = useWideLayout();
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false});
   const choices = workspaces.data?.workspaces.filter(row => !row.hidden) ?? [];
   const known = choices.some(row => row.workspaceId === workspace);
@@ -222,20 +235,24 @@ export function ChecksView({clients, client, workspace, onWorkspaceChange}: {
   else if (row && row.health !== "compatible" && row.health !== "registered") state = row.health;
   const blocked = state !== undefined && state !== "busy" && state !== "target_incompatible";
 
-  return <section className="read-form-card">
-    <h1>{cockpitCopy.areas.checks.label}</h1>
-    <label>{worktreeCopy.workspace} <select value={selected ?? ""} onChange={event => onWorkspaceChange(event.target.value)}>
-      <option value="" disabled>{worktreeCopy.chooseWorkspace}</option>
-      {choices.map(choice => <option key={choice.workspaceId} value={choice.workspaceId}>{choice.displayName || worktreeCopy.workspace}</option>)}
-    </select></label>
+  return <section className="gul-area gul-card" data-checks-layout={wide ? "wide" : "narrow"}>
+    <PageHeader kicker="Gul v0.2" title={cockpitCopy.areas.checks.label} />
+    <WorkspacePicker
+      workspaces={choices}
+      value={selected ?? ""}
+      onChange={onWorkspaceChange}
+      label={worktreeCopy.workspace}
+      placeholder={worktreeCopy.chooseWorkspace}
+      disabled={workspaces.isPending}
+    />
     {(workspaces.isPending || tools.isPending) && <ChecksState state="loading" />}
     {workspace && workspaces.isSuccess && !known && <ChecksState state="reattach" />}
-    {!workspace && workspaces.isSuccess && choices.length === 0 && <p role="status">{copy.noWorkspaces}</p>}
+    {!workspace && workspaces.isSuccess && choices.length === 0 && <EmptyCard message={copy.noWorkspaces} />}
     {state && (tools.isError
       ? <ErrorCard message={Object.hasOwn(copy.state, state) ? copy.state[state]! : copy.state.unavailable} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
       : <ChecksState state={state} />)}
     {workspaces.isError && <ErrorCard message={copy.state.unavailable} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")} />}
-    {(blocked || workspaces.isError) && <button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{worktreeCopy.retry}</button>}
+    {(blocked || workspaces.isError) && <div className="gul-toolbar"><button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{worktreeCopy.retry}</button></div>}
     {selected && !blocked && !tools.isPending && <WorkspaceChecks key={selected} workspace={selected} client={client} />}
   </section>;
 }

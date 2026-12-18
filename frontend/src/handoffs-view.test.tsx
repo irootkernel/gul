@@ -1653,6 +1653,133 @@ test("E28-FB-002: rejected step-up after mid-flight Watch rowVersion invalidatio
   `);
 });
 
+test("E29-FB-002a: Handoff detail localizes known English status and actor tokens into Korean while escaping unknown tokens", () => {
+  const handoff = parseHandoff({
+    id: "01950000-0000-7000-8000-000000000099",
+    title: "Localized Metadata Handoff",
+    senderKind: "user",
+    recipientProjectId: "p-beta",
+    recipientProjectSlug: "beta",
+    reviewState: "awaiting_recipient",
+    revision: 1,
+    rowVersion: 1,
+    nextActors: {reviewNextActor: "user", administrativeNextActor: "custom_actor"},
+    read: {status: "read", readAt: "2026-12-16T10:01:00Z"},
+    processing: {status: "not_started"},
+    createdAt: "2026-12-16T10:00:00Z",
+    updatedAt: "2026-12-16T10:00:00Z",
+  });
+  const html = renderObservation({
+    state: liveState({
+      detail: liveDetail({
+        id: handoff.id,
+        handoff,
+        artifact: null,
+        reviewNote: null,
+        reviewNoteStatus: "ready",
+        events: [
+          {id: "ev-user", eventType: "HANDOFF_READ", actorKind: "user", actorId: "master", rowVersion: 1, createdAt: "2026-12-16T10:01:00Z"},
+        ],
+        eventsLoaded: true,
+      }),
+    }),
+  });
+  expect(html).toContain(copy.readStates.read!);
+  expect(html).toContain(copy.processingStates.not_started!);
+  expect(html).toContain(copy.actorKinds.user!);
+  expect(html).toContain("custom_actor");
+  expect(html).not.toContain(">read<");
+  expect(html).not.toContain(">not_started<");
+  expect(html).not.toContain(">user<");
+});
+
+test("E29-FB-002e: HandoffsMemosArea automatically recovers Sorage health from unavailable to live after daemon restart without manual refresh", () => {
+  runInteractiveHandoffs(`
+    const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
+    const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
+    const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
+    const {handoffsCopy} = await import("./frontend/src/i18n/ko.ts");
+
+    let sorageHealth = "unavailable";
+    let watchStarts = 0;
+    let listCalls = 0;
+    let watchCtrl;
+
+    const cockpit = async (method, input) => {
+      if (method === "Watch") {
+        watchStarts++;
+        const stream = new ReadableStream({
+          start(controller) {
+            watchCtrl = controller;
+            controller.enqueue(new TextEncoder().encode(JSON.stringify({
+              type: "ready",
+              tool: "sorage",
+              source: "sorage.changes",
+              cursor: "c1",
+              data: {epoch: "ep-rec", marker: "mk-rec", domains: {handoffs: "h-rec", memos: "m-rec", channels: "c-rec"}},
+            }) + "\\n"));
+          },
+        });
+        return new Response(stream, {headers: {"Content-Type": "application/x-ndjson"}});
+      }
+      if (input?.operation === "project.list") return Response.json({data: []});
+      if (input?.operation === "handoff.list") {
+        listCalls++;
+        return Response.json({
+          data: {
+            handoffs: [{
+              id: "01950000-0000-7000-8000-000000000777",
+              title: "Recovered After Restart",
+              senderKind: "project",
+              senderProjectId: "p-a",
+              senderProjectSlug: "alpha",
+              recipientProjectId: "p-b",
+              recipientProjectSlug: "beta",
+              reviewState: "awaiting_recipient",
+              revision: 1,
+              rowVersion: 1,
+              pinned: false,
+              pendingDeletionRequest: false,
+              hasReviewNote: false,
+              createdAt: "2026-12-16T10:00:00Z",
+              updatedAt: "2026-12-16T10:00:00Z",
+            }],
+            nextCursor: null,
+          },
+          page: {next_cursor: null},
+        });
+      }
+      return Response.json({data: []});
+    };
+
+    const queue = createCockpitInvokeQueue(cockpit);
+    const clients = {
+      settings: {async listTools() { return {tools: [{toolId: "sorage", health: sorageHealth}]}; }},
+      handoffs: createHandoffsClient(queue, cockpit),
+      cockpitQueue: queue,
+    };
+
+    const app = react.createElement(HandoffsMemosArea, {clients});
+    let page = await draw(app);
+    assert.ok(page.includes(handoffsCopy.state.unavailable));
+    assert.equal(watchStarts, 0);
+
+    // Simulate Sorage daemon restart without clicking any manual refresh button.
+    sorageHealth = "compatible";
+    await new Promise(resolve => setTimeout(resolve, 2200));
+    await draw(app);
+    await draw(app);
+    page = await draw(app);
+
+    assert.ok(watchStarts >= 1, "Watch should auto-start after Sorage recovers");
+    assert.ok(listCalls >= 1, "handoff.list should auto-load after recovery");
+    assert.ok(page.includes("Recovered After Restart"), "Recovered handoff should render without manual refresh");
+
+    watchCtrl?.close();
+    await draw(null);
+  `);
+});
+
 test("source guard: zero unsafe HTML sinks, zero browser storage, zero direct fetch, and zero excluded Sorage routes in handoffs-*.ts(x)", () => {
   const dir = import.meta.dir;
   const files = readdirSync(dir).filter(name => /^handoffs-.*\.(?:ts|tsx)$/.test(name) && !name.includes(".test."));

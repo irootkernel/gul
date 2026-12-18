@@ -19,7 +19,8 @@ test("Sanho status only renders reported canonical, relation and local values", 
   expect(result(false)).toContain(copy.noBase);
   expect(result(false)).toContain(copy.noneReported);
   expect(result(true)).toContain("base-commit");
-  expect(result(true)).toContain(observed_at);
+  expect(result(true)).toContain("2026-12-08 01:02:00 UTC");
+  expect(result(true)).toContain('dateTime="2026-12-08T01:02:00.000Z"');
   for (const value of ["canonical-head", copy.age, copy.behind, copy.ahead, copy.noPending, copy.syncPreview, "sync-conflict", copy.workingCopy]) {
     expect(result(true)).toContain(value);
     expect(result(false)).not.toContain(value);
@@ -176,7 +177,7 @@ test("Docs sync lists the selected workspace, preserves results on errors, and o
       const previous = calls.length;
       click(docs.reads.preview);
       page = await draw(app());
-      assert.ok(page.includes(message) && page.includes("base-at-work") && page.includes(observed("01")), page);
+      assert.ok(page.includes(message) && page.includes("base-at-work") && page.includes(observedUtc("01")), page);
       assert.equal(calls.length, previous + 1);
     }
     failure = undefined;
@@ -188,7 +189,7 @@ test("Docs sync lists the selected workspace, preserves results on errors, and o
     late.resolve(Response.json({observed_at: observed("09"), data: {entries: [{subject: "stale log"}]}}));
     hold = false;
     page = await draw(app());
-    assert.ok(!page.includes("stale log") && !page.includes(observed("09")), page);
+    assert.ok(!page.includes("stale log") && !page.includes(observedUtc("09")), page);
     click(docs.refreshWorktrees);
     await draw(app());
     assert.equal(controls.get(worktrees.worktrees).value, ref("b"));
@@ -254,12 +255,12 @@ test("Docs sync refresh repeats the displayed status after a failed preview", ()
     const app = react.createElement(DocsSyncView, {client, clients, workspace: "work", onWorkspaceChange() {}});
     await draw(app);
     click(docs.reads.status);
-    assert.ok((await draw(app)).includes(observed("01")));
+    assert.ok((await draw(app)).includes(observedUtc("01")));
     click(docs.reads.preview);
     const failed = await draw(app);
-    assert.ok(failed.includes(docs.errors.unavailable) && failed.includes(observed("01")));
+    assert.ok(failed.includes(docs.errors.unavailable) && failed.includes(observedUtc("01")));
     click(docs.refresh);
-    assert.ok((await draw(app)).includes(observed("03")));
+    assert.ok((await draw(app)).includes(observedUtc("03")));
     assert.deepEqual(calls, ["status", "preview", "status"]);
   `);
 });

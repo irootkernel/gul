@@ -2,9 +2,10 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {reviewsCopy as copy, workflowsCopy} from "./i18n/ko";
-import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import type {ContentSelector, ReviewsClient} from "./reviews-client";
 import {composeReviewsArea, reviewsAttr, reviewsHealth, type AreaState, type ReviewsHealth, type WorkspaceChoice} from "./reviews-model";
@@ -17,10 +18,6 @@ import {isRepoRef, useWorkspaceRefs, type WorkspaceRefs} from "./workspace-refs"
 
 const healthInterval = 10_000;
 
-function focus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
-}
-
 export type WorkspaceOption = {workspaceId: string; displayName: string};
 
 /** The Workspace selector. Its value is set through the ref, so no attribute carries an ID. */
@@ -28,8 +25,9 @@ export function WorkspaceSelect({choices, selected, onChange}: {
   choices: readonly WorkspaceOption[]; selected: string | undefined; onChange: (workspace: string) => void;
 }) {
   const index = choices.findIndex(choice => choice.workspaceId === selected) + 1;
-  return <label className="reviews-workspace">{workflowsCopy.workspace}{" "}
-    <select ref={element => { if (element) element.selectedIndex = index; }}
+  return <label className="gul-workspace-picker reviews-workspace">
+    <span className="gul-picker-label">{workflowsCopy.workspace}</span>
+    <select className="gul-picker-select" ref={element => { if (element) element.selectedIndex = index; }}
       onChange={event => {
         const choice = choices[event.currentTarget.selectedIndex - 1];
         if (choice) onChange(choice.workspaceId);
@@ -78,14 +76,14 @@ export function ReviewsObservation(props: ReviewsObservationProps) {
     : clicked !== undefined && rows[clicked]?.run_id === selected ? clicked : rows.findIndex(row => row.run_id === selected);
   const listed = at >= 0;
   const notice = listNotice(state);
-  return <section className="read-form-card reviews-area" data-reviews-state={reviewsAttr("area", area)}
+  return <section className="gul-area gul-card reviews-area" data-reviews-state={reviewsAttr("area", area)}
     data-reviews-layout={reviewsAttr("layout", wide ? "wide" : "narrow")} data-reviews-local={reviewsAttr("local", local ? "true" : "false")}>
-    <header className="reviews-head">
-      <h1>{copy.title}</h1>
-      {selector}
-      {onRefresh && <button type="button" onClick={onRefresh}>{copy.refresh}</button>}
-      <span className="reviews-connection" data-reviews-connection={reviewsAttr("connection", state.connection)}>{copy.connection[state.connection]}</span>
-    </header>
+    <PageHeader
+      kicker="Gul v0.2"
+      title={copy.title}
+      meta={<span className="gul-status-pill reviews-connection" data-reviews-connection={reviewsAttr("connection", state.connection)}>{copy.connection[state.connection]}</span>}
+      actions={<div className="gul-toolbar">{selector}{onRefresh && <button type="button" onClick={onRefresh}>{copy.refresh}</button>}</div>}
+    />
     <div aria-live="polite" className="reviews-banner">
       {area !== "live" && (errorArea(area)
         ? <div data-reviews-area={reviewsAttr("area", area)}>
@@ -209,23 +207,27 @@ function WorkspaceReviews({clients, client, workspace, selector, wide}: {
     lastHealth.current = now;
     void refetch();
   }, [refetch]);
+  const docFocus = useDocumentFocus();
+  const focusRef = useRef(docFocus);
+  focusRef.current = docFocus;
   const watch = useRef<ReviewsWatch>(undefined);
-  watch.current ??= new ReviewsWatch({client, queue, focus, checkHealth, update: setState});
+  watch.current ??= new ReviewsWatch({client, queue, focus: () => focusRef.current, checkHealth, update: setState});
   useEffect(() => {
     const current = watch.current!;
     current.setWorkspace(workspace);
-    const visibility = () => current.visibility(document.visibilityState === "visible");
-    const focused = () => current.focusChanged();
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("focus", focused);
-    window.addEventListener("blur", focused);
     return () => {
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("focus", focused);
-      window.removeEventListener("blur", focused);
       current.dispose();
     };
   }, [workspace]);
+  const prevFocus = useRef(docFocus);
+  useEffect(() => {
+    if (prevFocus.current === docFocus) return;
+    const wasVisible = prevFocus.current !== "hidden";
+    const isVisible = docFocus !== "hidden";
+    prevFocus.current = docFocus;
+    if (wasVisible !== isVisible) watch.current!.visibility(isVisible);
+    else watch.current!.focusChanged();
+  }, [docFocus]);
   useEffect(() => { watch.current!.setHealth(watchHealth, generation); }, [watchHealth, generation]);
 
   const repoRefs = useMemo(() => {

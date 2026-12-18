@@ -1,10 +1,18 @@
 import {useQuery} from "@tanstack/react-query";
 import {useCallback, useEffect, useRef, useState} from "react";
+import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {SubTabs} from "./components/sub-tabs";
+import {Timestamp} from "./components/timestamp";
+import {WorkspacePicker} from "./components/workspace-picker";
+import {WorktreePicker} from "./components/worktree-picker";
+import {useDocumentFocus} from "./hooks/use-document-focus";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {DocsSyncError, docsLogLimit, type DocsSyncClient, type DocsSyncResult} from "./docs-sync-client";
 import {DocsSyncWatch, docsSyncWorktreePageSize, initialDocsSyncWatch, nextDocsSyncSeq, type DocsSyncPollEntry, type DocsSyncWatchState} from "./docs-sync-watch";
 import {cockpitCopy, docsSyncCopy as copy, manualToolCopy, toolRegistryCopy, workflowsCopy as worktreeCopy} from "./i18n/ko";
-import {object, rows, text, type CockpitFocus, type SanhoRead} from "./platform/library-transport";
+import {object, rows, text, type SanhoRead} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {workspacesKey} from "./settings";
 import {readToolState, useToolHealth} from "./tool-health";
@@ -14,10 +22,6 @@ const statusRead: SanhoRead = {operation: "status"};
 const reads = [
   statusRead, {operation: "log", cli: {Limit: docsLogLimit}}, {operation: "preview"}, {operation: "sync --inspect"},
 ] satisfies SanhoRead[];
-
-function documentFocus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : typeof document.hasFocus !== "function" || document.hasFocus() ? "focused" : "visible";
-}
 
 function errorMessage(error: unknown) {
   if (!(error instanceof DocsSyncError)) return copy.errors.failed;
@@ -49,7 +53,7 @@ function Paths({label, value}: {label: string; value: unknown}) {
   if (!Array.isArray(value)) return null;
   const paths = value.filter((path): path is string => typeof path === "string");
   return <><dt>{label}</dt><dd>{paths.length === 0 ? copy.noneReported :
-    <ul>{paths.map((path, i) => <li key={i}><UntrustedText text={path} /></li>)}</ul>}</dd></>;
+    <ul className="gul-list-stack">{paths.map((path, i) => <li key={i}><UntrustedText text={path} /></li>)}</ul>}</dd></>;
 }
 
 function Canonical({value}: {value: unknown}) {
@@ -130,8 +134,8 @@ function Inspect({data}: {data: Record<string, unknown>}) {
       <Field label={labels.targetTree} value={object(note.target)?.tree} />
       <Paths label={copy.conflicts} value={note.conflicts} />
     </dl></>}
-    {checks.length > 0 && <><h3>{labels.checks}</h3><ul className="checks-records">{checks.map((check, i) =>
-      <li key={i}><dl className="read-observation-fields">
+    {checks.length > 0 && <><h3>{labels.checks}</h3><ul className="gul-list-stack checks-records">{checks.map((check, i) =>
+      <li key={i} className="gul-card"><dl className="read-observation-fields">
         <Field label={labels.checks} value={check.name} />
         <Field label={labels.state} value={check.state} />
         <Field label={labels.reason} value={check.reason} />
@@ -153,12 +157,12 @@ function Inspect({data}: {data: Record<string, unknown>}) {
 }
 
 export function DocsSyncObservation({read, result}: {read: SanhoRead; result: DocsSyncResult}) {
-  if (result.state === "empty") return <p className="read-banner" role="status">{copy.empty}</p>;
+  if (result.state === "empty") return <EmptyCard message={copy.empty} />;
   const {data, observed_at} = result;
   const entries = read.operation === "log" ? rows(data.entries) : [];
-  return <section>
+  return <section className="gul-card">
     <h2>{copy.reads[read.operation]}</h2>
-    <p className="checks-observed">{copy.observedAt} <time dateTime={observed_at}><UntrustedText text={observed_at} /></time></p>
+    <p className="checks-observed">{copy.observedAt} <Timestamp value={observed_at} mode="utc" /></p>
     {read.operation === "status" && <Status data={data} />}
     {read.operation === "preview" && <>
       {data.blocked === true && <p className="read-banner" role="status">{copy.blocked}</p>}
@@ -172,8 +176,8 @@ export function DocsSyncObservation({read, result}: {read: SanhoRead; result: Do
     {read.operation === "log" && <>
       {data.fetched_ever === true && <dl className="read-observation-fields"><Field label={copy.age} value={data.data_age_seconds} /></dl>}
       {entries.length >= read.cli.Limit && <p role="status">{copy.logCap(read.cli.Limit)}</p>}
-      {entries.length === 0 ? <p>{copy.noneReported}</p> : <ol className="checks-records">{entries.slice(0, read.cli.Limit).map((entry, i) =>
-        <li key={i}>
+      {entries.length === 0 ? <EmptyCard message={copy.noneReported} /> : <ol className="gul-list-stack checks-records">{entries.slice(0, read.cli.Limit).map((entry, i) =>
+        <li key={i} className="gul-card">
           <p><UntrustedText text={text(entry.subject)} /></p>
           <dl className="read-observation-fields">
             <Field label={copy.commit} value={entry.commit} />
@@ -270,13 +274,19 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
   const banner = showPollBanner ? pollNotice(polled) : undefined;
 
   return <>
-    <div className="checks-controls">
-      {reads.map(read => <button key={read.operation} type="button" disabled={blocked || pending}
-        aria-pressed={displayObservation?.read.operation === read.operation}
-        onClick={() => void load(read)}>{copy.reads[read.operation]}</button>)}
-      {displayObservation && <button type="button" disabled={blocked || pending}
-        onClick={() => void load(displayObservation.read)}>{copy.refresh}</button>}
-    </div>
+    <SubTabs
+      label={cockpitCopy.areas["docs-sync"].label}
+      activeId={displayObservation?.read.operation ?? ""}
+      onChange={operation => {
+        const match = reads.find(read => read.operation === operation);
+        if (match && !blocked && !pending) void load(match);
+      }}
+      items={reads.map(read => ({id: read.operation, label: copy.reads[read.operation], disabled: blocked || pending}))}
+    />
+    {displayObservation && <div className="gul-toolbar">
+      <button type="button" disabled={blocked || pending}
+        onClick={() => void load(displayObservation.read)}>{copy.refresh}</button>
+    </div>}
     {pending && <p role="status">{worktreeCopy.loading}</p>}
     {error && <ErrorCard message={error.message} error={error.meta} />}
     {banner && <p className="read-banner" role="status">{banner}</p>}
@@ -329,6 +339,11 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
   const pageOffset = selectedIndex >= 0 ? selectedIndex - selectedIndex % docsSyncWorktreePageSize : 0;
   const visibleRefsKey = rowsList.slice(pageOffset, pageOffset + docsSyncWorktreePageSize).map(row => row.ref).join(",");
 
+  const documentFocus = useDocumentFocus();
+  const focusRef = useRef(documentFocus);
+  focusRef.current = documentFocus;
+  const watchRef = useRef<DocsSyncWatch | undefined>(undefined);
+
   useEffect(() => {
     if (!pollingEnabled || !selectedRef || !visibleRefsKey) {
       watchObservations.current = new Map();
@@ -336,22 +351,20 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
       return;
     }
     const visibleRefs = visibleRefsKey.split(",");
-    const controller = new DocsSyncWatch(client, workspace, selectedRef, visibleRefs, documentFocus(), setWatchState, () => {
+    const controller = new DocsSyncWatch(client, workspace, selectedRef, visibleRefs, focusRef.current, setWatchState, () => {
       void recheckHealth.current();
       void list();
     }, watchObservations.current);
-    const onFocus = () => controller.focus(documentFocus());
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("blur", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
+    watchRef.current = controller;
     controller.start();
     return () => {
       controller.stop();
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("blur", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
+      watchRef.current = undefined;
     };
   }, [pollingEnabled, client, workspace, selectedRef, visibleRefsKey, list, watchRestart]);
+  useEffect(() => {
+    watchRef.current?.focus(documentFocus);
+  }, [documentFocus]);
 
   return <>
     {state && (tools.isError
@@ -359,20 +372,22 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
       : <p className="read-banner" role="status">{manualToolCopy[state]}</p>)}
     {!state && watchState.status === "incompatible" && <ErrorCard message={copy.pollStates.incompatible} error={watchState.error} />}
     {!state && watchState.status === "unavailable" && <ErrorCard message={copy.pollStates.unavailable} error={watchState.error} />}
-    <div className="checks-controls">
+    <div className="gul-toolbar">
       <button type="button" disabled={tools.isFetching} onClick={() => {void tools.refetch(); setWatchRestart(n => n + 1);}}>{toolRegistryCopy.retry}</button>
       <button type="button" disabled={view.pending} onClick={() => void list()}>{copy.refreshWorktrees}</button>
     </div>
     {view.pending && <p role="status">{worktreeCopy.loading}</p>}
     {view.error && <ErrorCard message={copy.worktreesFailed} error={view.errorMeta} />}
-    {view.inventory?.rows.length === 0 && <p role="status">{copy.noWorktrees}</p>}
+    {view.inventory?.rows.length === 0 && <EmptyCard message={copy.noWorktrees} />}
     {view.selected && <>
-      <label>{worktreeCopy.worktrees} <select value={view.selected} disabled={view.pending}
-        onChange={event => {const selected = event.target.value; setView(previous => ({...previous, selected}));}}>
-        {view.inventory?.rows.map(row => <option key={row.ref} value={row.ref}><UntrustedText plain
-          text={row.branch || (row.detached ? [worktreeCopy.detached, row.head.slice(0, 12)].filter(Boolean).join(" ") :
-            row.primary ? worktreeCopy.primary : worktreeCopy.unnamed)} /></option>)}
-      </select></label>
+      <WorktreePicker
+        mode="select"
+        label={worktreeCopy.worktrees}
+        worktrees={view.inventory?.rows ?? []}
+        selected={view.selected}
+        disabled={view.pending}
+        onSelect={selected => setView(previous => ({...previous, selected}))}
+      />
       <WorktreeReads key={view.selected} client={client} workspace={workspace} selected={view.selected}
         polled={pollingEnabled ? watchState.observations.get(view.selected) : undefined}
         blocked={view.pending === true || state !== undefined && state !== "busy" && state !== "target_incompatible"} />
@@ -383,25 +398,26 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
 export function DocsSyncView({clients, client, workspace, onWorkspaceChange}: {
   clients: ReadClients; client: DocsSyncClient; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
 }) {
+  const wide = useWideLayout();
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false,
     refetchOnWindowFocus: false, refetchOnReconnect: false});
   const choices = workspaces.data?.workspaces.filter(row => !row.hidden) ?? [];
   const selected = workspace ? choices.find(row => row.workspaceId === workspace)?.workspaceId : choices[0]?.workspaceId;
-  return <section className="read-form-card read-observation">
-    <h1>{cockpitCopy.areas["docs-sync"].label}</h1>
-    <label>{worktreeCopy.workspace} <select value={selected ?? ""} onChange={event => onWorkspaceChange(event.target.value)}>
-      <option value="" disabled>{worktreeCopy.chooseWorkspace}</option>
-      {choices.map(choice => <option key={choice.workspaceId} value={choice.workspaceId}>
-        <UntrustedText plain text={choice.displayName || worktreeCopy.workspace} />
-      </option>)}
-    </select></label>
+  return <section className="gul-area gul-card read-observation" data-docs-sync-layout={wide ? "wide" : "narrow"}>
+    <PageHeader kicker="Gul v0.2" title={cockpitCopy.areas["docs-sync"].label} />
+    <WorkspacePicker
+      workspaces={choices}
+      value={selected ?? ""}
+      onChange={onWorkspaceChange}
+      label={worktreeCopy.workspace}
+      placeholder={worktreeCopy.chooseWorkspace}
+      disabled={workspaces.isPending}
+    />
     {workspaces.isPending && <p role="status">{worktreeCopy.loading}</p>}
     {workspaces.isError && <ErrorCard message={copy.workspacesFailed} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")}>
       <button type="button" onClick={() => void workspaces.refetch()}>{worktreeCopy.retry}</button>
     </ErrorCard>}
-    {workspaces.isSuccess && !selected && <p className="read-banner" role="status">
-      {workspace ? worktreeCopy.reattach : copy.noWorkspaces}
-    </p>}
+    {workspaces.isSuccess && !selected && <EmptyCard message={workspace ? worktreeCopy.reattach : copy.noWorkspaces} />}
     {selected && <WorkspaceDocsSync key={selected} clients={clients} client={client} workspace={selected} />}
   </section>;
 }

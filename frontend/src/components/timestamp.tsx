@@ -1,4 +1,5 @@
 import {formatRelativeTime} from "../i18n/ko";
+import {UntrustedText} from "../untrusted-text";
 
 export type TimestampInput =
   | string
@@ -73,7 +74,7 @@ export function Timestamp({
 }) {
   const date = resolveTimestampDate(value);
   const classes = ["gul-timestamp", "tabular-nums", className].filter(Boolean).join(" ");
-  if (!date) return <span className={classes}>{fallback}</span>;
+  if (!date) return <span className={classes}><UntrustedText plain text={fallback} /></span>;
   const currentNow = now ?? Date.now();
   const iso = date.toISOString();
   const title = mode === "utc" ? formatUtcTimestamp(date) : date.toLocaleString("ko-KR");

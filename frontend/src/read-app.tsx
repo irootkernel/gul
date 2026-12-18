@@ -10,6 +10,10 @@ import {validateConversation, validateSummary, verifiedOriginal, type ReadClient
 import {formatRoute, librarySelection, librarySelectionHash, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
 import {CockpitAreaView} from "./cockpit-area";
 import {AppShell} from "./components/app-shell";
+import {EmptyCard} from "./components/empty-card";
+import {ErrorCard} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {Timestamp} from "./components/timestamp";
 import {toolsKey, useToolHealth} from "./tool-health";
 import type {LibraryRequest} from "./platform/library-transport";
 import {ReadMarkdown} from "./read-markdown";
@@ -600,8 +604,9 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     onSelectRoute={handleShellSelectRoute}
   >
     {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : sessionRoute && !dolgoraeEnabled ?
-     <section className="read-list"><h1>{route.kind === "inbox" ? ko.inbox : route.kind === "sessions" ? ko.navSessionTree : route.kind === "roles" ? ko.navRoles : route.kind === "new" ? ko.newSession : ko.sessions}</h1>
-       {providerDisabled ? <p role="status">{ko.dolgoraeDisabled}</p> :
+     <section className="read-list gul-area">
+       <PageHeader kicker="Gul v0.2" title={route.kind === "inbox" ? ko.inbox : route.kind === "sessions" ? ko.navSessionTree : route.kind === "roles" ? ko.navRoles : route.kind === "new" ? ko.newSession : ko.sessions} />
+       {providerDisabled ? <EmptyCard message={ko.dolgoraeDisabled} /> :
         settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
      </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
      route.kind === "cockpit" ? <CockpitAreaView key={route.area} clients={clients} route={route} navigate={navigate}
@@ -617,7 +622,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
 }
 
 function InlineError({message = ko.readError, retry}: {message?: string; retry: () => void}) {
-  return <div className="read-error" role="alert"><p>{message}</p><button type="button" onClick={retry}>{ko.retry}</button></div>;
+  return <ErrorCard message={message}><button type="button" onClick={retry}>{ko.retry}</button></ErrorCard>;
 }
 
 export function SessionLink({s, now = Date.now(), navigate}: {s: SessionSummary; now?: number; navigate: (event: MouseEvent<HTMLAnchorElement>) => void}) {
@@ -641,7 +646,7 @@ export function SessionLink({s, now = Date.now(), navigate}: {s: SessionSummary;
       <small>{s.pendingApprovals ? `${ko.approval} ${s.pendingApprovals}` : healthCopy[s.health]}</small>
       <div className="read-pill-group">
         <small className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</small>
-        {lastActivityDate && Number.isFinite(lastActivityDate.getTime()) && <time dateTime={lastActivityDate.toISOString()} title={lastActivityDate.toLocaleString("ko-KR")}><small>{formatRelativeTime(lastActivityDate, now)}</small></time>}
+        {lastActivityDate && Number.isFinite(lastActivityDate.getTime()) && <small><Timestamp value={lastActivityDate} mode="relative" now={now} /></small>}
       </div>
     </div>
   </a>;
@@ -722,9 +727,13 @@ function SessionList({inbox, now, clients, navigate}: {inbox: boolean; now: numb
   const subActorCount = sessions.filter(s => s.depth > 0 || Boolean(s.parentSessionId)).length;
   const firstWorkspaceId = workspaces[0]?.workspaceId ?? "";
 
-  return <section className="read-list">
-    <div className="read-list-head"><h1>{ko.inbox}</h1><a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a></div>
-    <p className="read-subtitle">{ko.missionSubtitle}</p>
+  return <section className="read-list gul-area">
+    <PageHeader
+      kicker="Gul v0.2"
+      title={ko.inbox}
+      subtitle={ko.missionSubtitle}
+      actions={<a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a>}
+    />
     <div className="read-kpi-grid cockpit-kpi-grid">
       <div className="read-kpi-card"><small>{ko.kpiAutonomous}</small><strong>{activeCount}</strong></div>
       <div className={`read-kpi-card ${pendingApprovalCount > 0 ? "cockpit-kpi-attention" : ""}`}><small>{ko.kpiAttention}</small><strong>{pendingApprovalCount}</strong></div>
@@ -738,7 +747,7 @@ function SessionList({inbox, now, clients, navigate}: {inbox: boolean; now: numb
     {actionRequired.length > 0 && <section><h2>{ko.needsYou}</h2>{actionRequired.map(s => <SessionCard key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
     {unreadUpdates.length > 0 && <section><h2>{ko.unreadSection}</h2>{unreadUpdates.map(s => <SessionCard key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
     {recent.length > 0 && <h2>{ko.recent}</h2>}
-    {!result.isPending && !sessions.length && <p>{ko.empty}</p>}
+    {!result.isPending && !sessions.length && <EmptyCard message={ko.empty} />}
     {recent.map(s => <SessionCard key={s.sessionId} s={s} now={now} navigate={navigate} />)}
     {result.hasNextPage && <button type="button" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>{ko.older}</button>}
   </section>;
@@ -1232,11 +1241,9 @@ function SessionView({
       {visibleItems.map((item, idx) => {
         if (promptsOnly) {
           const at = item.occurredAt;
-          const date = at && new Date(Number(at.seconds) * 1000 + at.nanos / 1e6);
-          const time = date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
           return <article key={item.cursor} className="read-message read-user" data-cursor={item.cursor}>
             <h2>{item.promptOrdinal > 0n ? `프롬프트 ${item.promptOrdinal}` : "프롬프트 · 순번 확인 중"}</h2>
-            {time && <time dateTime={time}>{date?.toLocaleString("ko-KR")}</time>}
+            {at && <Timestamp value={at} mode="local" />}
             {item.text && <p className="read-text">{promptPreview(item.text)}</p>}
             {item.hasOriginal ? <Original key={item.originalSha256} item={item} id={id} clients={clients} expandable /> : <details><summary>{ko.original}</summary><pre className="read-original">{item.text}</pre></details>}
             <button type="button" onClick={() => openPromptTurn(item.cursor)}>대화에서 보기</button>

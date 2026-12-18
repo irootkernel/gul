@@ -1,12 +1,18 @@
 import {useEffect, useRef, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
+import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {SplitPane} from "./components/split-pane";
+import {Timestamp} from "./components/timestamp";
+import {WorkspacePicker} from "./components/workspace-picker";
+import {WorktreePicker} from "./components/worktree-picker";
+import {useDocumentFocus} from "./hooks/use-document-focus";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {cockpitCopy, workflowsCopy as copy} from "./i18n/ko";
-import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {workspacesKey} from "./settings";
 import {useToolHealth} from "./tool-health";
-import {UntrustedText} from "./untrusted-text";
 import type {Worktree, WorkflowsClient} from "./workflows-client";
 import {WorkflowDetail, workflowError} from "./workflows-detail";
 import {initialWatchState, WorkflowWatch, worktreePageSize, type WorkflowObservation} from "./workflows-watch";
@@ -14,47 +20,48 @@ import {initialWatchState, WorkflowWatch, worktreePageSize, type WorkflowObserva
 export function WorktreeBadge({observation}: {observation?: WorkflowObservation | undefined}) {
   const state = observation?.state ?? "unknown";
   const label = observation && "code" in observation ? workflowError(observation.code) : undefined;
-  return <span className="workflows-badge" data-worktree-state={state}>{label ?? (Object.hasOwn(copy.state, state) ? copy.state[state] : copy.state.unknown)}
+  return <span className="gul-status-pill workflows-badge" data-worktree-state={state}>{label ?? (Object.hasOwn(copy.state, state) ? copy.state[state] : copy.state.unknown)}
     {state === "stale" && observation && "observedAt" in observation && observation.observedAt &&
-      <>{label && <> · {copy.state.stale}</>} · <time><UntrustedText text={observation.observedAt} /></time></>}
+      <>{label && <> · {copy.state.stale}</>} · <Timestamp value={observation.observedAt} mode="utc" /></>}
   </span>;
 }
 
-export function WorktreeRows({visible, selected, observations, enabled, select}: {
+export function WorktreeRows({visible, selected, observations, enabled, select, hasPrevious = false, hasNext = false, onPrevious, onNext}: {
   visible: Worktree[]; selected: string; observations: ReadonlyMap<string, WorkflowObservation>; enabled: boolean; select: (ref: string) => void;
+  hasPrevious?: boolean; hasNext?: boolean; onPrevious?: () => void; onNext?: () => void;
 }) {
-  return <ul className="workflows-worktrees" aria-label={copy.worktrees}>{visible.map(row => <li key={row.ref}>
-    <button type="button" aria-pressed={row.ref === selected} disabled={!enabled} onClick={() => select(row.ref)}>
-      <strong><UntrustedText text={row.branch || row.head.slice(0, 12) || copy.unnamed} /></strong>
-      {row.primary && <span>{copy.primary}</span>}{row.detached && <span>{copy.detached}</span>}
-    </button>
-    <WorktreeBadge observation={observations.get(row.ref)} />
-  </li>)}</ul>;
-}
-
-function documentFocus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
+  return <WorktreePicker
+    worktrees={visible}
+    selected={selected}
+    onSelect={select}
+    label={copy.worktrees}
+    disabled={!enabled}
+    renderStatus={row => <WorktreeBadge observation={observations.get(row.ref)} />}
+    hasPrevious={hasPrevious}
+    hasNext={hasNext}
+    onPrevious={onPrevious}
+    onNext={onNext}
+  />;
 }
 
 function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; workspace: string}) {
   const [view, setView] = useState(initialWatchState);
   const watch = useRef<WorkflowWatch>(undefined);
+  const documentFocus = useDocumentFocus();
+  const focusRef = useRef(documentFocus);
+  focusRef.current = documentFocus;
   useEffect(() => {
-    const controller = new WorkflowWatch(client, workspace, documentFocus(), setView);
+    const controller = new WorkflowWatch(client, workspace, focusRef.current, setView);
     watch.current = controller;
-    const onFocus = () => controller.focus(documentFocus());
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("blur", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
     controller.start();
     return () => {
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("blur", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
       controller.stop();
       watch.current = undefined;
     };
   }, [client, workspace]);
+  useEffect(() => {
+    watch.current?.focus(documentFocus);
+  }, [documentFocus]);
   const entry = view.observations.get(view.selected);
   const snapshot = entry && "type" in entry ? entry : undefined;
   const ready = view.status === "ready";
@@ -69,24 +76,33 @@ function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; works
     {state && (retry
       ? <ErrorCard message={state} error={view.error}><button type="button" onClick={() => watch.current?.start()}>{copy.retry}</button></ErrorCard>
       : <p className="read-banner" role="status">{state}</p>)}
-    {view.visible.length > 0 && <div className="workflows-layout">
-      <section>
+    {view.visible.length > 0 && <SplitPane
+      ratio="wide"
+      sidebarLabel={copy.worktrees}
+      sidebar={<section>
         <h2>{copy.worktrees}</h2>
-        <WorktreeRows visible={view.visible} selected={view.selected} observations={view.observations} enabled={ready}
-          select={ref => watch.current?.select(ref)} />
-        {inventory.length > worktreePageSize && <div className="workflows-controls">
-          <button type="button" disabled={!ready || !previous} onClick={() => previous && watch.current?.select(previous.ref)}>{copy.previousPage}</button>
-          <button type="button" disabled={!ready || !next} onClick={() => next && watch.current?.select(next.ref)}>{copy.nextPage}</button>
-        </div>}
-      </section>
+        <WorktreeRows
+          visible={view.visible}
+          selected={view.selected}
+          observations={view.observations}
+          enabled={ready}
+          select={ref => watch.current?.select(ref)}
+          hasPrevious={ready && Boolean(previous)}
+          hasNext={ready && Boolean(next)}
+          onPrevious={() => previous && watch.current?.select(previous.ref)}
+          onNext={() => next && watch.current?.select(next.ref)}
+        />
+      </section>}
+    >
       <WorkflowDetail key={view.selected} client={client} target={target} snapshot={snapshot} />
-    </div>}
+    </SplitPane>}
   </>;
 }
 
 export function WorkflowsView({clients, client, workspace, onWorkspaceChange}: {
   clients: ReadClients; client: WorkflowsClient; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
 }) {
+  const wide = useWideLayout();
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false});
   const tools = useToolHealth(clients, "podway");
   const health = tools.data?.tools.find(tool => tool.toolId === "podway")?.health;
@@ -95,20 +111,24 @@ export function WorkflowsView({clients, client, workspace, onWorkspaceChange}: {
   const choices = workspaces.data?.workspaces.filter(row => !row.hidden) ?? [];
   const known = choices.some(row => row.workspaceId === workspace);
   const selected = known ? workspace ?? "" : workspace ? "" : choices[0]?.workspaceId ?? "";
-  return <section className="read-form-card">
-    <h1>{cockpitCopy.areas.workflows.label}</h1>
-    <label>{copy.workspace} <select value={selected} onChange={event => onWorkspaceChange(event.target.value)}>
-      <option value="" disabled>{copy.chooseWorkspace}</option>
-      {choices.map(row => <option key={row.workspaceId} value={row.workspaceId}>{row.displayName || copy.workspace}</option>)}
-    </select></label>
+  return <section className="gul-area gul-card" data-workflows-layout={wide ? "wide" : "narrow"}>
+    <PageHeader kicker="Gul v0.2" title={cockpitCopy.areas.workflows.label} />
+    <WorkspacePicker
+      workspaces={choices}
+      value={selected}
+      onChange={onWorkspaceChange}
+      label={copy.workspace}
+      placeholder={copy.chooseWorkspace}
+      disabled={workspaces.isPending}
+    />
     {(workspaces.isPending || tools.isPending) && <p role="status">{copy.loading}</p>}
     {workspaces.isError && <ErrorCard message={copy.unavailable} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")} />}
     {workspace && workspaces.isSuccess && !known && <p className="read-banner" role="status">{copy.reattach}</p>}
-    {!workspace && workspaces.isSuccess && choices.length === 0 && <p role="status">{copy.none}</p>}
+    {!workspace && workspaces.isSuccess && choices.length === 0 && <EmptyCard message={copy.none} />}
     {toolState && (tools.isError
       ? <ErrorCard message={toolState} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
       : <p className="read-banner" role="status">{toolState}</p>)}
-    {(toolState || workspaces.isError) && <button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{copy.retry}</button>}
+    {(toolState || workspaces.isError) && <div className="gul-toolbar"><button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{copy.retry}</button></div>}
     {selected && !toolState && !tools.isPending && <WorkspaceWorkflows key={selected} client={client} workspace={selected} />}
   </section>;
 }

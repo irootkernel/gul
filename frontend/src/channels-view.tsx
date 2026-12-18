@@ -1,12 +1,12 @@
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {channelsCopy as copy} from "./i18n/ko";
-import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {SafeMarkdown} from "./safe-markdown";
-import {stopHealthStates, toolHealthState, useToolHealth, type ToolHealthState} from "./tool-health";
+import {stopHealthStates, toolHealthState, useToolHealth, useUnavailableToolRecovery, type ToolHealthState} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
 import {HandoffsWatch, type SorageWatchEvent, type SorageWatchSnapshot} from "./handoffs-watch";
 import type {ChannelFailureKind, ChannelOutcome} from "./channels-client";
@@ -32,10 +32,6 @@ import {
 } from "./channels-model";
 
 const healthInterval = 10_000;
-
-function currentFocus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
-}
 
 export type ChannelListStatus = "loading" | "ready" | "empty" | "unavailable" | "denied" | "incompatible" | "busy";
 export type ChannelDetailStatus = "loading" | "ready" | "targetMissing" | "unavailable" | "denied" | "incompatible" | "busy";
@@ -491,12 +487,15 @@ export function ChannelsView({
   // Fallback standalone Watch ONLY if ChannelsView is rendered outside HandoffsMemosArea.
   // Inside HandoffsMemosArea, sharedWatch is provided so the tab keeps strictly ONE sorage.changes Watch stream.
   const ownWatchRef = useRef<HandoffsWatch | undefined>(undefined);
+  const docFocus = useDocumentFocus();
+  const docFocusRef = useRef(docFocus);
+  docFocusRef.current = docFocus;
   if (!sharedWatch && !ownWatchRef.current && clients.handoffs && clients.cockpitQueue) {
     ownWatchRef.current = new HandoffsWatch({
       client: clients.handoffs,
       queue: clients.cockpitQueue,
       handoffsActive: false,
-      focus: currentFocus,
+      focus: () => docFocusRef.current,
       checkHealth: () => checkHealth(),
       update: () => {},
     });
@@ -559,18 +558,27 @@ export function ChannelsView({
   useEffect(() => {
     const owned = ownWatchRef.current;
     if (!owned || sharedWatch) return;
-    const onVisibility = () => owned.visibility(document.visibilityState === "visible");
-    const onFocus = () => owned.focusChanged();
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("blur", onFocus);
     return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("blur", onFocus);
       owned.dispose();
     };
   }, [sharedWatch]);
+
+  const prevFocus = useRef(docFocus);
+  useEffect(() => {
+    const owned = ownWatchRef.current;
+    if (!owned || sharedWatch || prevFocus.current === docFocus) return;
+    const wasVisible = prevFocus.current !== "hidden";
+    const isVisible = docFocus !== "hidden";
+    prevFocus.current = docFocus;
+    if (wasVisible !== isVisible) owned.visibility(isVisible);
+    else owned.focusChanged();
+  }, [docFocus, sharedWatch]);
+
+  useUnavailableToolRecovery({
+    unavailable: !sharedWatch && health === "unavailable",
+    visible: docFocus !== "hidden",
+    recover: () => checkHealth(true),
+  });
 
   const ownGeneration = ownTools.dataUpdatedAt + ownTools.errorUpdatedAt;
   useEffect(() => {

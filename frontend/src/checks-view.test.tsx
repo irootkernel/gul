@@ -12,7 +12,8 @@ test("Gaori rows show Gul observation time and non-authoritative liveness regard
     status: null, native_id: "run-" + index, command_id: "<b>unit</b>", liveness, started_at: "2001-01-01T00:00:00Z",
   }));
   const html = renderToStaticMarkup(<ChecksRunList data={{runs: [...runs, {native_id: "terminal", status: "passed", liveness: null}], skipped_runs: 1}} observedAt={observedAt} />);
-  expect(html).toContain('<time dateTime="' + observedAt + '">');
+  expect(html).toContain('dateTime="' + new Date(observedAt).toISOString() + '"');
+  expect(html).toContain("2026-12-05 05:00:00 UTC");
   expect(html.split(copy.liveness).length - 1).toBe(3);
   expect(html).toContain("passed");
   expect(html).toContain(copy.skippedRuns + " 1");
@@ -34,7 +35,7 @@ test("worktree states remain scoped, and config_not_found is an empty result", (
   for (const {ref} of visible) {
     expect(html).toContain(`data-checks-state="${ref}">${copy.state[ref]}</p>`);
   }
-  expect(html).toContain('aria-pressed="true"><strong><span>current</span>');
+  expect(html).toContain('aria-pressed="true"><strong class="gul-worktree-picker__name"><span>current</span>');
   expect(renderToStaticMarkup(<ChecksReadNotice read={{result: {state: "empty", observed_at: ""}}} />))
     .toContain("설정된 명령이 없습니다");
 });
@@ -75,8 +76,19 @@ function runChecksHooks(scenario: string) {
     let frame, cursor, currentFrames;
     const frames = new Map();
     const exports = {...react};
+    const changed = (previous, deps) => !previous || previous.deps.length !== deps.length || deps.some((value, i) => !Object.is(value, previous.deps[i]));
     mock.module("react", () => ({...exports,
       useCallback: fn => fn,
+      useId() {
+        const index = cursor++;
+        return frame[index] ??= "checks-id-" + frames.size + "-" + index;
+      },
+      useMemo(fn, deps) {
+        const index = cursor++;
+        if (changed(frame[index], deps)) frame[index] = {value: fn(), deps};
+        return frame[index].value;
+      },
+      useSyncExternalStore(_subscribe, getSnapshot) {return getSnapshot();},
       useRef(value) {
         const index = cursor++;
         return frame[index] ??= {current: value};
@@ -96,6 +108,7 @@ function runChecksHooks(scenario: string) {
       },
     }));
     const controls = new Map();
+    const labelTargets = new Map();
     function walk(node, path) {
       if (Array.isArray(node)) return node.map((value, i) => walk(value, path + "/" + i)).join("");
       if (typeof node === "string" || typeof node === "number") return String(node);
@@ -110,7 +123,15 @@ function runChecksHooks(scenario: string) {
       }
       const label = walk(node.props.children, path);
       if (node.type === "button") controls.set(label, node.props);
-      if (node.type === "label") controls.set(label, node.props.children.at(-1).props);
+      if (node.type === "label") {
+        const children = react.Children.toArray(node.props.children);
+        const control = children.find(child => child?.type === "select" || child?.type === "input");
+        if (control) controls.set(label, control.props);
+        if (node.props.htmlFor) labelTargets.set(node.props.htmlFor, label.trim());
+      }
+      if (node.type === "select" && node.props.id && labelTargets.has(node.props.id)) {
+        controls.set(labelTargets.get(node.props.id), node.props);
+      }
       if (node.type === "form") controls.set("form", node.props);
       return label;
     }
@@ -118,6 +139,7 @@ function runChecksHooks(scenario: string) {
       let page;
       for (let i = 0; i < 3; i++) {
         controls.clear();
+        labelTargets.clear();
         currentFrames = new Set();
         page = walk(app, "root");
         for (const [key, state] of frames) if (!currentFrames.has(key)) {

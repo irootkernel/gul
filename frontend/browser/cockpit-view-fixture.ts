@@ -19,6 +19,15 @@ export function runCockpitView(scenario: string) {
         return frame[index].value;
       },
       useRef(value) {return frame[cursor++] ??= {current: value};},
+      useId() {
+        const index = cursor++;
+        return frame[index] ??= "hook-id-" + frames.size + "-" + index;
+      },
+      useMemo(fn, deps) {
+        const index = cursor++;
+        if (changed(frame[index], deps)) frame[index] = {value: fn(), deps};
+        return frame[index].value;
+      },
       useState(value) {
         const store = frame, index = cursor++;
         if (!(index in store)) store[index] = value;
@@ -74,6 +83,7 @@ export function runCockpitView(scenario: string) {
     }}));
 
     const controls = new Map();
+    const labelTargets = new Map();
     function walk(node, path) {
       if (Array.isArray(node)) return node.map((child, i) => walk(child, path + "/" + i)).join("");
       if (typeof node === "string" || typeof node === "number") return String(node);
@@ -92,6 +102,10 @@ export function runCockpitView(scenario: string) {
         const children = react.Children.toArray(node.props.children);
         const select = children.find(child => child?.type === "select");
         if (select) controls.set(children.filter(child => typeof child === "string").join("").trim(), select.props);
+        if (node.props.htmlFor) labelTargets.set(node.props.htmlFor, label.trim());
+      }
+      if (node.type === "select" && node.props.id && labelTargets.has(node.props.id)) {
+        controls.set(labelTargets.get(node.props.id), node.props);
       }
       return label;
     }
@@ -99,6 +113,7 @@ export function runCockpitView(scenario: string) {
       let page;
       for (let i = 0; i < 4; i++) {
         controls.clear();
+        labelTargets.clear();
         seen = new Set();
         effects = [];
         page = walk(app, "root");
@@ -119,6 +134,7 @@ export function runCockpitView(scenario: string) {
     function select(label, value) {controls.get(label).onChange({target: {value}});}
     const ref = b => "aq:git:worktree:" + b.repeat(64);
     const observed = second => "2026-12-08T01:02:" + second + "Z";
+    const observedUtc = second => "2026-12-08 01:02:" + second + " UTC";
     const usageReply = (state, account, second = "00") => Response.json({state, ...(account === undefined ? {} : {
       observed_at: observed(second), data: {results: [{target_id: "t1", provider: "codex", account, status: "ok", used_percent: 0}]},
     })});

@@ -122,6 +122,23 @@ describe("shared UI primitives", () => {
     expect(nextSubTabIndex(items, 2, "Home")).toBe(0);
     expect(nextSubTabIndex(items, 0, "End")).toBe(3);
     expect(nextSubTabIndex(items, 0, "Enter")).toBeUndefined();
+
+    // When activeId is empty (e.g. initial Sanho/archived Podway view), the first non-disabled tab stays keyboard-focusable.
+    const noActiveHtml = renderToStaticMarkup(
+      <SubTabs items={items} activeId="" onChange={() => {}} label="보기" />,
+    );
+    expect(noActiveHtml).toContain('role="tab" tabindex="0" aria-selected="false" aria-controls="panel-a"><span>일반</span>');
+    expect(noActiveHtml).not.toContain('aria-selected="true"');
+    const firstDisabledHtml = renderToStaticMarkup(
+      <SubTabs
+        items={[{id: "x", label: "잠김", disabled: true}, {id: "y", label: "가능"}]}
+        activeId=""
+        onChange={() => {}}
+        label="보기"
+      />,
+    );
+    expect(firstDisabledHtml).toContain('disabled=""');
+    expect(firstDisabledHtml).toContain('tabindex="0" aria-selected="false"><span>가능</span>');
   });
 
   test("EmptyCard renders standardized status region with optional title and action", () => {
@@ -159,5 +176,10 @@ describe("shared UI primitives", () => {
     const badHtml = renderToStaticMarkup(<Timestamp value="not-a-timestamp" fallback="미관측" />);
     expect(badHtml).toContain(">미관측</span>");
     expect(renderToStaticMarkup(<Timestamp value={null} />)).toContain(">—</span>");
+    const untrustedFallback = renderToStaticMarkup(
+      <Timestamp value="reset-raw" fallback={"<b>bad</b>\u001b\u202e"} />,
+    );
+    expect(untrustedFallback).toContain("&lt;b&gt;bad&lt;/b&gt;\\u{001B}\\u{202E}");
+    expect(untrustedFallback).not.toContain("<b>bad");
   });
 });

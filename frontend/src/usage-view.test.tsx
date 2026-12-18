@@ -9,8 +9,8 @@ test("Usage renders only finite ok percentages, reports cleanup separately and r
   const render = (values: Record<string, unknown>) => renderToStaticMarkup(<UsageRows snapshot={{observed_at,
     rows: [{provider: "codex", account: "<b>work</b>\u001b\u202e", ...values}],
   }} />);
-  const measured = render({status: "ok", used_percent: 0, period: "five-hour", reset_at: "reset-marker", cleanup_failed: true});
-  for (const value of ["0%", "five-hour", "reset-marker", copy.status.cleanup_failed, observed_at, "&lt;b&gt;work&lt;/b&gt;", "\\u{001B}\\u{202E}"]) {
+  const measured = render({status: "ok", used_percent: 0, period: "five-hour", reset_at: "reset-marker\u001b\u202e", cleanup_failed: true});
+  for (const value of ["0%", "five-hour", "reset-marker\\u{001B}\\u{202E}", copy.status.cleanup_failed, "2026-12-08 01:02:00 UTC", 'dateTime="2026-12-08T01:02:00.000Z"', "&lt;b&gt;work&lt;/b&gt;", "\\u{001B}\\u{202E}"]) {
     expect(measured).toContain(value);
   }
   expect(measured).not.toContain("<b>work");
@@ -20,7 +20,8 @@ test("Usage renders only finite ok percentages, reports cleanup separately and r
   const resetOnly = render({status: "ok", used_percent: 12, reset_at: "2026-09-26T08:36:14Z"});
   expect(resetOnly).toContain(copy.periodUnreported);
   expect(resetOnly).toContain(copy.resetAt);
-  expect(resetOnly).toContain("2026-09-26T08:36:14Z");
+  expect(resetOnly).toContain("2026-09-26 08:36:14 UTC");
+  expect(resetOnly).toContain('dateTime="2026-09-26T08:36:14.000Z"');
   for (const used_percent of [undefined, "0", Infinity]) {
     const html = render({status: "ok", used_percent, reset_at: null, cleanup_failed: false});
     expect(html).toContain(copy.periodUnreported);
@@ -76,7 +77,7 @@ test("Usage waits for its health, accepts busy cache reads, and explicit refresh
     assert.ok((await draw(app)).includes("fresh-account"));
     late.resolve(usageReply("ready", "stale-account", "01"));
     const page = await draw(app);
-    assert.ok(page.includes("fresh-account") && page.includes(observed("02")) && !page.includes("stale-account") && !page.includes(observed("01")), page);
+    assert.ok(page.includes("fresh-account") && page.includes(observedUtc("02")) && !page.includes("stale-account") && !page.includes(observedUtc("01")), page);
   `);
 });
 
@@ -137,25 +138,25 @@ test("Usage applies returned interruption snapshots and preserves rows and time 
     for (const state of ["timeout", "cancelled"]) {
       for (const response of [usageReply(state), usageReply(state, account, second)]) {
         page = await update(response);
-        assert.ok(page.includes(usage[state]) && page.includes(account) && page.includes(observed(second)), page);
+        assert.ok(page.includes(usage[state]) && page.includes(account) && page.includes(observedUtc(second)), page);
       }
       const prior = account, priorSecond = second;
       account = state + "-result";
       second = state === "timeout" ? "02" : "03";
       page = await update(usageReply(state, account, second));
-      assert.ok(page.includes(usage[state]) && page.includes(account) && page.includes(observed(second)) &&
-        !page.includes(prior) && !page.includes(observed(priorSecond)), page);
+      assert.ok(page.includes(usage[state]) && page.includes(account) && page.includes(observedUtc(second)) &&
+        !page.includes(prior) && !page.includes(observedUtc(priorSecond)), page);
     }
-    for (const [status, code, label, header] of [
-      [429, "busy", usage.busy], [429, "usage_cooldown", usage.cooldown, observed("04")],
+    for (const [status, code, label, header, headerUtc] of [
+      [429, "busy", usage.busy], [429, "usage_cooldown", usage.cooldown, observed("04"), observedUtc("04")],
       [429, "usage_cooldown", usage.cooldown], [502, "USAGE_QUERY_FAILED", usage.errors.queryFailed],
       [502, "output_overflow", usage.errors.overflow], [503, "unavailable", usage.errors.unavailable],
       [409, "incompatible", usage.errors.incompatible], [403, "denied", usage.errors.denied],
     ]) {
       page = await update(Response.json({code}, {status, headers: header ? {"X-Gul-Usage-Fetched-At": header} : {}}));
-      assert.ok(page.includes(label) && page.includes(account) && page.includes(observed(second)), page);
+      assert.ok(page.includes(label) && page.includes(account) && page.includes(observedUtc(second)), page);
       assert.equal(page.includes(usage.lastFetchedAt), Boolean(header));
-      if (header) assert.ok(page.includes(header));
+      if (headerUtc) assert.ok(page.includes(headerUtc));
     }
   `);
 });

@@ -1,10 +1,14 @@
-import {useEffect, useRef, useState, type KeyboardEvent, type MouseEvent} from "react";
+import {useEffect, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {SessionMode, SessionState} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ChangesPane, isGitListingAuthoritative, workspaceChangedFilesKey} from "./changes-pane";
+import {EmptyCard} from "./components/empty-card";
+import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {SplitPane} from "./components/split-pane";
+import {SubTabs} from "./components/sub-tabs";
 import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import {ko} from "./i18n/ko";
-import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
 import {workspacesKey} from "./settings";
 import type {ReadClients} from "./read-clients";
 
@@ -55,7 +59,6 @@ export function WorkspacesCockpitView({
 
   const [fileLocation, setFileLocation] = useState<FileLocation>(() => locationFromPath(filePath));
   const lastEmittedRef = useRef<{wsId: string; path: string} | undefined>(undefined);
-  const tabRefs = useRef<Record<WorkspaceSubtab, HTMLButtonElement | null>>({changes: null, files: null});
 
   useEffect(() => {
     const incoming = filePath ?? "";
@@ -84,20 +87,6 @@ export function WorkspacesCockpitView({
     ),
   );
 
-  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const idx = SUBTABS.indexOf(tab);
-    let nextIdx = idx;
-    if (event.key === "ArrowRight") nextIdx = (idx + 1) % SUBTABS.length;
-    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + SUBTABS.length) % SUBTABS.length;
-    else if (event.key === "Home") nextIdx = 0;
-    else if (event.key === "End") nextIdx = SUBTABS.length - 1;
-    else return;
-    event.preventDefault();
-    const nextTab = SUBTABS[nextIdx]!;
-    onNavigateWorkspace(selectedId, nextTab, nextTab === "files" ? filePath : undefined);
-    tabRefs.current[nextTab]?.focus();
-  }
-
   function handleFileLocation(next: FileLocation) {
     setFileLocation(next);
     const nextPath = next.view === "preview" && next.selected ? next.selected : next.directory;
@@ -106,18 +95,17 @@ export function WorkspacesCockpitView({
   }
 
   return (
-    <section className="cockpit-wide">
-      <div className="read-list-head">
-        <div>
-          <h1>{ko.workspacesCockpitTitle}</h1>
-          <p className="read-subtitle">{ko.workspacesCockpitSubtitle}</p>
-        </div>
-        {dolgoraeEnabled && selectedId && (
+    <section className="cockpit-wide gul-area">
+      <PageHeader
+        kicker="Gul v0.2"
+        title={ko.workspacesCockpitTitle}
+        subtitle={ko.workspacesCockpitSubtitle}
+        actions={dolgoraeEnabled && selectedId ? (
           <a className="read-new-btn" href={`/new?workspace=${encodeURIComponent(selectedId)}`} onClick={navigate}>
             + {ko.newSession}
           </a>
-        )}
-      </div>
+        ) : undefined}
+      />
 
       {workspacesQuery.isPending && <p role="status">{ko.loading}</p>}
       {workspacesQuery.isError && (
@@ -130,99 +118,90 @@ export function WorkspacesCockpitView({
       )}
 
       {!workspacesQuery.isPending && !workspacesQuery.isError && workspaces.length === 0 && !selectedId && (
-        <div className="cockpit-empty-card">
-          <p>{ko.noWorkspace}</p>
-          <a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>
-        </div>
+        <EmptyCard
+          message={ko.noWorkspace}
+          action={<a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>}
+        />
       )}
 
       {selectedId && (
-        <div className="cockpit-split">
-          {workspaces.length > 0 && (
-            <aside className="cockpit-split-nav" aria-label={ko.workspaceLabel}>
-              <div className="cockpit-list-stack">
-                {workspaces.map(w => {
-                  const active = w.workspaceId === selectedId;
-                  return (
-                    <button
-                      key={w.workspaceId}
-                      type="button"
-                      className={`cockpit-list-item ${active ? "cockpit-list-item-active" : ""}`}
-                      aria-pressed={active}
-                      onClick={() => onNavigateWorkspace(w.workspaceId, tab)}
-                    >
-                      <span className="cockpit-list-title">
-                        <strong>{w.displayName || ko.workspaceLabel}</strong>
-                        {active && <span className="cockpit-selected-mark" aria-hidden="true">✓</span>}
-                      </span>
-                      {w.favorite && <span className="read-pill">{ko.favorites}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
-          )}
-
-          <div className="cockpit-split-main">
-            <header className="cockpit-ws-pane-head">
-              <h2>{activeWorkspace?.displayName || ko.workspaceLabel}</h2>
-              {writerActive && <span className="read-pill read-pill-auto">{ko.writerActiveBadge}</span>}
-            </header>
-
-            <div className="cockpit-subtabs" role="tablist" aria-label={ko.workspacesCockpitTitle} onKeyDown={handleTabKeyDown}>
-              <button
-                ref={el => {tabRefs.current.changes = el;}}
-                type="button"
-                role="tab"
-                id="ws-tab-changes"
-                aria-selected={tab === "changes"}
-                aria-controls="ws-panel-changes"
-                tabIndex={tab === "changes" ? 0 : -1}
-                onClick={() => onNavigateWorkspace(selectedId, "changes")}
-              >
-                {ko.tabWorkspaceDiff}{changedCount !== undefined ? ` (${changedCount})` : ""}
-              </button>
-              <button
-                ref={el => {tabRefs.current.files = el;}}
-                type="button"
-                role="tab"
-                id="ws-tab-files"
-                aria-selected={tab === "files"}
-                aria-controls="ws-panel-files"
-                tabIndex={tab === "files" ? 0 : -1}
-                onClick={() => onNavigateWorkspace(selectedId, "files", filePath)}
-              >
-                {ko.tabWorkspaceFiles}
-              </button>
+        <SplitPane
+          ratio="narrow"
+          sidebarLabel={ko.workspaceLabel}
+          sidebar={workspaces.length > 0 ? (
+            <div className="cockpit-list-stack">
+              {workspaces.map(w => {
+                const active = w.workspaceId === selectedId;
+                return (
+                  <button
+                    key={w.workspaceId}
+                    type="button"
+                    className={`cockpit-list-item ${active ? "cockpit-list-item-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => onNavigateWorkspace(w.workspaceId, tab)}
+                  >
+                    <span className="cockpit-list-title">
+                      <strong>{w.displayName || ko.workspaceLabel}</strong>
+                      {active && <span className="cockpit-selected-mark" aria-hidden="true">✓</span>}
+                    </span>
+                    {w.favorite && <span className="read-pill">{ko.favorites}</span>}
+                  </button>
+                );
+              })}
             </div>
+          ) : undefined}
+        >
+          <header className="cockpit-ws-pane-head">
+            <h2>{activeWorkspace?.displayName || ko.workspaceLabel}</h2>
+            {writerActive && <span className="read-pill read-pill-auto">{ko.writerActiveBadge}</span>}
+          </header>
 
-            <div id="ws-panel-changes" role="tabpanel" aria-labelledby="ws-tab-changes" className="cockpit-subpanel" hidden={tab !== "changes"}>
-              {tab === "changes" && (
-                <ChangesPane
-                  key={selectedId}
-                  workspaceId={selectedId}
-                  paths={[]}
-                  client={clients.files}
-                  listing={changedFiles.data}
-                  onRefreshListing={() => void changedFiles.refetch()}
-                />
-              )}
-            </div>
-            <div id="ws-panel-files" role="tabpanel" aria-labelledby="ws-tab-files" className="cockpit-subpanel" hidden={tab !== "files"}>
-              {tab === "files" && (
-                <FilePane
-                  key={selectedId}
-                  workspaceId={selectedId}
-                  client={clients.files}
-                  location={fileLocation}
-                  onLocation={handleFileLocation}
-                  writerActive={writerActive}
-                  locale="ko"
-                />
-              )}
-            </div>
+          <SubTabs
+            label={ko.workspacesCockpitTitle}
+            activeId={tab}
+            onChange={nextTab => onNavigateWorkspace(selectedId, nextTab, nextTab === "files" ? filePath : undefined)}
+            items={[
+              {
+                id: "changes",
+                label: `${ko.tabWorkspaceDiff}${changedCount !== undefined ? ` (${changedCount})` : ""}`,
+                controls: "ws-panel-changes",
+                tabId: "ws-tab-changes",
+              },
+              {
+                id: "files",
+                label: ko.tabWorkspaceFiles,
+                controls: "ws-panel-files",
+                tabId: "ws-tab-files",
+              },
+            ]}
+          />
+
+          <div id="ws-panel-changes" role="tabpanel" aria-labelledby="ws-tab-changes" className="cockpit-subpanel" hidden={tab !== "changes"}>
+            {tab === "changes" && (
+              <ChangesPane
+                key={selectedId}
+                workspaceId={selectedId}
+                paths={[]}
+                client={clients.files}
+                listing={changedFiles.data}
+                onRefreshListing={() => void changedFiles.refetch()}
+              />
+            )}
           </div>
-        </div>
+          <div id="ws-panel-files" role="tabpanel" aria-labelledby="ws-tab-files" className="cockpit-subpanel" hidden={tab !== "files"}>
+            {tab === "files" && (
+              <FilePane
+                key={selectedId}
+                workspaceId={selectedId}
+                client={clients.files}
+                location={fileLocation}
+                onLocation={handleFileLocation}
+                writerActive={writerActive}
+                locale="ko"
+              />
+            )}
+          </div>
+        </SplitPane>
       )}
     </section>
   );

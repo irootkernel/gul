@@ -80,7 +80,7 @@ export function DiagnosticSettings({clients}: {clients: ReadClients}) {
     try {await navigator.clipboard.writeText(text); setCopy("copied");}
     catch {setCopy("failed");}
   }
-  return <section className="read-form-card read-diagnostics" aria-label="진단 요약">
+  return <section className="gul-card read-diagnostics" aria-label="진단 요약">
     <h2>진단 요약</h2>
     <p>이미 확인한 연결 상태와 이 Mac에 저장된 상태입니다. 저장된 체크포인트와 Controller 기록은 현재 권한을 보장하지 않습니다.</p>
     {query.isPending && <p role="status">진단을 불러오는 중입니다.</p>}

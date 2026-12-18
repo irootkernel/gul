@@ -97,7 +97,8 @@ test("all worktree states and mapped Podway failures stay distinct across siblin
     const markup = renderToStaticMarkup(<WorktreeRows visible={visible} selected={ref} observations={observations} enabled select={() => {}} />);
     expect(markup).toContain(labels[i]!);
     expect(markup).toContain(copy.state.current!);
-    expect(markup).toContain(observedAt);
+    expect(markup).toContain("2026-12-05 05:00:00 UTC");
+    expect(markup).toContain('dateTime="2026-12-05T05:00:00.000Z"');
     expect(markup).toContain("abcdef123456");
     expect(markup).not.toContain("abcdef123456abcdef");
     expect(markup).toContain(copy.detached);
@@ -129,6 +130,10 @@ test("opening an archive row reads its summary, then each graph or trace click i
     let frame, cursor;
     const exports = {...react};
     mock.module("react", () => ({...exports,
+      useRef(value) {
+        const index = cursor++;
+        return frame[index] ??= {current: value};
+      },
       useState(value) {
         const state = frame, index = cursor++;
         if (!(index in state)) state[index] = value;

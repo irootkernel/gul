@@ -4,6 +4,8 @@ import {ConnectError} from "@connectrpc/connect";
 import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {maximumContextRefBytes, maximumContextRefs} from "../../api/generated/ts/gul/v2/bounds";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, SessionMode, SubmitRecoveryAction, type CreationAttemptSummary, type CreateSessionRequest, type SubmitAttemptSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ErrorCard} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
 import {ko, modeCopy, formatDriverName, approvalPolicyCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {useSettings} from "./settings";
@@ -333,14 +335,14 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
     }
     finally {active.current = false; setBusy(false);}
   }
-  return <section className="read-list">
-    <h1>{ko.newSession}</h1><p className="read-subtitle">{ko.newSessionDesc}</p>
-    {options.isError && <div className="read-error" role="alert"><p>{ko.readError}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
-    {!frozen && selectionMissing && <p role="alert" className="read-error">선택한 작업 폴더를 더 이상 사용할 수 없습니다. 지시사항을 보낼 작업 폴더를 직접 선택해 주세요.</p>}
+  return <section className="read-list gul-area">
+    <PageHeader kicker="Gul v0.2" title={ko.newSession} subtitle={ko.newSessionDesc} />
+    {options.isError && <ErrorCard message={ko.readError}><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></ErrorCard>}
+    {!frozen && selectionMissing && <ErrorCard message="선택한 작업 폴더를 더 이상 사용할 수 없습니다. 지시사항을 보낼 작업 폴더를 직접 선택해 주세요." />}
     {!frozen && !options.isError && recencyUnavailable && <div className="read-error" role="alert" aria-label="최근 작업 폴더"><p>{workspaces.length ? "최근 작업 폴더를 확인하지 못했습니다. 직접 선택하거나 다시 시도해 주세요." : "작업 폴더를 확인하지 못했습니다. 다시 확인해 주세요."}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
     <a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>
     {activeDriver && <p className="read-muted-text">{formatDriverName(activeDriver.driverId)}{activeDriver.cliVersion ? ` · v${activeDriver.cliVersion}` : ""}{!activeDriver.available ? ` · 사용 불가 (${activeDriver.unavailableReason || "CLI 미설치"})` : ""}</p>}
-    <form className="read-form-card" onSubmit={event => void create(event)}>
+    <form className="gul-card read-form-card" onSubmit={event => void create(event)}>
       <label className="read-field">{ko.workspaceLabel}
         <select aria-label={ko.workspaceLabel} value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => {
           const nextWs = event.target.value;

@@ -2,10 +2,11 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
 import {ContextRefList} from "./context-refs";
+import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {resourcesCopy as copy} from "./i18n/ko";
-import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {HolderJoin, joinable, owningLockRepoRefs, type Attribution, type JoinWorkspace} from "./resources-holder-join";
 import {
@@ -19,10 +20,6 @@ import {UntrustedText} from "./untrusted-text";
 import {isRepoRef, mapRepoRef, useWorkspaceRefs, type WorkspaceRefs} from "./workspace-refs";
 
 const healthInterval = 10_000;
-
-function focus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
-}
 
 /** A number from tool data renders only when it is a safe integer. */
 function Count({value}: {value: number | null}) {
@@ -259,12 +256,13 @@ export function ResourcesObservation({area, state, mapping, attribution, toolsEr
   const stale = state.connection !== "live";
   const {resources, locks, jobs} = state.sections;
   const panel = state.job && <JobDetail panel={state.job} onClose={() => onSelect(undefined)} />;
-  return <section className="read-form-card resources-area" data-resources-state={area} data-resources-layout={wide ? "wide" : "narrow"}>
-    <header className="resources-head">
-      <h1>{copy.title}</h1>
-      <button type="button" onClick={onRefresh}>{copy.refresh}</button>
-      <span className="resources-connection" data-resources-connection={state.connection}>{copy.connection[state.connection]}</span>
-    </header>
+  return <section className="gul-area gul-card resources-area" data-resources-state={area} data-resources-layout={wide ? "wide" : "narrow"}>
+    <PageHeader
+      kicker="Gul v0.2"
+      title={copy.title}
+      meta={<span className="gul-status-pill resources-connection" data-resources-connection={state.connection}>{copy.connection[state.connection]}</span>}
+      actions={<button type="button" onClick={onRefresh}>{copy.refresh}</button>}
+    />
     <div aria-live="polite" className="resources-banner">
       {area !== "ready" && ((area === "unavailable" || area === "denied" || area === "incompatible" || area === "busy")
         ? <div data-resources-area={area}><ErrorCard message={copy.state[area]} error={area === "unavailable" && toolsError ? toolsError : state.error} className="read-banner" /></div>
@@ -304,26 +302,30 @@ export function ResourcesView({clients}: {clients: ReadClients}) {
     lastHealth.current = now;
     void refetch();
   }, [refetch]);
+  const docFocus = useDocumentFocus();
+  const focusRef = useRef(docFocus);
+  focusRef.current = docFocus;
   const watch = useRef<ResourcesWatch>(undefined);
-  watch.current ??= new ResourcesWatch({client: resources, queue, focus, checkHealth: () => checkHealth(), update: setState});
+  watch.current ??= new ResourcesWatch({client: resources, queue, focus: () => focusRef.current, checkHealth: () => checkHealth(), update: setState});
   const [, joined] = useState(0);
   const join = useRef<HolderJoin>(undefined);
   join.current ??= new HolderJoin({queue, settings: clients.settings, update: () => joined(count => count + 1)});
   useEffect(() => {
     const current = watch.current!, holder = join.current!;
-    const visibility = () => current.visibility(document.visibilityState === "visible");
-    const focused = () => current.focusChanged();
-    document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("focus", focused);
-    window.addEventListener("blur", focused);
     return () => {
-      document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("focus", focused);
-      window.removeEventListener("blur", focused);
       current.dispose();
       holder.dispose();
     };
   }, []);
+  const prevFocus = useRef(docFocus);
+  useEffect(() => {
+    if (prevFocus.current === docFocus) return;
+    const wasVisible = prevFocus.current !== "hidden";
+    const isVisible = docFocus !== "hidden";
+    prevFocus.current = docFocus;
+    if (wasVisible !== isVisible) watch.current!.visibility(isVisible);
+    else watch.current!.focusChanged();
+  }, [docFocus]);
   const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
   useEffect(() => { watch.current!.setHealth(health, generation); }, [health, generation]);
 

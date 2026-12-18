@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {ErrorCard} from "./components/error-card";
+import {Timestamp} from "./components/timestamp";
 import {ChecksError, type ChecksClient, type ChecksData, type ChecksReads, type ChecksResult, type ChecksTarget} from "./checks-client";
 import {checksCopy as copy} from "./i18n/ko";
 import {rows, text} from "./platform/library-transport";
@@ -49,7 +50,7 @@ export function ChecksReadNotice({read}: {read: ReadState}) {
 }
 
 export function ChecksObservedAt({value}: {value: string}) {
-  return value && <p className="checks-observed">{copy.observedAt} <time dateTime={value}><UntrustedText text={value} /></time></p>;
+  return value ? <p className="checks-observed">{copy.observedAt} <Timestamp value={value} mode="utc" fallback={value} /></p> : null;
 }
 
 export function CheckRunStatus({run}: {run: ChecksData}) {
@@ -103,9 +104,11 @@ export function ChecksDetail({client, target, selection, close}: {
     void loadDetail({operation: "runs show", cli: {RunID: nativeId, ...(!changed && attemptId ? {AttemptID: attemptId} : {})}});
   };
 
-  return <section className="checks-panel">
-    <h3>{copy.detail} <UntrustedText text={nativeId} /></h3>
-    <button type="button" onClick={close}>{copy.closeDetail}</button>
+  return <section className="gul-card checks-panel">
+    <div className="gul-card-head">
+      <h3>{copy.detail} <span className="gul-mono-id"><UntrustedText text={nativeId} /></span></h3>
+      <button type="button" onClick={close}>{copy.closeDetail}</button>
+    </div>
     {changed ? <p className="read-banner" role="status">{copy.evidenceChanged}</p> : <ChecksReadNotice read={detail} />}
     {(changed || detail.error) && <button type="button" onClick={refresh}>{copy.refreshDetail}</button>}
     {data && <>
@@ -115,9 +118,9 @@ export function ChecksDetail({client, target, selection, close}: {
         <dt>{copy.duration}</dt><dd>{data.duration_ms ?? copy.durationUnknown}</dd>
       </dl>}
       <RedactionWarning data={data} />
-      <ul className="checks-records">{rows(data.failures).map(failure => {
+      <ul className="gul-list-stack checks-records">{rows(data.failures).map(failure => {
         const id = text(failure.id);
-        return <li key={id}>
+        return <li key={id} className="gul-card">
           <UntrustedText text={text(failure.signature) || text(failure.test_name) || id} />
           <button type="button" disabled={!id || !attempt || changed || excerpt.pending} onClick={() => {
             if (!id || !attempt || changed || excerpt.pending) return;

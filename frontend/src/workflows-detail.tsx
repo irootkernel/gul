@@ -1,8 +1,10 @@
 import {useEffect, useState, type ReactNode} from "react";
+import {EmptyCard} from "./components/empty-card";
+import {ErrorCard, type ObservedErrorMetadata} from "./components/error-card";
+import {SubTabs} from "./components/sub-tabs";
 import {workflowsCopy as copy} from "./i18n/ko";
 import type {CockpitRead, PodwayReads} from "./platform/library-transport";
 import {UntrustedText} from "./untrusted-text";
-import {ErrorCard, type ObservedErrorMetadata} from "./components/error-card";
 import {archivePageSchema, integer, object, rows, text, WorkflowError, type PodwayData, type Snapshot, type WorkflowsClient, type WorkflowTarget} from "./workflows-client";
 
 type Field = keyof typeof copy.labels;
@@ -130,7 +132,7 @@ export function WorkflowGraph({dag, observe, attempts, archived = false, highlig
         {seen ? <Fields data={seen} fields={["lifecycle", "validity"]} /> : <span>{copy.unobserved}</span>}
       </li>;
     })}</ol>
-    <ul className="workflows-edges">{rows(graph.edges).map((edge, index) => <li key={index}>
+    <ul className="gul-list-stack workflows-edges">{rows(graph.edges).map((edge, index) => <li key={index}>
       <UntrustedText text={text(edge.from)} /> {edge.to ? <>→ <UntrustedText text={text(edge.to)} /></> : null}
       {" · "}<UntrustedText text={text(edge.effect)} /> {edge.option && typeof edge.option === "string" ? <UntrustedText text={edge.option} /> : null}
     </li>)}</ul>
@@ -147,7 +149,7 @@ export function Observation({snapshot, observe}: {snapshot?: Snapshot; observe: 
     <Fields data={cursor} fields={["session_revision", "goal_revision", "selected_group"]} />
     <Fields data={attempt} fields={["node", "attempt"]} />
     <Fields data={object(observe.selection)} fields={["execution", "definition_digest", "outcome", "terminal_attempt"]} />
-    {rows(observe.counters).length > 0 && <ul className="workflows-records">{rows(observe.counters).map((counter, index) =>
+    {rows(observe.counters).length > 0 && <ul className="gul-list-stack workflows-records">{rows(observe.counters).map((counter, index) =>
       <li key={index}><Fields data={counter} fields={["scope", "node", "attempt_count", "decision_entry"]} /></li>)}</ul>}
   </section>;
 }
@@ -253,9 +255,9 @@ function OpenBlockers({reader, scope, observe}: {reader: Reader; scope: SessionS
   const open = Array.isArray(observe.open_blockers) ? observe.open_blockers.filter((id): id is string => typeof id === "string") : [];
   const cli = scopedAttempt(scope, object(observe.cursor)?.attempt);
   return <>
-    {open.length > 0 && <ul>{open.map((id, index) => <li key={index}><UntrustedText text={id} /></li>)}</ul>}
+    {open.length > 0 && <ul className="gul-list-stack">{open.map((id, index) => <li key={index}><UntrustedText text={id} /></li>)}</ul>}
     {cli ? <Load {...reader} scope={scope} read={{operation: "history blockers", cli}}>{data => <BlockerRecords data={data} />}</Load> :
-      open.length === 0 && <p>{copy.none}</p>}
+      open.length === 0 && <EmptyCard message={copy.none} />}
   </>;
 }
 
@@ -399,14 +401,19 @@ function SessionDetails({reader, scope, observe, dag, snapshot}: {reader: Reader
   }
   return <>
     <Observation {...(snapshot ? {snapshot} : {})} observe={observe} />
-    <div className="workflows-controls">{tabs.map(value => <button key={value} type="button" aria-pressed={value === tab} onClick={() => setTab(value)}>{copy[value]}</button>)}</div>
+    <SubTabs
+      label={copy.current}
+      activeId={tab ?? ""}
+      onChange={value => setTab(value as Tab)}
+      items={tabs.map(value => ({id: value, label: copy[value]}))}
+    />
     {tab === "graph" && (scope.archived && scope.digest
       ? <Load {...reader} scope={scope} read={{operation: "history dag", cli: definitionCLI(scope)}}>
         {data => <WorkflowGraph dag={data} observe={observe} archived />}
       </Load> : graph(dag))}
     {tab === "trace" && (scope.digest ? <Load {...reader} scope={scope} read={{operation: "history attempts", cli: definitionCLI(scope)}}>
       {data => <Records data={data}>{row => <AttemptRow reader={reader} scope={scope} row={row} />}</Records>}
-    </Load> : <p>{copy.unobserved}</p>)}
+    </Load> : <EmptyCard message={copy.unobserved} />)}
     {tab === "goals" && <GoalHistory reader={reader} scope={scope} observe={observe} />}
     {tab === "blockers" && <OpenBlockers reader={reader} scope={scope} observe={observe} />}
     {tab === "groups" && <Groups reader={reader} scope={scope} />}
@@ -419,10 +426,15 @@ export function WorkflowDetail({client, target, snapshot}: {client: WorkflowsCli
   const observe = state !== "target_missing" && state !== "empty" ? snapshot?.observe : undefined;
   const scope = observe && sessionScope(observe);
   return <div className="workflows-detail">
-    {target && <div className="workflows-controls">
-      <button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>{copy.current}</button>
-      <button type="button" aria-pressed={archived} onClick={() => setArchived(true)}>{copy.archive}</button>
-    </div>}
+    {target && <SubTabs
+      label={copy.worktrees}
+      activeId={archived ? "archive" : "current"}
+      onChange={id => setArchived(id === "archive")}
+      items={[
+        {id: "current", label: copy.current},
+        {id: "archive", label: copy.archive},
+      ]}
+    />}
     {archived && target ? <Archives key={JSON.stringify([target.inventory.workspace, target.ref, target.inventory.localIngress])} reader={{client, target}} /> :
       observe && scope && target && snapshot?.state === "current" ?
         <SessionDetails key={sessionKey(scope)} reader={{client, target}} scope={scope} observe={observe} dag={snapshot.dag} snapshot={snapshot} /> :

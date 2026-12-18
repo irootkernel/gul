@@ -137,6 +137,7 @@ def campaign(binary, work, width, height):
         def settings():
             return run(nav_js + "const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.EventsService/Focus')&&r.status()===200);"
                 "await openNav('설정');await response;"
+                "await page.getByRole('tab',{name:'알림',exact:true}).click();"
                 "await page.getByRole('heading',{name:'알림',exact:true}).waitFor();return true;")
         settings()
         run("await page.getByRole('button',{name:'알림 허용',exact:true}).click();"
@@ -215,7 +216,7 @@ def campaign(binary, work, width, height):
             "await page.getByLabel('지시사항 초안',{exact:true}).fill('오프라인에서도 보존할 초안');"
             "await page.getByRole('button',{name:'초안 저장',exact:true}).click();await saved;"
             "await page.context().setOffline(true);"
-            "await page.getByText('연결이 끊겼습니다. 마지막으로 확인한 정보를 표시합니다.',{exact:true}).waitFor();"
+            "await page.getByText('연결이 끊겼습니다. 마지막으로 확인한 정보를 표시합니다.',{exact:true}).and(page.locator(':visible')).waitFor();"
             "if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='오프라인에서도 보존할 초안')throw Error('offline draft lost');return true;")
         offline = run("const response=await page.reload();await page.getByRole('heading',{name:'연결이 끊겼습니다',exact:true}).waitFor();"
             "return {status:response.status(),headers:response.headers(),body:await page.locator('body').innerText(),storage:await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,caches:await caches.keys(),databases:await indexedDB.databases()}))};")
@@ -223,7 +224,7 @@ def campaign(binary, work, width, height):
         assert offline["storage"] == {"local":0,"session":0,"caches":[],"databases":[]}, offline["storage"]
         run("await page.context().setOffline(false);await page.reload();"
             "await page.getByLabel('지시사항 초안',{exact:true}).waitFor();"
-            "await page.getByText('연결됨',{exact:true}).first().waitFor();"
+            "await page.getByText('연결됨',{exact:true}).and(page.locator(':visible')).waitFor();"
             "if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='오프라인에서도 보존할 초안')throw Error('recovered draft lost');return true;")
         assert v2.control(process,"stats")["stats"]["submits"] == before
         checks.append({"scenario":"S8-mounted-and-cold-offline-reconnect-no-submit","offline":offline})
@@ -242,8 +243,8 @@ def campaign(binary, work, width, height):
         run("await page.evaluate(()=>{window.__pushFixture.permission='denied'});await page.getByRole('button',{name:'알림 상태 다시 확인',exact:true}).click();await page.getByText('알림 권한이 거부되어 있습니다. 브라우저 설정에서 허용한 뒤 Gul을 다시 열어 주세요.',{exact:true}).waitFor();return true;")
         assert v2.control(process,"stats")["push"]["requests"] == 3
         checks.append({"scenario":"unsupported-vendor-missing-browser-subscription-live-permission-readback"})
-        run(nav_js + "await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'});});await openNav('세션 트리');await openNav('설정');await page.getByRole('heading',{name:'홈 화면에 Gul 추가',exact:true}).waitFor();return true;")
-        run(nav_js + "await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome fixture'});Reflect.deleteProperty(window,'PushManager');});await openNav('세션 트리');await openNav('설정');await page.getByText('이 브라우저에서는 알림을 지원하지 않습니다. HTTPS로 연결한 최신 지원 브라우저에서 열어 주세요.',{exact:true}).waitFor();return true;")
+        run(nav_js + "await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'});});await openNav('세션 트리');await openNav('설정');await page.getByRole('tab',{name:'알림',exact:true}).click();await page.getByRole('heading',{name:'홈 화면에 Gul 추가',exact:true}).waitFor();return true;")
+        run(nav_js + "await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome fixture'});Reflect.deleteProperty(window,'PushManager');});await openNav('세션 트리');await openNav('설정');await page.getByRole('tab',{name:'알림',exact:true}).click();await page.getByText('이 브라우저에서는 알림을 지원하지 않습니다. HTTPS로 연결한 최신 지원 브라우저에서 열어 주세요.',{exact:true}).waitFor();return true;")
         checks.append({"scenario":"denied-HomeScreen-unsupported-guidance","common":run(v2.COMMON)})
         return {"viewport":[width,height],"checks":checks,"limits":"Actual local Chrome/Go host/SW; Notification, PushManager, badge and vendor transport are explicit fixtures; no OS/vendor/device/latency qualification."}
     finally:

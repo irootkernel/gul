@@ -1734,6 +1734,104 @@ test("T3-R2-03: recovering while on Handoffs shows confirmation without refetchi
   `);
 });
 
+test("E29-FB-002e: MemosView automatically recovers from unavailable after Sorage daemon restart without manual refresh", () => {
+  runInteractiveMemos(`
+    const {MemosView} = await import("./frontend/src/memos-view.tsx");
+    const {MemoRecoveryController} = await import("./frontend/src/memos-recovery.ts");
+    const {createMemosClient} = await import("./frontend/src/memos-client.ts");
+    const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
+    const {memosCopy} = await import("./frontend/src/i18n/ko.ts");
+
+    let sorageHealth = "unavailable";
+    let listCalls = 0;
+
+    const cockpit = async (_method, input) => {
+      if (input.operation === "runtime.identity") return Response.json({data: {installationId: "inst-rec"}});
+      if (input.operation === "project.list") {
+        return Response.json({data: [{project: {id: "p1", slug: "alpha", displayName: "Alpha", archived: false, status: "active"}, archived: false, role: "owner"}]});
+      }
+      if (input.operation === "memo.list") {
+        listCalls++;
+        return Response.json({data: {items: [{id: "m-rec", projectId: "p1", title: "Auto Recovered Memo", state: "open", bodyPreview: "ok", bodyPreviewTruncated: false, rowVersion: 1, createdAt: "2026-12-16T10:00:00Z", updatedAt: "2026-12-16T10:00:00Z"}], nextCursor: null}});
+      }
+      return Response.json({data: {}});
+    };
+
+    const queue = createCockpitInvokeQueue(cockpit);
+    const clients = {
+      settings: {async listTools() { return {tools: [{toolId: "sorage", health: sorageHealth}]}; }},
+      memos: createMemosClient(queue, cockpit),
+    };
+
+    const recovery = new MemoRecoveryController();
+    const app = react.createElement(MemosView, {clients, recovery});
+    let page = await draw(app);
+    assert.ok(page.includes(memosCopy.state.unavailable));
+    assert.equal(listCalls, 0);
+
+    // Daemon restarts in the background while user keeps Memos open.
+    sorageHealth = "compatible";
+    await new Promise(resolve => setTimeout(resolve, 2200));
+    await draw(app);
+    await draw(app);
+    page = await draw(app);
+
+    assert.ok(listCalls >= 1, "memo.list must auto-load after recovery");
+    assert.ok(page.includes("Auto Recovered Memo"), "Memos must recover automatically without manual refresh");
+    await draw(null);
+  `);
+});
+
+for (const [label, row, expectedStateKey] of [
+  ["disabled", {toolId: "sorage", health: "registered", registration: {enabled: false}}, "disabled"],
+  ["incompatible", {toolId: "sorage", health: "incompatible"}, "incompatible"],
+] as const) {
+  test(`E34-T3: MemosView stops recovery polling across >4s backoff window on terminal ${label} health`, () => {
+    runInteractiveMemos(`
+      const {MemosView} = await import("./frontend/src/memos-view.tsx");
+      const {MemoRecoveryController} = await import("./frontend/src/memos-recovery.ts");
+      const {createMemosClient} = await import("./frontend/src/memos-client.ts");
+      const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
+      const {memosCopy} = await import("./frontend/src/i18n/ko.ts");
+
+      let sorageRow = {toolId: "sorage", health: "compatible"};
+      let healthCalls = 0;
+
+      const cockpit = async (_method, input) => {
+        if (input.operation === "runtime.identity") return Response.json({data: {installationId: "inst-term"}});
+        if (input.operation === "project.list") {
+          return Response.json({error: "daemon down"}, {status: 503});
+        }
+        return Response.json({data: {}});
+      };
+
+      const queue = createCockpitInvokeQueue(cockpit);
+      const clients = {
+        settings: {async listTools() { healthCalls++; return {tools: [sorageRow]}; }},
+        memos: createMemosClient(queue, cockpit),
+      };
+
+      const recovery = new MemoRecoveryController();
+      const app = react.createElement(MemosView, {clients, recovery});
+      let page = await draw(app);
+      assert.ok(page.includes(memosCopy.state.unavailable));
+
+      // First 2s probe reads terminal health; draw() transitions to terminal state and cancels the scheduled 4s backoff timer.
+      sorageRow = ${JSON.stringify(row)};
+      await new Promise(resolve => setTimeout(resolve, 2200));
+      page = await draw(app);
+      assert.ok(page.includes(memosCopy.state[${JSON.stringify(expectedStateKey)}]));
+      const callsAtStop = healthCalls;
+
+      // Wait >4s (past the 2s -> 4s second backoff step at t=6s) to prove polling actually stopped.
+      await new Promise(resolve => setTimeout(resolve, 4400));
+      await draw(app);
+      assert.equal(healthCalls, callsAtStop, "recovery polling MUST stop on terminal " + ${JSON.stringify(label)} + " health across the 4s backoff window");
+      await draw(null);
+    `);
+  }, 15000);
+}
+
 test("source guard: zero unsafe HTML sinks, zero localStorage/indexedDB, sessionStorage confined to memos-storage.ts, zero .recovery property access, zero direct fetch/Watch, and zero excluded Sorage routes in memos-*.ts(x)", () => {
   const dir = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(dir)

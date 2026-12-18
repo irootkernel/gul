@@ -94,7 +94,7 @@ function BrowserNotifications({clients, dolgoraeEnabled}: {clients: ReadClients;
       setNotice("테스트 알림을 요청했습니다. 실제 표시 여부를 확인해 주세요. 테스트는 작업 완료나 승인을 뜻하지 않습니다.");
     });
   }
-  return <section className="read-form-card read-notifications" aria-label="알림 설정">
+  return <section className="gul-card read-notifications" aria-label="알림 설정">
     <h2>알림</h2>
     <p>확인이 필요한 작업과 세션 업데이트를 알려 드립니다. 알림에는 세션의 내용이나 답변을 넣지 않습니다.</p>
     {support === "install" ? <><h3>홈 화면에 Gul 추가</h3><ol><li>Safari의 공유 버튼을 누르세요.</li><li>홈 화면에 추가를 선택하세요.</li><li>추가한 Gul을 열고 설정에서 알림을 허용하세요.</li></ol></> :

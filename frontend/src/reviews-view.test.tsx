@@ -36,7 +36,7 @@ const render = (props: Partial<ReviewsObservationProps> = {}) => renderToStaticM
 
 /** The markup of the element carrying data-reviews-state: the area root every inertness check scopes to. */
 function areaRoot(html: string) {
-  const start = html.indexOf("<section class=\"read-form-card reviews-area\"");
+  const start = html.indexOf("<section class=\"gul-area gul-card reviews-area\"");
   expect(start).toBeGreaterThanOrEqual(0);
   return html.slice(start);
 }
@@ -76,7 +76,7 @@ test("every area state renders a distinct attribute and copy; stop states render
   expect(copy.state.remoteHidden).toBe("이 연결에서는 Mulgae를 볼 수 없습니다. Mac에서 등록과 원격 노출을 확인하세요");
   const ready = render();
   expect(ready).toContain(`data-reviews-state="live"`);
-  expect(ready).toContain(`<h1>${copy.title}</h1>`);
+  expect(ready).toContain(`<h1 class="gul-page-header__title">${copy.title}</h1>`);
   expect(copy.title).toBe("Mulgae");
   expect(ready).not.toContain("data-reviews-area=");
   expect(ready).toContain(`data-reviews-section-state="live"`);

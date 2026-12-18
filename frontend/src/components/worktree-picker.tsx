@@ -56,7 +56,7 @@ export function WorktreePicker({
       >
         {worktrees.length === 0 && <option value="" disabled>{workflowsCopy.none}</option>}
         {worktrees.map(row => <option key={row.ref} value={row.ref}>
-          {worktreeDisplayName(row)}
+          <UntrustedText plain text={worktreeDisplayName(row)} />
           {row.primary ? ` (${workflowsCopy.primary})` : ""}
           {row.detached ? ` (${workflowsCopy.detached})` : ""}
         </option>)}

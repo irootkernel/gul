@@ -2,13 +2,14 @@ import {useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent
 import {AuthFailure} from "./auth-client";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
+import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {handoffsCopy as copy, ko} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
-import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {SafeMarkdown} from "./safe-markdown";
-import {toolHealthState, useToolHealth, type ToolHealthState} from "./tool-health";
+import {toolHealthState, useToolHealth, useUnavailableToolRecovery, type ToolHealthState} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
 import {artifactIdentityMatches, type HandoffDownloadResult, type HandoffFailureKind, type HandoffOutcome} from "./handoffs-client";
 import {
@@ -39,8 +40,8 @@ import {ChannelsView} from "./channels-view";
 
 const healthInterval = 10_000;
 
-function currentFocus(): CockpitFocus {
-  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
+function localizeToken(map: Record<string, string>, value: string) {
+  return Object.hasOwn(map, value) ? map[value]! : <UntrustedText text={value} />;
 }
 
 function projectLabel(projects: readonly SorageProjectRow[], id: string | null, slug: string | null, senderKind?: string | null): string {
@@ -392,9 +393,9 @@ function HandoffDetailPane({
           {handoff.nextActors && (handoff.nextActors.reviewNextActor || handoff.nextActors.administrativeNextActor) && <>
             <dt>{copy.detail.nextActors}</dt>
             <dd>
-              {handoff.nextActors.reviewNextActor && <span>{copy.detail.reviewActor}: <UntrustedText text={handoff.nextActors.reviewNextActor} /></span>}
+              {handoff.nextActors.reviewNextActor && <span>{copy.detail.reviewActor}: {localizeToken(copy.actorKinds, handoff.nextActors.reviewNextActor)}</span>}
               {handoff.nextActors.reviewNextActor && handoff.nextActors.administrativeNextActor && " · "}
-              {handoff.nextActors.administrativeNextActor && <span>{copy.detail.adminActor}: <UntrustedText text={handoff.nextActors.administrativeNextActor} /></span>}
+              {handoff.nextActors.administrativeNextActor && <span>{copy.detail.adminActor}: {localizeToken(copy.actorKinds, handoff.nextActors.administrativeNextActor)}</span>}
             </dd>
           </>}
           <dt>{copy.detail.firstFetchedAt}</dt>
@@ -404,13 +405,13 @@ function HandoffDetailPane({
           {handoff.read && <>
             <dt>{copy.detail.readStatus}</dt>
             <dd>
-              {handoff.read.status ? <UntrustedText text={handoff.read.status} /> : "—"}
+              {handoff.read.status ? localizeToken(copy.readStates, handoff.read.status) : "—"}
               {handoff.read.readAt && <> (<Timestamp value={handoff.read.readAt} />)</>}
             </dd>
           </>}
           {handoff.processing && <>
             <dt>{copy.detail.processingStatus}</dt>
-            <dd>{handoff.processing.status ? <UntrustedText text={handoff.processing.status} /> : "—"}</dd>
+            <dd>{handoff.processing.status ? localizeToken(copy.processingStates, handoff.processing.status) : "—"}</dd>
           </>}
           <dt>{copy.detail.createdAt}</dt><dd><Timestamp value={handoff.createdAt} /></dd>
           <dt>{copy.detail.updatedAt}</dt><dd><Timestamp value={handoff.updatedAt} /></dd>
@@ -659,7 +660,10 @@ function HandoffDetailPane({
               </div>
               <div className="handoffs-row-meta">
                 {(event.actorKind || event.actorId) && <span>
-                  {copy.detail.actor}: <UntrustedText text={[event.actorKind, event.actorId].filter(Boolean).join(" / ")} />
+                  {copy.detail.actor}:{" "}
+                  {event.actorKind && localizeToken(copy.actorKinds, event.actorKind)}
+                  {event.actorKind && event.actorId && " / "}
+                  {event.actorId && <UntrustedText text={event.actorId} />}
                 </span>}
                 <Timestamp value={event.createdAt} />
               </div>
@@ -823,11 +827,14 @@ export function HandoffsView({
   const checkHealth = sharedCheckHealth ?? ownCheckHealth;
 
   const ownWatch = useRef<HandoffsWatch>(undefined);
+  const docFocus = useDocumentFocus();
+  const docFocusRef = useRef(docFocus);
+  docFocusRef.current = docFocus;
   if (!sharedWatch) {
     ownWatch.current ??= new HandoffsWatch({
       client,
       queue,
-      focus: currentFocus,
+      focus: () => docFocusRef.current,
       checkHealth: () => checkHealth(),
       update: setState,
     });
@@ -848,19 +855,27 @@ export function HandoffsView({
       };
     }
     const current = ownWatch.current!;
-    const onVisibility = () => current.visibility(document.visibilityState === "visible");
-    const onFocus = () => current.focusChanged();
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("blur", onFocus);
     return () => {
       scope.abort();
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("blur", onFocus);
       current.dispose();
     };
   }, [sharedWatch]);
+
+  const prevFocus = useRef(docFocus);
+  useEffect(() => {
+    if (sharedWatch || prevFocus.current === docFocus) return;
+    const wasVisible = prevFocus.current !== "hidden";
+    const isVisible = docFocus !== "hidden";
+    prevFocus.current = docFocus;
+    if (wasVisible !== isVisible) ownWatch.current!.visibility(isVisible);
+    else ownWatch.current!.focusChanged();
+  }, [docFocus, sharedWatch]);
+
+  useUnavailableToolRecovery({
+    unavailable: !sharedWatch && health === "unavailable",
+    visible: docFocus !== "hidden",
+    recover: () => checkHealth(true),
+  });
 
   const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
   useEffect(() => {
@@ -1323,30 +1338,41 @@ function SorageWatchedArea({
     void refetch();
   }, [refetch]);
 
+  const docFocus = useDocumentFocus();
+  const docFocusRef = useRef(docFocus);
+  docFocusRef.current = docFocus;
   const watchRef = useRef<HandoffsWatch>(undefined);
   watchRef.current ??= new HandoffsWatch({
     client: clients.handoffs!,
     queue: clients.cockpitQueue!,
     handoffsActive: subview === "handoffs",
-    focus: currentFocus,
+    focus: () => docFocusRef.current,
     checkHealth: () => checkHealth(),
     update: () => {},
   });
 
   useEffect(() => {
     const current = watchRef.current!;
-    const onVisibility = () => current.visibility(document.visibilityState === "visible");
-    const onFocus = () => current.focusChanged();
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("blur", onFocus);
     return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("blur", onFocus);
       current.dispose();
     };
   }, []);
+
+  const prevFocus = useRef(docFocus);
+  useEffect(() => {
+    if (prevFocus.current === docFocus) return;
+    const wasVisible = prevFocus.current !== "hidden";
+    const isVisible = docFocus !== "hidden";
+    prevFocus.current = docFocus;
+    if (wasVisible !== isVisible) watchRef.current!.visibility(isVisible);
+    else watchRef.current!.focusChanged();
+  }, [docFocus]);
+
+  useUnavailableToolRecovery({
+    unavailable: health === "unavailable",
+    visible: docFocus !== "hidden",
+    recover: () => checkHealth(true),
+  });
 
   const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
   useEffect(() => {
@@ -1368,7 +1394,7 @@ function SorageWatchedArea({
     />;
   }
   if (!clients.channels) {
-    return <section className="cockpit-empty-card" data-channels-unavailable="true">
+    return <section className="gul-empty-card cockpit-empty-card" data-channels-unavailable="true">
       <h2>{copy.tabs.channels}</h2>
       <p>{copy.state.unavailable}</p>
     </section>;
@@ -1425,11 +1451,9 @@ export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs
 
   const activeTabId = subview === "handoffs" ? handoffsTabId : subview === "memos" ? memosTabId : channelsTabId;
 
-  return <section className="read-form-card handoffs-memos-shell" data-handoffs-memos-area="">
-    <header>
-      <h1>{copy.areaTitle}</h1>
-    </header>
-    <div role="tablist" aria-label={copy.tabs.label} className="cockpit-subtabs" onKeyDown={handleTabKeyDown}>
+  return <section className="gul-area gul-card handoffs-memos-shell" data-handoffs-memos-area="">
+    <PageHeader kicker="Gul v0.2" title={copy.areaTitle} />
+    <div role="tablist" aria-label={copy.tabs.label} className="gul-subtabs cockpit-subtabs" onKeyDown={handleTabKeyDown}>
       <button ref={handoffsTabRef} type="button" role="tab" id={handoffsTabId}
         tabIndex={subview === "handoffs" ? 0 : -1}
         aria-selected={subview === "handoffs"} aria-controls={panelId}
@@ -1454,7 +1478,7 @@ export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs
       {subview === "memos"
         ? clients.memos
           ? <MemosView clients={clients} recovery={activeRecovery} />
-          : <section className="cockpit-empty-card" data-memos-unavailable="true">
+          : <section className="gul-empty-card cockpit-empty-card" data-memos-unavailable="true">
             <h2>{copy.tabs.memos}</h2>
             <p>{copy.state.unavailable}</p>
           </section>
