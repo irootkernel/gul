@@ -6,7 +6,7 @@
 | Initiative | Outside Initiatives under D45 and D53 (runs between Completed `INIT-06` and Planned `INIT-07`; preserves `INIT-01`..`INIT-08`) |
 | Roadmap | [Roadmap](../roadmap.md) (`E29` → `E34` [`E34-T1`..`E34-T5`, Gate K10 at `E34-T4`] → `E30`) |
 | Interface contract | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.6.0, I6 v2, decisions D53–D55) |
-| Source handoff | Haeryong → Gul Sorage Handoff `652e225f-5435-4638-a50d-e89d403bdc34` Rev 2 (accepted 2026-12-18) |
+| Source handoff | Haeryong → Gul Sorage Handoff `652e225f-5435-4638-a50d-e89d403bdc34` Rev 2 (accepted 2026-12-18) & Gate K10 delivery `294e9f91-a636-4bb2-b2a2-51b74622cb67` Rev 1 (`Satisfied` 2026-12-18) |
 
 This dossier is the single detailed SOT for standalone Gul Epic `E34`
 (`E34-T1`..`E34-T5`), holding both its per-Task implementation specifications
@@ -178,19 +178,37 @@ updates, `E34-T2` owns the unified design-system requirements/ADRs, and
 
 ### `E34-T4`: Gate K10 Cutover, `WKWebView` Branch A/B Spike, Single-Gateway Proxy, Remote Draft Routing & `ViewerChannel` v3
 - **Entry prerequisite:** `E34-T3` Completed AND whole-Epic **Gate K10**
-  (`Haeryong EPIC-017` Completed `ff385c1` + `Haeryong EPIC-018` Completed with
-  final `schema.json`/`operation-manifest.json`/`response-sensitivity.json`
-  SHA-256 digests, `use-haeryong` `1.4.1`, and pinned isolated binaries).
-- **Sorage Handoff `652e225f` follow-up items to verify at Gate K10 intake**
-  (requested in Gul's 2026-12-18 Rev 2 acceptance reply; current status:
-  awaiting Haeryong `EPIC-018` confirmation/delivery, no separate Gate added):
-  1. Exact response and error schema for `POST /api/v1/drafts/{id}/reject`.
-  2. Whether Haeryong `shell_origins` accepts `https://127.0.0.1:<port>` (for
-     `WKWebView` Branch A unified HTTPS desktop shell).
-  3. Preservation of the Draft state-machine reference material on
-     `wip/draft-ux-reference-for-epic-018` **before** Haeryong executes
-     `TASK-018-01` cleanup (time-sensitive producer-side check ahead of
-     `EPIC-018` completion).
+  (**Satisfied 2026-12-18** via Handoff `294e9f91-a636-4bb2-b2a2-51b74622cb67`:
+  `Haeryong EPIC-017` `ff385c13` + `EPIC-018` `330c696c`/`431e5bab`, isolated
+  packet `../.producer-packets/k10-haeryong-epic018/haeryong` `0.1.1-epic018`
+  SHA-256 `e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209`,
+  `schema.json` `sha256:ad0b1d76...`, `operation-manifest.json` (`203` ops,
+  `40` errors) `sha256:55afde5a...`, `response-sensitivity.json`
+  `sha256:0925edb7...`, `use-haeryong` `1.4.1` `sha256:25370d64...`).
+- **Sorage Handoff `652e225f` follow-up items — verified at Gate K10 (`431e5bab`) intake:**
+  1. **`POST /api/v1/drafts/{id}/reject` contract (`Resolved`):** Verified in
+     pinned `operation-manifest.json` (`post-drafts-id-reject`, `class: "action"`,
+     `remote: true`, `actor: "either"`, `requires: "features.drafts"`,
+     `idempotency: "key-required"`, `outcome_lookup: "operation-outcome"`,
+     `If-Match` header, closed `{}` JSON body → `200 OK` projected `DraftView`
+     + `ETag` header) and `response-sensitivity.json` (`action_projections`
+     12-field allowlist matching `get-drafts-id`, including `title` and
+     `default_page`; `40` static error codes in manifest). Note also that under
+     `Aquarium-Origin: remote`, `GET /api/v1/operations/{id}` for local-only
+     receipts returns `403 FORBIDDEN`.
+  2. **`shell_origins` & `Aquarium-Shell-Origin` loopback HTTPS (`Resolved — Branch B required on K10`):**
+     Verified in `431e5bab` (`CanonicalShellOrigin` in
+     `internal/application/configuration/shell_origins.go` and
+     `internal/adapters/http/v1/cockpit_render.go`): `scope: "local"` accepts
+     strictly `http://127.0.0.1:<port>` and `scope: "remote"` rejects loopback
+     (`https://127.0.0.1:<port>` fails with `400 INVALID_REQUEST`). Therefore,
+     against the pinned Gate K10 binary, `E34-T4` executes **Branch B**
+     (same-origin local-only `http://127.0.0.1:17425` proxy + grant-stripped
+     subframes + updated `library_darwin.m` policy, verified in real
+     `WKWebView`); Branch A (`https://127.0.0.1:<port>` retirement of `17425`)
+     is deferred unless Haeryong separately amends `CanonicalShellOrigin`.
+  3. **`wip/draft-ux-reference-for-epic-018` preservation (`Confirmed`):**
+     Preserved at `stash@{0}` in `../haeryong` (not dropped during `EPIC-018`).
 - **Gate K10 contract pins & legacy removal:**
   - Pin Haeryong `EPIC-018` final digests in
     `internal/cockpit/contracts/haeryong_k2.go` (removing hardcoded `202`/`40`
