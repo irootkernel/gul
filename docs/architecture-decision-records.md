@@ -140,6 +140,7 @@ their original selections.
 | ADR-0057 | Complete whole Epics through five sequential repository phases | Accepted | None |
 | ADR-0058 | Adopt the Aquarium cockpit | Accepted in E18-T1 | None |
 | ADR-0059 | Adopt single-gateway overhaul diagnostics, settings validation, and 1:1 error correlation | Accepted in E34-T1 | None |
+| ADR-0060 | Adopt single-app responsive navigation shell, `@layer` CSS, canonical breakpoints, and shared UI primitives | Accepted in E34-T2 | None |
 
 ## 3. Retained decisions
 
@@ -1363,3 +1364,36 @@ DTOs strictly free of upstream `message`/`details`/`recovery`).
 mobile and desktop without loosening secret redaction or host-path bounds. E34
 proceeds cleanly to shell consolidation (`E34-T2`) and opaque-sandbox gateway cutover
 (`E34-T4`) without reworking error contracts.
+
+### ADR-0060: Adopt single-app responsive navigation shell, `@layer` CSS, canonical breakpoints, and shared UI primitives
+
+**Status:** Accepted in E34-T2
+
+**Context:** Prior to `E34-T2`, Gul's browser/desktop UI split navigation between a
+Dolgorae-only 2-row `124px` mobile bottom bar, a separate `"도구"` popover
+(`CockpitNav`), and a squeezed `96px` tablet rail (`768–1023px`), mixed
+inconsistent breakpoints (`480/520/640/720/760/900px` and `42rem`), placed
+tool-view rules outside `@layer`, and duplicated `matchMedia` / `visibilityState`
+listeners across individual tool views.
+
+**Decision:** Consolidate Gul into one cohesive single-app navigation shell
+(`frontend/src/components/app-shell.tsx` and `command-palette.tsx`) branded `"Gul"`
+with UI label `"v0.2"` (retaining `gul.v2` wire identifiers) and direct tool
+names (`Podway`, `Gaori`, `Mulgae`). Enforce three canonical responsive tiers:
+desktop (`>=1024px`, `248px` persistent sidebar with grouped nav, global
+`<WorkspacePicker>`, `⌘K` Command Palette trigger, and unified connection/tool-health
+indicator linking to `/settings/tools`), tablet (`768–1023px`, `68px` icon rail +
+modal slide-over drawer), and mobile (`<768px`, single-row `56px` bottom bar +
+accessible modal bottom sheet), with deterministic `Escape`/backdrop close and
+focus return to the opener element. Organize stylesheets under
+`@layer reset, tokens, base, layout, components, utilities;` with semantic
+light/dark WCAG AA tokens, `tabular-nums`, and shared primitives/hooks
+(`<PageHeader>`, `<SplitPane>`, `<WorkspacePicker>`, `<WorktreePicker>`,
+`<SubTabs>`, `<EmptyCard>`, `<Timestamp>`, `useWideLayout` at `1024px`,
+`useDocumentFocus`), keeping `@import "../vendor/haeryong-k2/consumable/screens.css";`
+scoped until `E34-T5` retires it.
+
+**Consequences:** Mobile (`390x844`), tablet (`834x1194`), and desktop
+(`1280x900`, `1440x900`) share one predictable cascade, keyboard model, and
+primitive library so `E34-T3` can migrate all 8 non-Haeryong tool views and
+Settings sub-tabs onto a uniform foundation.

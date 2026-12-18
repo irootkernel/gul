@@ -1,10 +1,12 @@
 import {expect, test} from "bun:test";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {create} from "@bufbuild/protobuf";
 import type {Transport} from "@connectrpc/connect";
 import {renderToStaticMarkup} from "react-dom/server";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, SettingsHealthCode, SettingsSnapshotSchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {ChronoStepCard, composerTextareaRows, createDraftSaveMachine, groupActivitiesByTurn, isWorkspaceWriterActive, NewSessionView, resolveDetachedState, SessionLink, sessionReadsAllowed, shouldSubmitComposerKey, sortActivitiesChronologically} from "./read-app";
+import {ChronoStepCard, composerTextareaRows, createDraftSaveMachine, groupActivitiesByTurn, isWorkspaceWriterActive, NewSessionView, resolveActiveShellWorkspaceId, resolveDetachedState, SessionLink, sessionReadsAllowed, shouldShowSessionLinks, shouldSubmitComposerKey, sortActivitiesChronologically} from "./read-app";
 import {ReadMarkdown} from "./read-markdown";
 import {formatRoute, readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
@@ -288,4 +290,176 @@ test("D50 session reads require successful Settings health and recover after a f
     expect(sessionReadsAllowed({status: "error", data})).toBe(false);
     expect(sessionReadsAllowed({status: "success", data})).toBe(allowed);
   }
+
+  // M7: Desktop (Mac) with Dolgorae DISABLED hides session links consistently across nav & palette
+  const macDisabled = create(SettingsSnapshotSchema, {desktop: true, health: {code: SettingsHealthCode.DISABLED}});
+  const macDisabledAllowed = sessionReadsAllowed({status: "success", data: macDisabled});
+  expect(macDisabledAllowed).toBe(false);
+  expect(shouldShowSessionLinks(macDisabledAllowed)).toBe(false);
+  const macReady = create(SettingsSnapshotSchema, {desktop: true, health: {code: SettingsHealthCode.READY}});
+  expect(shouldShowSessionLinks(sessionReadsAllowed({status: "success", data: macReady}))).toBe(true);
+});
+
+test("M2 resolveActiveShellWorkspaceId clears hidden or removed workspace selection once workspaces load", () => {
+  const workspaces = [
+    {workspaceId: "ws-a", hidden: false},
+    {workspaceId: "ws-b", hidden: true},
+    {workspaceId: "ws-c", hidden: false},
+  ];
+  expect(resolveActiveShellWorkspaceId({kind: "inbox"}, "ws-b", workspaces, false)).toBe("ws-b");
+  expect(resolveActiveShellWorkspaceId({kind: "inbox"}, "ws-b", workspaces, true)).toBe("ws-a");
+  expect(resolveActiveShellWorkspaceId({kind: "inbox"}, "ws-removed", workspaces, true)).toBe("ws-a");
+  expect(resolveActiveShellWorkspaceId({kind: "inbox"}, "ws-c", workspaces, true)).toBe("ws-c");
+  expect(resolveActiveShellWorkspaceId({kind: "cockpit", area: "workflows", workspaceId: "ws-b"}, "ws-c", workspaces, true)).toBe("ws-c");
+  expect(resolveActiveShellWorkspaceId({kind: "inbox"}, "ws-removed", [{workspaceId: "ws-b", hidden: true}], true)).toBe("");
+});
+
+test("M1 NewSessionView preserves draft text across global workspace change and locks workspace switching while busy", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+
+    const store = [];
+    let cursor = 0;
+    let stateChanged = false;
+    const pendingEffects = [];
+    const changed = (prev, deps) => !prev || prev.deps.length !== deps.length || deps.some((v, i) => !Object.is(v, prev.deps[i]));
+    const hooks = {
+      ...react,
+      useId() { const i = cursor++; return store[i] ??= "id-" + i; },
+      useRef(val) { return store[cursor++] ??= {current: val}; },
+      useCallback(fn) { return fn; },
+      useState(init) {
+        const i = cursor++;
+        if (!(i in store)) store[i] = typeof init === "function" ? init() : init;
+        return [store[i], next => {
+          const updated = typeof next === "function" ? next(store[i]) : next;
+          if (!Object.is(updated, store[i])) stateChanged = true;
+          store[i] = updated;
+        }];
+      },
+      useMemo(fn, deps) {
+        const i = cursor++;
+        if (changed(store[i], deps)) store[i] = {val: fn(), deps};
+        return store[i].val;
+      },
+      useEffect(fn, deps) {
+        const i = cursor++;
+        if (changed(store[i], deps)) pendingEffects.push(() => { store[i]?.cleanup?.(); store[i] = {cleanup: fn(), deps}; });
+      },
+    };
+    mock.module("react", () => hooks);
+    mock.module("@tanstack/react-query", () => ({
+      useQueryClient: () => ({invalidateQueries: async () => {}}),
+      useQuery: opts => {
+        const key = JSON.stringify(opts.queryKey);
+        if (key.includes("creation-workspaces")) {
+          const payload = {workspaces: [{workspaceId: "ws-a", displayName: "Alpha"}, {workspaceId: "ws-b", displayName: "Beta"}], openCreations: []};
+          return {
+            isSuccess: true, isFetching: false, isPending: false, isError: false,
+            refetch: async () => ({isError: false, data: payload}),
+            data: payload,
+          };
+        }
+        if (key.includes("creation-options")) {
+          return {
+            isSuccess: true, isFetching: false, isPending: false, isError: false,
+            data: {drivers: [{driverId: "codex", available: true, models: [{modelId: "gpt-5", isDefault: true, efforts: ["medium"]}]}], roles: []},
+          };
+        }
+        if (key.includes("settings-profiles")) {
+          return {isSuccess: true, isPending: false, isError: false, data: {profiles: []}};
+        }
+        return {isSuccess: true, isPending: false, isError: false, data: {desktop: false, revision: 1n, resolvedDefaults: {profile: "codex"}}};
+      },
+    }));
+
+    let resolveCreate;
+    const createdPayloads = [];
+    const shellWorkspaceSyncs = [];
+    const clients = {
+      settings: {get: async () => ({desktop: false}), listProfiles: async () => ({profiles: []})},
+      sessions: {
+        listSessions: async () => ({workspaces: []}),
+        getCreationOptions: async () => ({}),
+        createSession: payload => {
+          createdPayloads.push(payload);
+          return new Promise(res => { resolveCreate = res; });
+        },
+      },
+    };
+
+    const {NewSessionView} = await import("./frontend/src/read-write.tsx");
+    const lockStates = [];
+
+    const findNode = (node, pred) => {
+      if (!node || typeof node !== "object") return undefined;
+      if (Array.isArray(node)) { for (const c of node) { const r = findNode(c, pred); if (r) return r; } return undefined; }
+      if (pred(node)) return node;
+      return findNode(node.props?.children, pred);
+    };
+
+    function render(wsId) {
+      let tree;
+      for (let pass = 0; pass < 4; pass++) {
+        cursor = 0;
+        stateChanged = false;
+        tree = NewSessionView({
+          clients,
+          onCreated() {},
+          initialWorkspaceId: wsId,
+          onLockChange: v => lockStates.push(v),
+          onWorkspaceChange: v => shellWorkspaceSyncs.push(v),
+        });
+        while (pendingEffects.length) pendingEffects.shift()();
+        if (!stateChanged) break;
+      }
+      return tree;
+    }
+
+    let tree = render("ws-a");
+    const wsSelect = () => findNode(tree, n => n.type === "select" && n.props?.["aria-label"] === "작업 폴더");
+    const nameInput = () => findNode(tree, n => n.type === "input" && n.props?.maxLength === 256);
+    const promptTextarea = () => findNode(tree, n => n.type === "textarea");
+
+    nameInput().props.onChange({target: {value: "Keep Draft Name"}});
+    promptTextarea().props.onChange({target: {value: "Keep Draft Instructions"}});
+    tree = render("ws-a");
+
+    // Inner select change to ws-b syncs back to shell via onWorkspaceChange, then palette/global switch back to ws-a wins
+    wsSelect().props.onChange({target: {value: "ws-b"}});
+    tree = render("ws-b");
+    assert.equal(shellWorkspaceSyncs.at(-1), "ws-b");
+    assert.equal(wsSelect().props.value, "ws-b");
+
+    tree = render("ws-a");
+    assert.equal(wsSelect().props.value, "ws-a");
+    assert.equal(nameInput().props.value, "Keep Draft Name");
+    assert.equal(promptTextarea().props.value, "Keep Draft Instructions");
+    assert.equal(lockStates.at(-1), false);
+
+    // Global workspace switch ws-a -> ws-b updates selected workspace WITHOUT wiping draft text
+    tree = render("ws-b");
+    assert.equal(wsSelect().props.value, "ws-b");
+
+    // Submitting freezes/locks workspace selection and notifies onLockChange(true)
+    const form = findNode(tree, n => n.type === "form");
+    const createPromise = form.props.onSubmit({preventDefault() {}});
+    await Promise.resolve();
+    tree = render("ws-b");
+    assert.equal(wsSelect().props.disabled, true);
+    assert.equal(lockStates.at(-1), true);
+
+    // External initialWorkspaceId change during busy/frozen submit must NOT alter locked workspace
+    tree = render("ws-a");
+    assert.equal(wsSelect().props.value, "ws-b");
+    assert.equal(createdPayloads.at(-1)?.workspaceId, "ws-b");
+    assert.equal(typeof resolveCreate, "function");
+    resolveCreate({session: {sessionId: "s-1"}});
+    await createPromise;
+  `;
+  const result = execFileSync(process.execPath, ["-e", script], {cwd: repoRoot, encoding: "utf8"});
+  expect(result).toBe("");
 });

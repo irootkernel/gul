@@ -2399,6 +2399,27 @@ are inert text. Gul unlocks the first creation intent only on a deterministic
 pre-POST rejection. If Dolgorae returns a successful creation with different
 refs, Gul returns that session ID and the stored refs and logs the mismatch.
 
+### Unified frontend design system, single-app shell, and shared primitives (`E34-T2`)
+
+`frontend/src/components/app-shell.tsx` and `command-palette.tsx` wrap the
+authenticated browser and Wails shell in one unified `"Gul"` (`v0.2`)
+navigation shell (preserving `gul.v2` wire protocol names and D50 Dolgorae-disabled
+route hiding) using direct tool names (`Podway`, `Gaori`, `Mulgae`) across
+grouped navigation (`세션·실행`, `품질·관측`, `지식·협업`, `시스템`). Layout and
+component styles in `frontend/src/styles.css` and `frontend/src/read-styles.css`
+use `@layer reset, tokens, base, layout, components, utilities;` (preserving
+scoped `vendor/haeryong-k2/consumable/screens.css` until `E34-T5`) with three
+canonical breakpoints (`<768px` 1-row `56px` mobile bottom bar + modal bottom
+sheet; `768–1023px` `68px` tablet icon rail + modal drawer; `>=1024px` `248px`
+persistent desktop sidebar) and semantic light/dark WCAG AA design tokens. All
+modal drawers, sheets, and the `Cmd+K`/`Ctrl+K` Command Palette close on
+`Escape` or backdrop click and restore focus deterministically to the opener.
+Shared primitives in `frontend/src/components/` (`<PageHeader>`, `<SplitPane>`,
+`<WorkspacePicker>`, `<WorktreePicker>`, `<SubTabs>`, `<EmptyCard>`,
+`<Timestamp>`, alongside `E34-T1`'s `<ErrorCard>`) and hooks in
+`frontend/src/hooks/` (`useWideLayout` at `1024px`, `useDocumentFocus`) supply
+the uniform baseline for `E34-T3` tool-view migrations.
+
 ## 16. Test architecture
 
 The first-release integration matrix covers the 27-method consumer profile: protocol-zero handshake; workspace bootstrap and global Profile reads; authoritative Run and Session observations; exact StartRun replay; process-local SubmitTurn retry without history-based resend; complete Timeline and original prompt history; public result discovery then verified artifact reads; sequential input and current Interaction replies; whole-session close and retained-intent recovery; independent revisions, event cursors, reconnect and slow consumers; typed secret-safe errors; and no production fake/CLI fallback. E13-T1 verifies the provider scenario harness independently; E14-T1 executes assembled authenticated core/browser flows with those explicit fakes. E2/E15 verify the real released provider. Delete, continuation and same-principal successor tests are deferred, not hidden first-release gates. Historical 2026-08-19 cases apply only when consistent with this scope.

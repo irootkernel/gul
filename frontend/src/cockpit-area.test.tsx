@@ -26,6 +26,9 @@ test("the eight cockpit links round-trip and retain the selected Workspace", () 
     expect(nav).toContain(`>${cockpitCopy.areas[area].label}</a>`);
   }
   expect(nav).toContain(`href="${formatRoute(active)}" aria-current="page"`);
+  expect(nav).toContain(">Podway</a>");
+  expect(nav).toContain(">Gaori</a>");
+  expect(nav).toContain(">Mulgae</a>");
   expect(readRoute({pathname: "/cockpit/checks", search: "?workspace="})).toEqual({kind: "inbox"});
 });
 

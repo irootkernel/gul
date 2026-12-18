@@ -107,13 +107,27 @@ def campaign(binary, work, width, height):
             except Exception:
                 print(v2.cli(config,session,"run-code","async page => {return {url:page.url(),body:await page.locator('body').innerText()};}"),flush=True)
                 raise
-        run("page.__v2ExternalRequests=[];page.on('request',r=>{if(!r.url().startsWith("+json.dumps(origin+"/")+"))page.__v2ExternalRequests.push(r.url())});"
+        nav_js = (
+            "const openNav=async name=>{"
+            "await page.locator('.gul-app').waitFor({state:'visible'});"
+            "const direct=page.getByRole('link',{name,exact:true}).first();"
+            "const more=page.getByRole('button',{name:'더보기',exact:true});"
+            "await Promise.any([direct.waitFor({state:'visible'}),more.waitFor({state:'visible'})]);"
+            "if(await direct.isVisible().catch(()=>false)){await direct.click();return 1;}"
+            "await more.click();"
+            "const sheet=page.getByRole('dialog',{name:'전체 도구 및 메뉴',exact:true});"
+            "await sheet.waitFor();"
+            "await sheet.getByRole('link',{name,exact:true}).click();"
+            "return 2;"
+            "};"
+        )
+        run(nav_js + "page.__v2ExternalRequests=[];page.on('request',r=>{if(!r.url().startsWith("+json.dumps(origin+"/")+"))page.__v2ExternalRequests.push(r.url())});"
             "page.on('response',r=>{if(r.url().endsWith('/gul.v2.PushService/GetVapidKey'))page.__pushVapid=r.body().catch(()=>null)});"
             "await page.context().addInitScript({path:"+json.dumps(str(ROOT/"node_modules/axe-core/axe.min.js"))+"});"
             "await page.addInitScript(({initial})=>{"+MOCK+"},{initial:{}});await page.reload();"
             "await page.getByLabel('비밀번호',{exact:true}).fill('isolated v2 acceptance password 2026');"
             "await page.getByRole('button',{name:'Gul에 로그인',exact:true}).click();"
-            "await page.getByRole('link',{name:'새 세션',exact:true}).click();"
+            "await openNav('새 세션');"
             "await page.getByLabel('세션 이름',{exact:true}).fill('알림 기능 검증');"
             "await page.getByLabel('첫 지시사항',{exact:true}).fill('prompt-command-path-canary-not-in-push');"
             "await page.getByRole('button',{name:'세션 시작',exact:true}).click();"
@@ -121,8 +135,8 @@ def campaign(binary, work, width, height):
         session_id = run("return await page.evaluate(()=>location.pathname.split('/')[2]);")
         run_id = v2.control(process,"stats")["runs"][0]
         def settings():
-            return run("const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.EventsService/Focus')&&r.status()===200);"
-                "await page.getByRole('link',{name:'설정',exact:true}).click();await response;"
+            return run(nav_js + "const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.EventsService/Focus')&&r.status()===200);"
+                "await openNav('설정');await response;"
                 "await page.getByRole('heading',{name:'알림',exact:true}).waitFor();return true;")
         settings()
         run("await page.getByRole('button',{name:'알림 허용',exact:true}).click();"
@@ -158,7 +172,7 @@ def campaign(binary, work, width, height):
         run(INJECT.replace("PAYLOAD",json.dumps(approval)))
         # Keep the typed browser fixture subscription across the SW navigation.
         run("await page.addInitScript(({initial})=>{"+MOCK+"},{initial:{permission:'granted',subscribed:true}});return true;")
-        run("await page.getByRole(\'link\',{name:\'세션 트리\',exact:true}).click();return true;")
+        run(nav_js + "await openNav('세션 트리');return true;")
         run("await page.waitForFunction(()=>window.__pushFixture.badges>0);return true;")
         run(CLICK.replace("PAYLOAD",json.dumps(approval))+"return true;")
         run("await page.getByRole('heading',{name:'명령 실행 확인',exact:true}).waitFor();"
@@ -228,8 +242,8 @@ def campaign(binary, work, width, height):
         run("await page.evaluate(()=>{window.__pushFixture.permission='denied'});await page.getByRole('button',{name:'알림 상태 다시 확인',exact:true}).click();await page.getByText('알림 권한이 거부되어 있습니다. 브라우저 설정에서 허용한 뒤 Gul을 다시 열어 주세요.',{exact:true}).waitFor();return true;")
         assert v2.control(process,"stats")["push"]["requests"] == 3
         checks.append({"scenario":"unsupported-vendor-missing-browser-subscription-live-permission-readback"})
-        run("await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'});});await page.getByRole('link',{name:'세션 트리',exact:true}).click();await page.getByRole('link',{name:'설정',exact:true}).click();await page.getByRole('heading',{name:'홈 화면에 Gul 추가',exact:true}).waitFor();return true;")
-        run("await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome fixture'});Reflect.deleteProperty(window,'PushManager');});await page.getByRole('link',{name:'세션 트리',exact:true}).click();await page.getByRole('link',{name:'설정',exact:true}).click();await page.getByText('이 브라우저에서는 알림을 지원하지 않습니다. HTTPS로 연결한 최신 지원 브라우저에서 열어 주세요.',{exact:true}).waitFor();return true;")
+        run(nav_js + "await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'});});await openNav('세션 트리');await openNav('설정');await page.getByRole('heading',{name:'홈 화면에 Gul 추가',exact:true}).waitFor();return true;")
+        run(nav_js + "await page.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Chrome fixture'});Reflect.deleteProperty(window,'PushManager');});await openNav('세션 트리');await openNav('설정');await page.getByText('이 브라우저에서는 알림을 지원하지 않습니다. HTTPS로 연결한 최신 지원 브라우저에서 열어 주세요.',{exact:true}).waitFor();return true;")
         checks.append({"scenario":"denied-HomeScreen-unsupported-guidance","common":run(v2.COMMON)})
         return {"viewport":[width,height],"checks":checks,"limits":"Actual local Chrome/Go host/SW; Notification, PushManager, badge and vendor transport are explicit fixtures; no OS/vendor/device/latency qualification."}
     finally:

@@ -11,6 +11,7 @@ import {
 import {Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {SorageProjectRow} from "./handoffs-model";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {memosCopy as copy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import type {MemoFailureKind, MemosClient} from "./memos-client";
@@ -36,16 +37,6 @@ import type {ReadClients} from "./read-clients";
 import {SafeMarkdown} from "./safe-markdown";
 import {toolHealthState, useToolHealth} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
-
-const wideQuery = "(min-width: 900px)";
-function subscribeWide(update: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
-const hasMedia = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
-const wideSnapshot = () => hasMedia() && window.matchMedia(wideQuery).matches;
-const noSubscription = () => () => {};
 
 function memoStateLabel(state: string): string {
   return copy.memoStates[state] ?? state;
@@ -530,7 +521,7 @@ export function MemosView({
   const {refetch} = tools;
 
   const snap: MemoRecoverySnapshot = useSyncExternalStore(recovery.subscribe, recovery.getSnapshot, recovery.getSnapshot);
-  const wide = useSyncExternalStore(hasMedia() ? subscribeWide : noSubscription, wideSnapshot, () => false);
+  const wide = useWideLayout();
 
   const [projects, setProjects] = useState<SorageProjectRow[]>([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);

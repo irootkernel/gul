@@ -538,9 +538,10 @@ and reopen the owner in desktop mode when native selection is needed.
 
 A native folder selection authorizes that safe root for later remote browsing.
 The remote browser sends only a root ID and relative path. With one approved
-root, the common child-folder path takes four taps from the inbox: Settings,
-Workspace add, open the child, register. Deeper or multiple-root selections can
-need more steps. Renaming and hiding are local presentation changes. Explicit
+root, the common child-folder path takes four taps from desktop or tablet
+navigation (Settings, Workspace add, open the child, register), or five taps on
+mobile viewports (More, Settings, Workspace add, open the child, register).
+Deeper or multiple-root selections can need more steps. Renaming and hiding are local presentation changes. Explicit
 removal never deletes the original directory and refuses live or unresolved work.
 
 Historical `legacy/v0.1-h4` setup follows. For shipped v2, choose a Markdown Role from the public catalog in New Session.

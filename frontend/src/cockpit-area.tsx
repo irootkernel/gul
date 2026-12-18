@@ -1,4 +1,5 @@
 import {useId, useState, type MouseEvent} from "react";
+import {PageHeader} from "./components/page-header";
 import {cockpitCopy as copy, toolRegistryCopy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
 import {cockpitAreas, formatRoute, type ReadRoute} from "./read-router";
@@ -75,8 +76,10 @@ function ToolArea({clients, route}: {clients: ReadClients; route: AreaRoute}) {
   const tools = useToolHealth(clients, toolId, route.workspaceId);
   const health = tools.isError ? undefined : tools.data?.tools.find(row => row.toolId === toolId)?.health;
   return <section className="read-form-card">
-    <h1>{label}</h1>
-    <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
+    <PageHeader
+      title={label}
+      actions={<button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>}
+    />
     {tools.isPending ? <p role="status">{toolRegistryCopy.loading}</p> :
       <CockpitAreaState state={cockpitAreaState(health)} unbuilt={health === "compatible"} />}
   </section>;

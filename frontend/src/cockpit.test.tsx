@@ -1,4 +1,6 @@
 import {describe, expect, test} from "bun:test";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import type {ReactNode} from "react";
 import {create} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
@@ -196,4 +198,120 @@ test("D50 local Workspace list hides cached Dolgorae writers and creation links 
   expect(disabled).not.toContain("에이전트 쓰기 활성");
   expect(disabled).not.toContain("/new?workspace=");
   expect(render(true)).toContain("에이전트 쓰기 활성");
+});
+
+test("H1 RolesView syncs external initialWorkspaceId switches so saves target the updated workspace", () => {
+  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+
+    const store = [];
+    let cursor = 0;
+    let stateChanged = false;
+    const pendingEffects = [];
+    const changed = (prev, deps) => !prev || prev.deps.length !== deps.length || deps.some((v, i) => !Object.is(v, prev.deps[i]));
+    const hooks = {
+      ...react,
+      useId() { const i = cursor++; return store[i] ??= "id-" + i; },
+      useRef(val) { return store[cursor++] ??= {current: val}; },
+      useCallback(fn) { return fn; },
+      useState(init) {
+        const i = cursor++;
+        if (!(i in store)) store[i] = typeof init === "function" ? init() : init;
+        return [store[i], next => {
+          const updated = typeof next === "function" ? next(store[i]) : next;
+          if (!Object.is(updated, store[i])) stateChanged = true;
+          store[i] = updated;
+        }];
+      },
+      useMemo(fn, deps) {
+        const i = cursor++;
+        if (changed(store[i], deps)) store[i] = {val: fn(), deps};
+        return store[i].val;
+      },
+      useEffect(fn, deps) {
+        const i = cursor++;
+        if (changed(store[i], deps)) pendingEffects.push(() => { store[i]?.cleanup?.(); store[i] = {cleanup: fn(), deps}; });
+      },
+    };
+    mock.module("react", () => hooks);
+    mock.module("@tanstack/react-query", () => ({
+      useQueryClient: () => ({invalidateQueries: async () => {}}),
+      useQuery: opts => {
+        const key = JSON.stringify(opts.queryKey);
+        if (key.includes("creation-workspaces")) {
+          return {isSuccess: true, isPending: false, isError: false, data: {workspaces: [
+            {workspaceId: "ws-a", displayName: "Alpha"},
+            {workspaceId: "ws-b", displayName: "Beta"},
+          ]}};
+        }
+        if (key.includes("roles")) {
+          return {isSuccess: true, isPending: false, isError: false, data: {roles: [
+            {name: "builder", source: "workspace", access: "read_only", driver: "codex", model: "", effort: "", approvalPolicy: "interactive"},
+          ]}};
+        }
+        return {isSuccess: true, isPending: false, isError: false, data: {desktop: false}};
+      },
+    }));
+
+    const savedPayloads = [];
+    const clients = {
+      settings: {get: async () => ({desktop: false})},
+      sessions: {
+        listSessions: async () => ({workspaces: []}),
+        listRoles: async () => ({roles: []}),
+        getRole: async () => ({}),
+        saveWorkspaceRole: async payload => {
+          savedPayloads.push(payload);
+          return {meta: {name: payload.name, source: "workspace"}};
+        },
+      },
+    };
+
+    const {RolesView} = await import("./frontend/src/roles-view.tsx");
+
+    const findNode = (node, pred) => {
+      if (!node || typeof node !== "object") return undefined;
+      if (Array.isArray(node)) { for (const c of node) { const r = findNode(c, pred); if (r) return r; } return undefined; }
+      if (pred(node)) return node;
+      return findNode(node.props?.children, pred);
+    };
+
+    function render(wsId) {
+      let tree;
+      for (let pass = 0; pass < 4; pass++) {
+        cursor = 0;
+        stateChanged = false;
+        tree = RolesView({clients, navigate() {}, initialWorkspaceId: wsId});
+        while (pendingEffects.length) pendingEffects.shift()();
+        if (!stateChanged) break;
+      }
+      return tree;
+    }
+
+    let tree = render("ws-a");
+    assert.equal(findNode(tree, n => n.type === "select" && n.props?.value)?.props?.value, "ws-a");
+
+    // Global shell switches workspace prop from ws-a to ws-b without remounting RolesView
+    tree = render("ws-b");
+    assert.equal(findNode(tree, n => n.type === "select" && n.props?.value)?.props?.value, "ws-b");
+
+    // Open new role form, enter values, submit -> must target ws-b (not stale ws-a)
+    const newBtn = findNode(tree, n => n.type === "button" && n.props?.className === "read-primary-btn");
+    newBtn.props.onClick();
+    tree = render("ws-b");
+    const nameInput = findNode(tree, n => n.type === "input" && n.props?.placeholder === "reviewer");
+    const instrTextarea = findNode(tree, n => n.type === "textarea");
+    nameInput.props.onChange({target: {value: "ops-agent"}});
+    instrTextarea.props.onChange({target: {value: "Follow B rules"}});
+    tree = render("ws-b");
+    const form = findNode(tree, n => n.type === "form");
+    await form.props.onSubmit({preventDefault() {}});
+    assert.equal(savedPayloads.length, 1);
+    assert.equal(savedPayloads[0].workspaceId, "ws-b");
+  `;
+  const result = execFileSync(process.execPath, ["-e", script], {cwd: repoRoot, encoding: "utf8"});
+  expect(result).toBe("");
 });

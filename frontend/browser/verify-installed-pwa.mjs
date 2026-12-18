@@ -49,7 +49,7 @@ try {
   await page.getByRole("heading", { name: "Gul에 로그인" }).waitFor();
   await page.getByLabel("비밀번호", { exact: true }).fill("isolated v2 acceptance password 2026");
   await page.getByRole("button", { name: "Gul에 로그인", exact: true }).click();
-  await page.getByRole("link", { name: "새 세션", exact: true }).waitFor();
+  await page.getByRole("link", { name: "받은함", exact: true }).waitFor();
 
   cdp = await context.newCDPSession(page); // Playwright's local pipe is the privileged CDP transport.
   const installability = await cdp.send("Page.getInstallabilityErrors");
@@ -68,12 +68,16 @@ try {
     context.waitForEvent("page", { timeout: 20000 }),
   ]);
   if (!launched.targetId) throw new Error("Installed PWA launch returned no target");
-  await app.getByRole("link", { name: "새 세션", exact: true }).waitFor();
+  await app.getByRole("link", { name: "받은함", exact: true }).waitFor();
   if (!await app.evaluate(() => matchMedia("(display-mode: standalone)").matches)) {
     throw new Error("Installed PWA did not launch in standalone display mode");
   }
 
-  await app.locator('a[href="/settings"]:visible').click();
+  const settingsLink = app.locator('a[href="/settings"]:visible');
+  if (!await settingsLink.count()) {
+    await app.getByRole("button", { name: "더보기", exact: true }).click();
+  }
+  await settingsLink.click();
   await app.getByRole("heading", { name: "설정", exact: true }).waitFor();
   const auth = app.waitForResponse(response => response.url().endsWith("/gul.v2.AuthService/GetSession"));
   const settings = app.waitForResponse(response => response.url().endsWith("/gul.v2.SettingsService/Get"));
@@ -96,7 +100,7 @@ try {
   await app.getByRole("heading", { name: "Gul에 로그인" }).waitFor();
   await app.reload();
   await app.getByRole("heading", { name: "Gul에 로그인" }).waitFor();
-  if (await app.getByRole("link", { name: "새 세션", exact: true }).count()) {
+  if (await app.getByRole("link", { name: "받은함", exact: true }).count()) {
     throw new Error("Installed PWA showed protected content after sign-out");
   }
 } catch (error) {

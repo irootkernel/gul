@@ -76,6 +76,8 @@ test("every area state renders a distinct attribute and copy; stop states render
   expect(copy.state.remoteHidden).toBe("이 연결에서는 Mulgae를 볼 수 없습니다. Mac에서 등록과 원격 노출을 확인하세요");
   const ready = render();
   expect(ready).toContain(`data-reviews-state="live"`);
+  expect(ready).toContain(`<h1>${copy.title}</h1>`);
+  expect(copy.title).toBe("Mulgae");
   expect(ready).not.toContain("data-reviews-area=");
   expect(ready).toContain(`data-reviews-section-state="live"`);
   for (const forbidden of [".mulgae", "mulgae://", "/v1/"]) expect(JSON.stringify(copy)).not.toContain(forbidden);

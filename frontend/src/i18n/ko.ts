@@ -389,12 +389,64 @@ export const toolRegistryCopy = {
   } as Record<string, string>,
 };
 
+export const shellCopy = {
+  brand: "Gul",
+  version: "v0.2",
+  primaryNavLabel: "주 메뉴",
+  mobileNavLabel: "하단 메뉴",
+  tabletRailLabel: "빠른 이동",
+  drawerTitle: "전체 메뉴",
+  openDrawer: "메뉴 열기",
+  closeDrawer: "메뉴 닫기",
+  moreTab: "더보기",
+  allToolsTitle: "전체 도구 및 메뉴",
+  closeSheet: "닫기",
+  commandTrigger: "빠른 이동",
+  commandShortcut: "⌘K",
+  commandTitle: "명령 팔레트",
+  commandPlaceholder: "도구, 화면, 워크스페이스 검색…",
+  commandEmpty: "일치하는 항목이 없습니다.",
+  commandClose: "닫기",
+  commandResultsLabel: "검색 결과",
+  groups: {
+    sessions: "세션·실행",
+    quality: "품질·관측",
+    knowledge: "지식·협업",
+    system: "시스템",
+  },
+  toolNames: {
+    workflows: "Podway",
+    checks: "Gaori",
+    "docs-sync": "Sanho",
+    reviews: "Mulgae",
+    resources: "Haepari",
+    usage: "Gaebokchi",
+    "handoffs-memos": "Sorage",
+    library: "Haeryong",
+  },
+  mobileTabs: {
+    inbox: "받은함",
+    sessions: "세션",
+    handoffs: "핸드오프",
+    library: "라이브러리",
+    workspaces: "파일",
+    settings: "설정",
+  },
+  globalWorkspace: "전역 워크스페이스",
+  allWorkspaces: "전체 워크스페이스",
+  toolHealthSummary: (ready: number, total: number) => `도구 ${ready}/${total} 정상`,
+  toolHealthChecking: "도구 상태 확인 중",
+  toolHealthError: "도구 상태 확인 필요",
+  toolHealthLinkLabel: "도구 등록 및 상태 보기",
+  dolgoraeDisabledShort: "Dolgorae 비활성",
+} as const;
+
 export const cockpitCopy = {
-  navigation: "콕핏 메뉴",
+  navigation: "도구 메뉴",
   areas: {
-    workflows: {label: "워크플로", toolId: "podway"},
-    checks: {label: "점검", toolId: "gaori"},
-    reviews: {label: "리뷰", toolId: "mulgae"},
+    workflows: {label: "Podway", toolId: "podway"},
+    checks: {label: "Gaori", toolId: "gaori"},
+    reviews: {label: "Mulgae", toolId: "mulgae"},
     resources: {label: "리소스", toolId: "haepari"},
     library: {label: "라이브러리", toolId: "haeryong"},
     "handoffs-memos": {label: "핸드오프·메모", toolId: "sorage"},
@@ -657,7 +709,7 @@ export const resourcesCopy = {
 };
 
 export const reviewsCopy = {
-  title: "리뷰", runs: "리뷰 실행", refresh: "다시 읽기", more: "더 보기", close: "닫기", retry: "다시 시도",
+  title: cockpitCopy.areas.reviews.label, runs: "리뷰 실행", refresh: "다시 읽기", more: "더 보기", close: "닫기", retry: "다시 시도",
   sections: {status: "상태", inspection: "검사", findings: "발견 사항", content: "내용", reasons: "근거"},
   connection: {
     idle: "연결 안 됨", connecting: "연결 중", live: "실시간", outage: "연결 장애", waiting: "다시 연결 대기",

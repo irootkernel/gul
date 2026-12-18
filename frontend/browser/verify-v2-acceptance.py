@@ -67,6 +67,42 @@ def unpack(reply):
     return json.loads(reply.split("### Result\n", 1)[1].split("\n###", 1)[0])
 
 
+def decode_registered_workspace_id(payload_b64: str, content_type: str) -> str:
+    if not payload_b64:
+        raise ValueError("Empty WorkspaceService/List payload")
+    if "json" in content_type.lower():
+        data = json.loads(base64.b64decode(payload_b64).decode("utf-8"))
+        for ws in data.get("workspaces") or []:
+            if ws.get("hidden"):
+                continue
+            ws_id = ws.get("workspaceId") or ws.get("workspace_id") or ""
+            if ws_id:
+                return ws_id
+        raise ValueError("Expected non-hidden registered workspace in JSON response")
+    proc = subprocess.run(
+        [
+            "bun",
+            "-e",
+            (
+                'import {fromBinary} from "@bufbuild/protobuf"; '
+                'import {ListWorkspacesResponseSchema} from "../api/generated/ts/gul/v2/gul_pb.ts"; '
+                'const msg = fromBinary(ListWorkspacesResponseSchema, new Uint8Array(Buffer.from(process.argv[1], "base64"))); '
+                'const ws = msg.workspaces.find((w) => !w.hidden)?.workspaceId ?? ""; '
+                'process.stdout.write(ws);'
+            ),
+            payload_b64,
+        ],
+        cwd=ROOT / "frontend",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    ws_id = proc.stdout.strip()
+    if not ws_id:
+        raise ValueError("Expected non-hidden registered workspace in protobuf response")
+    return ws_id
+
+
 COMMON = """
 if(!Array.isArray(page.__v2ExternalRequests))throw Error("external request recorder missing");
 const externalRequests=page.__v2ExternalRequests.length;
@@ -175,34 +211,45 @@ def campaign(binary, work, width, height, engine="chromium"):
                 raise
 
         # Login & verify Tab 1 Cockpit Inbox (drivers + empty approval queue)
-        run(
+        ws_payload = run(
             "page.__v2ExternalRequests=[];"
             "page.on('request',r=>{if(!r.url().startsWith(" + json.dumps(origin + "/") + "))page.__v2ExternalRequests.push(r.url())});"
             "await page.context().addInitScript({path:" + json.dumps(str(ROOT / "node_modules/axe-core/axe.min.js")) + "});"
             "await page.addInitScript(()=>{window.__v2Violations=[];document.addEventListener('securitypolicyviolation',e=>window.__v2Violations.push(e.violatedDirective));});"
             "await page.reload();"
             "await page.getByLabel('비밀번호',{exact:true}).fill('isolated v2 acceptance password 2026');"
+            "const wsListResp=page.waitForResponse(r=>r.url().endsWith('/gul.v2.WorkspaceService/List')&&r.status()===200);"
             "await page.getByRole('button',{name:'Gul에 로그인',exact:true}).click();"
             "await page.getByRole('heading',{name:'받은함',exact:true}).waitFor();"
             "await page.getByText('현재 대기 중인 승인 요청이 없습니다.',{exact:true}).waitFor();"
-            "return true;"
+            "const wsResp=await wsListResp;"
+            "return {bodyB64:(await wsResp.body()).toString('base64'),contentType:wsResp.headers()['content-type']||''};"
         )
+        registered_ws = decode_registered_workspace_id(ws_payload["bodyB64"], ws_payload["contentType"])
+        if not registered_ws:
+            raise RuntimeError("Expected registered workspace from WorkspaceService/List")
         checks.append({"scenario": "S2-cockpit-inbox", "common": run(COMMON)})
         if width < 768:
-            run("""
-                const menu=page.getByRole('button',{name:'콕핏 메뉴',exact:true});
-                const nav=page.getByRole('navigation',{name:'콕핏 메뉴',exact:true});
-                const bottom=page.locator('.read-bottom a');
-                const expected=['/','/sessions','/roles','/workspaces','/new','/settings'];
+            run(
+                "const wsId=" + json.dumps(registered_ws) + ";"
+                """
+                const more=page.getByRole('button',{name:'더보기',exact:true});
+                const sheet=page.getByRole('dialog',{name:'전체 도구 및 메뉴',exact:true});
+                const bottom=page.locator('.gul-bottom-bar a');
+                await page.waitForFunction(id=>document.querySelectorAll('.gul-bottom-bar a')[3]?.getAttribute('href')===('/cockpit/library/w/'+id), wsId);
+                const expected=['/','/sessions','/cockpit/handoffs-memos','/cockpit/library/w/'+wsId];
                 const checkBottom=async()=>{
                   if(JSON.stringify(await bottom.evaluateAll(links=>links.map(link=>link.getAttribute('href'))))!==JSON.stringify(expected))
                     throw Error('Mobile navigation changed');
                   for(const link of await bottom.all()) if(!await link.isVisible()) throw Error('Mobile link hidden');
                 };
-                await menu.click(); await nav.waitFor(); await checkBottom();
-                await menu.click(); await nav.waitFor({state:'hidden'}); await checkBottom();
-                await menu.click(); await nav.getByRole('link',{name:'점검',exact:true}).click();
-                await page.waitForURL('**/cockpit/checks');
+                await checkBottom();
+                await more.click(); await sheet.waitFor();
+                await page.keyboard.press('Escape'); await sheet.waitFor({state:'hidden'});
+                if(!await more.evaluate(el=>document.activeElement===el)) throw Error('Escape did not restore focus to More button');
+                await more.click(); await sheet.waitFor();
+                await sheet.getByRole('link',{name:'Gaori',exact:true}).click();
+                await page.waitForURL(url=>url.pathname==='/cockpit/checks'&&url.searchParams.get('workspace')===wsId);
                 await page.reload();
                 await page.getByText('Gaori를 찾을 수 없습니다',{exact:true}).waitFor();
                 await page.goBack();
@@ -212,9 +259,25 @@ def campaign(binary, work, width, height, engine="chromium"):
             """)
             checks.append({"scenario": "cockpit-mobile-navigation"})
 
+        open_nav_js = (
+            "const openNav=async name=>{"
+            "await page.locator('.gul-app').waitFor({state:'visible'});"
+            "const direct=page.getByRole('link',{name,exact:true}).first();"
+            "const more=page.getByRole('button',{name:'더보기',exact:true});"
+            "await Promise.any([direct.waitFor({state:'visible'}),more.waitFor({state:'visible'})]);"
+            "if(await direct.isVisible().catch(()=>false)){await direct.click();return 1;}"
+            "await more.click();"
+            "const sheet=page.getByRole('dialog',{name:'전체 도구 및 메뉴',exact:true});"
+            "await sheet.waitFor();"
+            "await sheet.getByRole('link',{name,exact:true}).click();"
+            "return 2;"
+            "};"
+        )
+
         # S2/S3: Create session via /new, verify first turn and explicit follow-up turn
         run(
-            "await page.getByRole('link',{name:'새 세션',exact:true}).click();"
+            open_nav_js +
+            "await openNav('새 세션');"
             "await page.getByLabel('세션 이름',{exact:true}).fill('v2 통합 검증 세션');"
             "await page.getByLabel('첫 지시사항',{exact:true}).fill('첫 번째 지시사항');"
             "await page.getByRole('button',{name:'세션 시작',exact:true}).click();"
@@ -239,7 +302,8 @@ def campaign(binary, work, width, height, engine="chromium"):
         # S5: Cross-session inline ApprovalQueue on Tab 1 (/)
         control(process, "card", Run=run_id, Kind="command")
         run(
-            "await page.getByRole('link',{name:'받은함',exact:true}).click();"
+            open_nav_js +
+            "await openNav('받은함');"
             "await page.getByRole('heading',{name:'명령 실행 확인',exact:true}).waitFor();"
             "const card=page.locator('.read-approval').filter({has:page.getByRole('heading',{name:'명령 실행 확인',exact:true})});"
             "const resp=page.waitForResponse(r=>r.url().endsWith('/gul.v2.OperatorService/ResolveInteraction'));"
@@ -252,7 +316,8 @@ def campaign(binary, work, width, height, engine="chromium"):
 
         # S6: Tab 4 Workspaces Diff & File Explorer (with H1 cache coexistence + M1 explorer check)
         run(
-            "await page.getByRole('link',{name:'파일 · Diff',exact:true}).click();"
+            open_nav_js +
+            "await openNav('파일 · Diff');"
             "await page.getByRole('heading',{name:'워크스페이스 파일 & Diff',exact:true}).waitFor();"
             "await page.getByRole('button',{name:/review\\.txt/}).first().click();"
             "await page.locator('code:visible',{hasText:'working review line'}).first().waitFor();"
@@ -265,7 +330,8 @@ def campaign(binary, work, width, height, engine="chromium"):
         # S7/S9: Spawn child specialist -> Tab 2 Session Tree & close flow
         control(process, "spawn-child", Run=run_id)
         run(
-            "await page.getByRole('link',{name:'세션 트리',exact:true}).click();"
+            open_nav_js +
+            "await openNav('세션 트리');"
             "await page.getByRole('heading',{name:'세션 트리',exact:true}).waitFor();"
             "await page.getByText('하위 1',{exact:true}).waitFor();"
             "return true;"
@@ -274,7 +340,8 @@ def campaign(binary, work, width, height, engine="chromium"):
 
         # S8/S10: Tab 3 Role Explorer & Workspace Role Authoring -> Prefill launch
         run(
-            "await page.getByRole('link',{name:'Role',exact:true}).click();"
+            open_nav_js +
+            "await openNav('Role');"
             "await page.getByRole('heading',{name:'Role 탐색기 & 편집기',exact:true}).waitFor();"
             "await page.getByRole('button',{name:/@live-reviewer/}).click();"
             "await page.getByText('Inspect changes carefully.').waitFor();"

@@ -94,7 +94,7 @@ function CreationRecovery({attempt, busy, error, recover}: {attempt: CreationAtt
 
 type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort" | "expectedProfile" | "driver" | "role" | "approvalPolicy" | "allowDelegation" | "contextRefs" | "anchorTaskId" | "anchorEpicId">;
 
-export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId, initialRoleName}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void; initialWorkspaceId?: string | undefined; initialRoleName?: string | undefined}) {
+export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId, initialRoleName, onLockChange, onWorkspaceChange}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void; initialWorkspaceId?: string | undefined; initialRoleName?: string | undefined; onLockChange?: ((locked: boolean) => void) | undefined; onWorkspaceChange?: ((workspaceId: string) => void) | undefined}) {
   const defaults = useSettings(clients);
   const profiles = useQuery({queryKey: ["settings-profiles"], queryFn: ({signal}) => clients.settings.listProfiles({}, {signal}), retry: 0});
   const resolvedDefaults = defaults.data?.resolvedDefaults;
@@ -117,6 +117,8 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
   const [recoveryError, setRecoveryError] = useState<{attemptId: string; message: string}>();
   const intent = useRef<CreateIntent | undefined>(undefined);
   const active = useRef(false);
+  const prevInitialWorkspaceRef = useRef(initialWorkspaceId);
+  const prevInitialRoleRef = useRef(initialRoleName);
   const ime = useImeSubmitGuard();
   const options = useQuery({queryKey: ["creation-workspaces"], queryFn: ({signal}) => clients.sessions.listSessions({limit: 1}, {signal}), retry: 0, staleTime: 0});
   const workspaces = options.data?.workspaces ?? [];
@@ -152,6 +154,30 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
   const visibleAttempts = creation && !attempts.some(a => a.clientAttemptId === creation.clientAttemptId) ? [creation, ...attempts] : attempts;
   const frozen = Boolean(intent.current);
   const currentCreation = frozen && visibleAttempts.some(attempt => attempt.clientAttemptId === intent.current?.clientAttemptId);
+  const locked = busy || frozen;
+
+  useEffect(() => {
+    onLockChange?.(locked);
+    return () => onLockChange?.(false);
+  }, [locked, onLockChange]);
+
+  useEffect(() => {
+    if (prevInitialWorkspaceRef.current === initialWorkspaceId) return;
+    prevInitialWorkspaceRef.current = initialWorkspaceId;
+    if (busy || frozen) return;
+    if (initialWorkspaceId !== undefined && initialWorkspaceId !== selectedWorkspace) {
+      setWorkspace(initialWorkspaceId);
+      setSelectedRole("");
+    }
+  }, [initialWorkspaceId, selectedWorkspace, busy, frozen]);
+
+  useEffect(() => {
+    if (prevInitialRoleRef.current === initialRoleName) return;
+    prevInitialRoleRef.current = initialRoleName;
+    if (busy || frozen) return;
+    prefilledRoleRef.current = false;
+    if (!initialRoleName) setSelectedRole("");
+  }, [initialRoleName, busy, frozen]);
 
   const driverModels = (activeDriver?.models ?? legacyProfile?.models ?? []).map(m => ({
     modelId: m.modelId,
@@ -316,7 +342,12 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
     {activeDriver && <p className="read-muted-text">{formatDriverName(activeDriver.driverId)}{activeDriver.cliVersion ? ` · v${activeDriver.cliVersion}` : ""}{!activeDriver.available ? ` · 사용 불가 (${activeDriver.unavailableReason || "CLI 미설치"})` : ""}</p>}
     <form className="read-form-card" onSubmit={event => void create(event)}>
       <label className="read-field">{ko.workspaceLabel}
-        <select aria-label={ko.workspaceLabel} value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => {setWorkspace(event.target.value); setSelectedRole("");}}>
+        <select aria-label={ko.workspaceLabel} value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => {
+          const nextWs = event.target.value;
+          setWorkspace(nextWs);
+          setSelectedRole("");
+          onWorkspaceChange?.(nextWs);
+        }}>
           {!workspaces.length && <option value="">{options.isPending ? ko.loading : options.isError || recencyUnavailable ? ko.readError : ko.noWorkspace}</option>}
           {(recencyUnavailable || selectionMissing) && Boolean(workspaces.length) && <option value="" disabled={selectionMissing}>작업 폴더를 선택해 주세요</option>}
           {frozen && !workspaces.some(w => w.workspaceId === workspaceId) && <option value={workspaceId}>{ko.workspaceLabel}</option>}

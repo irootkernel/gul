@@ -1,4 +1,4 @@
-import {SettingsPanel, normalizeTheme, sessionQueriesEnabled, settingsKey, useSettings} from "./settings";
+import {SettingsPanel, normalizeTheme, sessionQueriesEnabled, settingsKey, useSettings, workspacesKey} from "./settings";
 import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
 import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryStatus} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
@@ -8,12 +8,13 @@ import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObserved
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
 import {formatRoute, librarySelection, librarySelectionHash, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
-import {CockpitAreaView, CockpitNav} from "./cockpit-area";
+import {CockpitAreaView} from "./cockpit-area";
+import {AppShell} from "./components/app-shell";
+import {toolsKey, useToolHealth} from "./tool-health";
 import type {LibraryRequest} from "./platform/library-transport";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation, type RefreshConversationOptions} from "./read-cache";
 import {StreamController} from "./read-stream";
-import {toolsKey} from "./tool-health";
 import {attentionBadge} from "./platform/pwa";
 import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
 import {OperatorPanel, useOperatorStateQuery} from "./read-operator";
@@ -315,6 +316,24 @@ export function sessionReadsAllowed(settings?: {status: QueryStatus; data: Setti
   return settings?.status === "success" && sessionQueriesEnabled(settings.data);
 }
 
+export function shouldShowSessionLinks(dolgoraeEnabled: boolean): boolean {
+  return dolgoraeEnabled;
+}
+
+export function resolveActiveShellWorkspaceId(
+  route: ReadRoute,
+  selectedWorkspaceId: string,
+  workspaces: readonly {workspaceId: string; hidden?: boolean | undefined}[],
+  workspacesLoaded: boolean,
+): string {
+  const visible = workspaces.filter(w => !w.hidden);
+  const isVisible = (id: string | undefined): id is string =>
+    Boolean(id) && (!workspacesLoaded || visible.some(w => w.workspaceId === id));
+  if ("workspaceId" in route && isVisible(route.workspaceId)) return route.workspaceId;
+  if (isVisible(selectedWorkspaceId)) return selectedWorkspaceId;
+  return visible[0]?.workspaceId ?? "";
+}
+
 function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Parameters<typeof ReadApp>[0]) {
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
@@ -324,7 +343,16 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
   const [now, setNow] = useState(() => Date.now());
   const [setupDismissed, setSetupDismissed] = useState(false);
   const [libraryUnavailable, setLibraryUnavailable] = useState(false);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  const [workspaceLocked, setWorkspaceLocked] = useState(false);
   const settings = useSettings(clients);
+  const tools = useToolHealth(clients);
+  const workspacesQuery = useQuery({
+    queryKey: workspacesKey,
+    queryFn: ({signal}) => clients.workspaces.list({}, {signal}),
+    enabled: Boolean(clients.workspaces?.list),
+    retry: 0,
+  });
   const dolgoraeEnabled = sessionReadsAllowed(settings);
   const providerDisabled = settings.isSuccess && settings.data.health?.code === SettingsHealthCode.DISABLED;
   const enterToSend = settings.data?.defaults?.enterToSend ?? false;
@@ -515,46 +543,77 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     }
     setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location)); window.scrollTo?.(0, 0);
   }
+  useEffect(() => {
+    if (!workspacesQuery.isSuccess || !selectedWorkspaceId) return;
+    const visible = workspacesQuery.data?.workspaces.filter(w => !w.hidden) ?? [];
+    if (!visible.some(w => w.workspaceId === selectedWorkspaceId)) {
+      setSelectedWorkspaceId(visible[0]?.workspaceId ?? "");
+    }
+  }, [workspacesQuery.isSuccess, workspacesQuery.data, selectedWorkspaceId]);
+
+  function handleShellWorkspaceChange(workspaceId: string) {
+    if (effectiveWorkspaceDisabled) return;
+    setSelectedWorkspaceId(workspaceId);
+    setSetupDismissed(true);
+    if (route.kind === "cockpit") {
+      updateRoute({...route, workspaceId}, "push");
+    } else if (route.kind === "workspaces" || route.kind === "workspace-files") {
+      updateRoute({kind: "workspaces", workspaceId, tab: route.kind === "workspace-files" ? "files" : (route.tab ?? "changes")}, "push");
+    } else if (route.kind === "roles") {
+      updateRoute({kind: "roles", workspaceId}, "push");
+    } else if (route.kind === "new") {
+      updateRoute({kind: "new", workspaceId, ...(route.roleName ? {roleName: route.roleName} : {})}, "push");
+    }
+  }
+
+  function handleShellSelectRoute(next: ReadRoute) {
+    setSetupDismissed(true);
+    updateRoute(next, "push", true);
+    window.scrollTo?.(0, 0);
+  }
+
+  const effectiveWorkspaceDisabled = (route.kind === "roles" || route.kind === "new") && workspaceLocked;
   const sessionRoute = route.kind === "inbox" || route.kind === "sessions" || route.kind === "session" || route.kind === "new" || route.kind === "roles";
-  const showSessionLinks = settings.data?.desktop || settings.data?.health?.code !== SettingsHealthCode.DISABLED;
-  const workspacesNavActive = route.kind === "workspaces" || route.kind === "workspace-files";
-  const links = <>
-    {showSessionLinks && <>
-    <a href="/" aria-current={route.kind === "inbox" ? "page" : undefined} onClick={navigate}>{ko.inbox}</a>
-    <a href="/sessions" aria-current={route.kind === "sessions" ? "page" : undefined} onClick={navigate}>{ko.navSessionTree}</a>
-    <a href="/roles" aria-current={route.kind === "roles" ? "page" : undefined} onClick={navigate}>{ko.navRoles}</a>
-    </>}
-    <a href="/workspaces" aria-current={workspacesNavActive ? "page" : undefined} onClick={navigate}>{ko.navWorkspaces}</a>
-    {showSessionLinks && <a href="/new" aria-current={route.kind === "new" ? "page" : undefined} onClick={navigate}>{ko.newSession}</a>}
-    <a href="/settings" aria-current={route.kind === "settings" ? "page" : undefined} onClick={navigate}>{ko.settings}</a>
-  </>;
+  const showSessionLinks = shouldShowSessionLinks(dolgoraeEnabled);
   const offlineAge = !browserOnline ? formatOfflineFreshness(lastConnectedAt, now) : "";
-  return <div className="read-app" lang="ko">
-    <aside className="read-rail"><a className="read-brand" href="/" onClick={navigate}>Gul</a><nav aria-label="메뉴">{links}</nav><CockpitNav route={route} navigate={navigate} /></aside>
-    <main className="read-main">
-      <div className="read-shell-head">
-        <div className="read-connection" role="status" aria-live="polite">
-          {!browserOnline ? <><span>{ko.offline}</span>{offlineAge && <span> ({offlineAge})</span>}</> : connected ? ko.connected : ko.connecting}
-        </div>
-        <CockpitNav route={route} navigate={navigate} mobile />
-      </div>
-      {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : sessionRoute && !dolgoraeEnabled ?
-       <section className="read-list"><h1>{route.kind === "inbox" ? ko.inbox : route.kind === "sessions" ? ko.navSessionTree : route.kind === "roles" ? ko.navRoles : route.kind === "new" ? ko.newSession : ko.sessions}</h1>
-         {providerDisabled ? <p role="status">{ko.dolgoraeDisabled}</p> :
-          settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
-       </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
-       route.kind === "cockpit" ? <CockpitAreaView key={route.area} clients={clients} route={route} navigate={navigate}
-         libraryUnavailable={libraryUnavailable} libraryRequest={libraryRequest} desktop={settings.data?.desktop === true}
-         onWorkspaceChange={workspaceId => updateRoute({...route, workspaceId}, "push")} /> :
-       route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onSelect={(workspaceId, roleName) => updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace")} /> :
-       route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
-       route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
-       route.kind === "new" ? <NewSessionView key={`${route.workspaceId ?? ""}:${route.roleName ?? ""}`} clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
-       route.kind === "settings" ? <SettingsPanel clients={clients} section={route.section} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
-       <SessionList key={route.kind} inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}
-    </main>
-    <nav className="read-bottom" aria-label="메뉴">{links}</nav>
-  </div>;
+  const shellWorkspaces = workspacesQuery.data?.workspaces ?? [];
+  const activeShellWorkspaceId = resolveActiveShellWorkspaceId(
+    route,
+    selectedWorkspaceId,
+    shellWorkspaces,
+    workspacesQuery.isSuccess,
+  );
+
+  return <AppShell
+    route={route}
+    showSessionLinks={showSessionLinks}
+    browserOnline={browserOnline}
+    connected={connected}
+    offlineAge={offlineAge || undefined}
+    dolgoraeDisabled={providerDisabled}
+    workspaces={shellWorkspaces}
+    selectedWorkspaceId={activeShellWorkspaceId}
+    onWorkspaceChange={handleShellWorkspaceChange}
+    workspaceDisabled={effectiveWorkspaceDisabled}
+    tools={tools}
+    navigate={navigate}
+    onSelectRoute={handleShellSelectRoute}
+  >
+    {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : sessionRoute && !dolgoraeEnabled ?
+     <section className="read-list"><h1>{route.kind === "inbox" ? ko.inbox : route.kind === "sessions" ? ko.navSessionTree : route.kind === "roles" ? ko.navRoles : route.kind === "new" ? ko.newSession : ko.sessions}</h1>
+       {providerDisabled ? <p role="status">{ko.dolgoraeDisabled}</p> :
+        settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
+     </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
+     route.kind === "cockpit" ? <CockpitAreaView key={route.area} clients={clients} route={route} navigate={navigate}
+       libraryUnavailable={libraryUnavailable} libraryRequest={libraryRequest} desktop={settings.data?.desktop === true}
+       onWorkspaceChange={workspaceId => updateRoute({...route, workspaceId}, "push")} /> :
+     route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onLockChange={setWorkspaceLocked} onSelect={(workspaceId, roleName) => {if (workspaceId) setSelectedWorkspaceId(workspaceId); updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace");}} /> :
+     route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
+     route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
+     route.kind === "new" ? <NewSessionView key="new-session" clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onLockChange={setWorkspaceLocked} onWorkspaceChange={workspaceId => {if (effectiveWorkspaceDisabled) return; setSelectedWorkspaceId(workspaceId); updateRoute({kind: "new", ...(workspaceId ? {workspaceId} : {}), ...(route.roleName ? {roleName: route.roleName} : {})}, "replace");}} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
+     route.kind === "settings" ? <SettingsPanel clients={clients} section={route.section} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
+     <SessionList key={route.kind} inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}
+  </AppShell>;
 }
 
 function InlineError({message = ko.readError, retry}: {message?: string; retry: () => void}) {

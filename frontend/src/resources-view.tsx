@@ -1,8 +1,9 @@
-import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {ContextRefList} from "./context-refs";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {resourcesCopy as copy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -18,20 +19,10 @@ import {UntrustedText} from "./untrusted-text";
 import {isRepoRef, mapRepoRef, useWorkspaceRefs, type WorkspaceRefs} from "./workspace-refs";
 
 const healthInterval = 10_000;
-const wideQuery = "(min-width: 900px)";
 
 function focus(): CockpitFocus {
   return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
 }
-
-function subscribeWide(update: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
-const hasMedia = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
-const wideSnapshot = () => hasMedia() && window.matchMedia(wideQuery).matches;
-const noSubscription = () => () => {};
 
 /** A number from tool data renders only when it is a safe integer. */
 function Count({value}: {value: number | null}) {
@@ -358,7 +349,7 @@ export function ResourcesView({clients}: {clients: ReadClients}) {
     void join.current!.cycle(state.sections.locks.rows, state.sections.locks.observedAt, invalidation, joinWorkspaces, mapping);
   }, [anyJoinable, joinWorkspaces, state.invalidations, state.sections.locks.rows, state.sections.locks.observedAt, mapping]);
 
-  const wide = useSyncExternalStore(hasMedia() ? subscribeWide : noSubscription, wideSnapshot, () => false);
+  const wide = useWideLayout();
   const area = composeArea(health, state);
   const toolsError = tools.isError
     ? extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")

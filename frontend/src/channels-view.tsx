@@ -1,6 +1,7 @@
-import {useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore} from "react";
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {channelsCopy as copy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -31,20 +32,10 @@ import {
 } from "./channels-model";
 
 const healthInterval = 10_000;
-const wideQuery = "(min-width: 900px)";
 
 function currentFocus(): CockpitFocus {
   return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
 }
-
-function subscribeWide(update: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
-const hasMedia = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
-const wideSnapshot = () => hasMedia() && window.matchMedia(wideQuery).matches;
-const noSubscription = () => () => {};
 
 export type ChannelListStatus = "loading" | "ready" | "empty" | "unavailable" | "denied" | "incompatible" | "busy";
 export type ChannelDetailStatus = "loading" | "ready" | "targetMissing" | "unavailable" | "denied" | "incompatible" | "busy";
@@ -954,7 +945,7 @@ export function ChannelsView({
     void loadMessagesPage(curDetail.channelKey, msgFiltersRef.current, lastSeq);
   }, [loadMessagesPage]);
 
-  const wide = useSyncExternalStore(hasMedia() ? subscribeWide : noSubscription, wideSnapshot, () => false);
+  const wide = useWideLayout();
   const area = useMemo(
     () => composeChannelsArea(health, watchSnap.connection, watchSnap.streamFailure, list.status),
     [health, watchSnap.connection, watchSnap.streamFailure, list.status],

@@ -77,6 +77,18 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
         cli(directory, "open", url, "--config=" + str(config))
         cli(directory, "snapshot")
         check(directory, """
+          const openNav = async name => {
+            await page.locator('.gul-app').waitFor({state:'visible'});
+            const direct = page.getByRole('link',{name,exact:true}).first();
+            const more = page.getByRole('button',{name:'더보기',exact:true});
+            await Promise.any([direct.waitFor({state:'visible'}), more.waitFor({state:'visible'})]);
+            if (await direct.isVisible().catch(()=>false)) { await direct.click(); return 1; }
+            await more.click();
+            const sheet = page.getByRole('dialog',{name:'전체 도구 및 메뉴',exact:true});
+            await sheet.waitFor();
+            await sheet.getByRole('link',{name,exact:true}).click();
+            return 2;
+          };
           const password = 'settings fixture password 한글 😀';
           await page.getByLabel('비밀번호', {exact:true}).fill(password);
           await page.getByRole('button', {name:'비밀번호 설정',exact:true}).click();
@@ -96,7 +108,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
               result.settings.calls.complete!==1 ||
               !result.settings.setupComplete || (await page.locator('body').innerText()).includes(password))
             throw Error('S1 setup effects/password retention');
-          await page.getByRole('link',{name:'설정',exact:true}).click();
+          await openNav('설정');
           await page.getByRole('textbox', {name:'Tailnet 주소 (예: my-mac.example.ts.net)',exact:true}).fill('gul-mac.example.ts.net');
           await page.getByRole('button', {name:'연결 주소 저장',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.settings.tailnetSaved==='gul-mac.example.ts.net:443');
@@ -117,16 +129,16 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             window.fixtureSetup.unknownCreation=true;
           });
           await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
-          await page.getByRole('link',{name:'세션 트리',exact:true}).click();
+          await openNav('세션 트리');
           await page.getByRole('heading',{name:'세션 트리',exact:true}).waitFor();
-          await page.getByRole('link',{name:'새 세션',exact:true}).click();
+          await openNav('새 세션');
           await page.getByRole('heading',{name:'복구할 기존 요청',exact:true}).waitFor();
           await page.getByRole('button',{name:'결과 확인',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.recover===1);
           const recovery=await page.evaluate(() => window.fixtureSetup);
           if (recovery.recoveredKey!=='retained-original-key' || recovery.create!==0)
             throw Error('Existing unknown recovery changed key or created a Run');
-          await page.getByRole('link',{name:'설정',exact:true}).click();
+          await openNav('설정');
           await page.evaluate(() => {window.fixtureSetup.failNextLogout=true;});
           await page.getByRole('button',{name:'로그아웃',exact:true}).click();
           await page.getByRole('button',{name:'로그아웃 다시 시도',exact:true}).waitFor();
@@ -137,8 +149,20 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
         cli(directory, "goto", url + "?remote")
         cli(directory, "snapshot")
         check(directory, """
+          const openNav = async name => {
+            await page.locator('.gul-app').waitFor({state:'visible'});
+            const direct = page.getByRole('link',{name,exact:true}).first();
+            const more = page.getByRole('button',{name:'더보기',exact:true});
+            await Promise.any([direct.waitFor({state:'visible'}), more.waitFor({state:'visible'})]);
+            if (await direct.isVisible().catch(()=>false)) { await direct.click(); return 1; }
+            await more.click();
+            const sheet = page.getByRole('dialog',{name:'전체 도구 및 메뉴',exact:true});
+            await sheet.waitFor();
+            await sheet.getByRole('link',{name,exact:true}).click();
+            return 2;
+          };
           let taps=0;
-          await page.getByRole('link',{name:'설정',exact:true}).click();taps++;
+          taps+=await openNav('설정');
           const registry = page.locator('#settings-tools');
           await registry.getByText('도구 등록은 Mac의 Gul 앱에서 할 수 있습니다.', {exact:true}).waitFor();
           if (await registry.getByRole('button',{name:/편집/}).count())
@@ -147,9 +171,9 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.getByRole('button',{name:'project 열기',exact:true}).click();taps++;
           await page.getByRole('button',{name:'이 폴더를 Workspace로 추가',exact:true}).click();taps++;
           await page.waitForFunction(() => window.fixtureSetup.settings.calls.register===1);
-          if (taps!==4 || await page.getByRole('button',{name:'Mac에서 폴더 선택',exact:true}).count() ||
+          if (taps!==5 || await page.getByRole('button',{name:'Mac에서 폴더 선택',exact:true}).count() ||
               (await page.locator('body').innerText()).includes('/fixture/bin/'))
-            throw Error('Remote four-tap authority/path regression');
+            throw Error('Mobile remote tap count/authority/path regression');
           await page.evaluate(() => {window.fixtureSetup.settings.conflictNext=true;});
           await page.getByRole('combobox',{name:'추론 수준',exact:true}).selectOption('high');
           await page.getByRole('button',{name:'기본 설정 저장',exact:true}).click();
@@ -166,6 +190,14 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             throw Error('Wide overflow');
           if (await page.locator('svg[aria-label="Gul 연결 주소 QR 코드"]').count()!==1)
             throw Error('Local QR missing');
+          await openNav('받은함');
+          let desktopTaps=0;
+          desktopTaps+=await openNav('설정');
+          await page.getByRole('button',{name:'Workspace 추가',exact:true}).click();desktopTaps++;
+          await page.getByRole('button',{name:'project 열기',exact:true}).click();desktopTaps++;
+          await page.getByRole('button',{name:'이 폴더를 Workspace로 추가',exact:true}).click();desktopTaps++;
+          await page.waitForFunction(() => window.fixtureSetup.settings.calls.register===2);
+          if (desktopTaps!==4) throw Error('Desktop four-tap path regression');
         """)
         cli(directory, "goto", url + "?configured")
         cli(directory, "snapshot")
@@ -249,9 +281,9 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
               (id==='gaori' && registration.cli.handshakeArgv.join(' ')!=='version --contract --json'))
               throw Error('Desktop tool editor saved an unexpected registration');
           }
-          const menu=page.getByRole('button',{name:'콕핏 메뉴',exact:true});
-          if(await menu.isVisible()) await menu.click();
-          await page.getByRole('link',{name:'점검',exact:true}).click();
+          const more=page.getByRole('button',{name:'더보기',exact:true});
+          if(await more.isVisible()) await more.click();
+          await page.getByRole('link',{name:'Gaori',exact:true}).click();
           await page.getByText('도구는 연결되었지만 이 영역 화면은 아직 제공되지 않습니다',{exact:true}).waitFor();
           await page.evaluate(()=>{window.fixtureSetup.settings.observedTools.gaori='unavailable';});
           await page.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
@@ -410,7 +442,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           if (await tools.getByText('Dolgorae',{exact:true}).count() || await page.getByRole('switch',{name:/Dolgorae/}).count())
             throw Error('Remote Settings exposed disabled Dolgorae or its desktop switches');
         """)
-        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile reads, no duplicate create, completed-edit history, logout failure/retry, CAS draft preservation, narrow/wide layout, tool status and registry CAS, D50 setup eligibility, desktop switches, local Workspace reads and open remote health/resync/reconnect")
+        print("PASS Settings: S1, 4-tap desktop and 5-tap mobile remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile reads, no duplicate create, completed-edit history, logout failure/retry, CAS draft preservation, narrow/wide layout, tool status and registry CAS, D50 setup eligibility, desktop switches, local Workspace reads and open remote health/resync/reconnect")
         print("Evidence class: mounted Mac Chrome typed auth/provider/native-bootstrap/picker fixture; real Go route guards and provisioning are separate. No actual Wails/dialog/provider/device qualification.")
     finally:
         try:

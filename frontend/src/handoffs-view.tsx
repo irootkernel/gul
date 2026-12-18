@@ -1,7 +1,8 @@
-import {useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent} from "react";
+import {useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from "react";
 import {AuthFailure} from "./auth-client";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {useWideLayout} from "./hooks/use-wide-layout";
 import {handoffsCopy as copy, ko} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import type {CockpitFocus} from "./platform/library-transport";
@@ -37,20 +38,10 @@ import {MemoRecoveryBanner, MemosView} from "./memos-view";
 import {ChannelsView} from "./channels-view";
 
 const healthInterval = 10_000;
-const wideQuery = "(min-width: 900px)";
 
 function currentFocus(): CockpitFocus {
   return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
 }
-
-function subscribeWide(update: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", update);
-  return () => media.removeEventListener("change", update);
-}
-const hasMedia = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
-const wideSnapshot = () => hasMedia() && window.matchMedia(wideQuery).matches;
-const noSubscription = () => () => {};
 
 function projectLabel(projects: readonly SorageProjectRow[], id: string | null, slug: string | null, senderKind?: string | null): string {
   const match = projects.find(row => (id && row.project.id === id) || (slug && row.project.slug === slug));
@@ -928,7 +919,7 @@ export function HandoffsView({
     watch.current!.select(id);
   }, []);
 
-  const wide = useSyncExternalStore(hasMedia() ? subscribeWide : noSubscription, wideSnapshot, () => false);
+  const wide = useWideLayout();
   const area = useMemo(
     () => composeHandoffsArea(health, state.connection, state.failure, state.list.status),
     [health, state.connection, state.failure, state.list.status],

@@ -1,4 +1,4 @@
-import {useEffect, useState, type FormEvent, type MouseEvent} from "react";
+import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import type {RoleOption} from "../../api/generated/ts/gul/v2/gul_pb";
 import {approvalPolicyCopy, formatApprovalPolicy, formatDriverName, ko} from "./i18n/ko";
@@ -39,12 +39,14 @@ export function RolesView({
   initialWorkspaceId,
   initialRoleName,
   onSelect,
+  onLockChange,
 }: {
   clients: ReadClients;
   navigate: (event: MouseEvent<HTMLAnchorElement>) => void;
   initialWorkspaceId?: string | undefined;
   initialRoleName?: string | undefined;
   onSelect?: ((workspaceId: string, roleName: string) => void) | undefined;
+  onLockChange?: ((locked: boolean) => void) | undefined;
 }) {
   const query = useQueryClient();
   const settings = useSettings(clients);
@@ -74,6 +76,18 @@ export function RolesView({
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveError, setSaveError] = useState<{message: string; meta?: ObservedErrorMetadata | undefined} | null>(null);
   const [saveNotice, setSaveNotice] = useState("");
+  const prevInitialWorkspaceRef = useRef(initialWorkspaceId);
+  const prevInitialRoleRef = useRef(initialRoleName);
+
+  function applyWorkspaceTransition(nextWs: string) {
+    setWorkspaceId(nextWs);
+    setSelectedName("");
+    setSelectedSource("");
+    setEditorMode("closed");
+    setPolicyDowngraded(false);
+    setSaveError(null);
+    setSaveNotice("");
+  }
 
   useEffect(() => {
     if (!workspaceId && workspaces.length > 0) {
@@ -83,6 +97,28 @@ export function RolesView({
       setWorkspaceId(fallback);
     }
   }, [workspaceId, workspaces, initialWorkspaceId]);
+
+  useEffect(() => {
+    if (prevInitialWorkspaceRef.current === initialWorkspaceId) return;
+    prevInitialWorkspaceRef.current = initialWorkspaceId;
+    if (saveBusy || !initialWorkspaceId || initialWorkspaceId === workspaceId) return;
+    applyWorkspaceTransition(initialWorkspaceId);
+  }, [initialWorkspaceId, workspaceId, saveBusy]);
+
+  useEffect(() => {
+    if (prevInitialRoleRef.current === initialRoleName) return;
+    prevInitialRoleRef.current = initialRoleName;
+    if (saveBusy || editorMode !== "closed") return;
+    if (initialRoleName && initialRoleName !== selectedName) {
+      setSelectedName(initialRoleName);
+      setSelectedSource("");
+    }
+  }, [initialRoleName, selectedName, saveBusy, editorMode]);
+
+  useEffect(() => {
+    onLockChange?.(saveBusy);
+    return () => onLockChange?.(false);
+  }, [saveBusy, onLockChange]);
 
   const activeWorkspaceId = workspaces.some(w => w.workspaceId === workspaceId) ? workspaceId : (workspaces[0]?.workspaceId ?? "");
 
@@ -262,13 +298,10 @@ export function RolesView({
           <select
             aria-label={ko.workspaceLabel}
             value={activeWorkspaceId}
+            disabled={saveBusy}
             onChange={event => {
               const nextWs = event.target.value;
-              setWorkspaceId(nextWs);
-              setSelectedName("");
-              setSelectedSource("");
-              setEditorMode("closed");
-              setSaveNotice("");
+              applyWorkspaceTransition(nextWs);
               onSelect?.(nextWs, "");
             }}
           >
