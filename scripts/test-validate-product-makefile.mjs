@@ -26,6 +26,9 @@ for (const [name, mutate, pattern] of [
   ["test-unit drops release selection", source => source.replace("\t@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul\n", ""), /release command selection checks/],
   ["check drops bundle drift", source => source.replace("\t@$(MAKE) --no-print-directory frontend-check\n", ""), /check recipe drifted/],
   ["check drops API drift", source => source.replace("\t@$(MAKE) --no-print-directory api-check\n", ""), /check recipe drifted/],
+  ["test-serial drops test-sot", source => source.replace("\t@$(MAKE) --no-print-directory test-sot\n", ""), /test-serial recipe drifted/],
+  ["test-serial drops test-library-shell", source => source.replace("\t@$(MAKE) --no-print-directory test-library-shell\n", ""), /test-serial recipe drifted/],
+  ["test-serial drops test-desktop-webview", source => source.replace("\t@$(MAKE) --no-print-directory test-desktop-webview\n", ""), /test-serial recipe drifted/],
 ]) {
   assert.throws(() => validateProductMakefile(mutate(current)), pattern, name);
 }

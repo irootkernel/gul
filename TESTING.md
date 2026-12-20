@@ -7,21 +7,27 @@ Unix domain socket HTTP/1.1 JSON + SSE API (`internal/dolgoraev2`). The retired
 v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
 `provisioning-input.json` captures are preserved only on branch `legacy/v0.1-h4`.
 
-- `make test` runs `test-prepare` → `check` → `test-unit` → `test-e2e` serially
-  using the pinned toolchain (`bash scripts/with-test-go.sh`).
+- `make test` runs `test-prepare` → `check` → `test-sot` → `test-unit` → `test-e2e` →
+  `test-library-shell` → `test-desktop-webview` serially using the pinned
+  toolchain (`bash scripts/with-test-go.sh`), headless by default (set
+  `GUL_TEST_HEADED=1` to open a visible browser window or native WKWebView).
 - `make check` runs `toolchain-check`, `scripts/check-go.sh`, TypeScript
   typecheck, `frontend-check`, `api-check`, and `git diff --check`.
+- `make test-sot` runs `./scripts/check-sot.sh` and `bun scripts/test-sot.mjs`.
 - `make test-unit` runs toolchain/manifest/backup/packaging checks, `e2e/test_run.py`,
   `bun run typecheck`, `bun run test`, `go test -race ./...`, and
   `go test -race -tags release ./cmd/gul`.
 - `make test-e2e` runs `e2e/run.py` (validated via `scripts/check-scenarios.mjs`
   against `e2e/scenarios.json`) across all 5 headless-by-default Chrome browser
-  campaigns (set `GUL_TEST_HEADED=1` to open a visible browser window or native
-  WKWebView during `GUL_RUN_NATIVE_WAILS_TEST=1`):
-  `verify-settings.py`, `verify-operator.py`, `verify-session-management.py`,
-  `verify-v2-acceptance.py` (4-Tab Cockpit over real Gul HTTPS host + Dolgorae v2
-  UDS mock `./test/acceptance/v2`), and `verify-push.py` (real encrypted RFC 8291
-  Web Push + Service Worker + offline recovery).
+  campaigns (`verify-settings.py`, `verify-operator.py`,
+  `verify-session-management.py`, `verify-v2-acceptance.py` over real Gul HTTPS
+  host + Dolgorae v2 UDS mock `./test/acceptance/v2`, and `verify-push.py` real
+  encrypted RFC 8291 Web Push + Service Worker + offline recovery).
+- `make test-library-shell` runs `frontend/browser/verify-library-shell.py`
+  (headless Chrome Library shell + K10 stream/revalidation scenarios).
+- `make test-desktop-webview` runs headless `TestNativeWailsHTTPS` and (when the
+  pinned K10 binary `../.producer-packets/k10-haeryong-epic018/haeryong` is
+  present) `TestBranchBWKWebViewLiveHaeryong` under `gul_test_probe`.
 - Opt-in real-daemon E2E: `GUL_LIVE_DOLGORAE_E2E=1 GUL_LIVE_DOLGORAE_BIN=/path/to/dolgorae
   bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/host -run TestLiveGulDolgoraeV2EndToEnd`.
 

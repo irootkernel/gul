@@ -1,4 +1,4 @@
-.PHONY: app check toolchain-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-serial test-ui
+.PHONY: app check toolchain-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-serial test-ui test-library-shell test-desktop-webview test-sot
 
 app:
 	@bash scripts/package-app.sh "$(APP_OUTPUT)" "$(APP_CHANNEL)"
@@ -81,10 +81,20 @@ test:
 test-serial:
 	@$(MAKE) --no-print-directory test-prepare
 	@$(MAKE) --no-print-directory check
+	@$(MAKE) --no-print-directory test-sot
 	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN $(MAKE) --no-print-directory test-unit
 	@$(MAKE) --no-print-directory test-e2e
+	@$(MAKE) --no-print-directory test-library-shell
+	@$(MAKE) --no-print-directory test-desktop-webview
 
 
-.PHONY: test-library-shell
+test-sot:
+	@./scripts/check-sot.sh
+	@bun scripts/test-sot.mjs
+
 test-library-shell:
-	@python3 -B frontend/browser/verify-library-shell.py
+	@bash scripts/with-test-go.sh python3 -B frontend/browser/verify-library-shell.py
+
+test-desktop-webview:
+	@GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -tags gul_test_probe -count=1 -run '^TestNativeWailsHTTPS$$' ./internal/desktop
+	@if [ -f "../.producer-packets/k10-haeryong-epic018/haeryong" ]; then GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -tags gul_test_probe -count=1 -run '^TestBranchBWKWebViewLiveHaeryong$$' ./internal/desktop; else echo "SKIP TestBranchBWKWebViewLiveHaeryong (../.producer-packets/k10-haeryong-epic018/haeryong not present)"; fi
