@@ -659,6 +659,75 @@ func TestConsoleRemotePublishOutcomeOmitsResultMetadata(t *testing.T) {
 	}
 }
 
+func TestConsoleLinkedJobsContextRefsAndCancelRecovery(t *testing.T) {
+	const draftID = "10000000-0000-0000-0000-000000000021"
+	const jobID = "10000000-0000-0000-0000-000000000022"
+	key := newKey()
+	var cancels, outcomes atomic.Int32
+	jobJSON := fmt.Sprintf(`{"job_id":%q,"kind":"generation","state":"running","revision":3,"created_at":"2026-12-20T00:00:00Z","updated_at":"2026-12-20T00:01:00Z","context_refs":["aq:haeryong:draft:%s","aq:haepari:lock-request:SECRET","aq:haepari:grant:SECRET","/Users/SECRET","aq:haeryong:draft:%s"]}`,
+		jobID, draftID, draftID)
+	route, _ := consoleTestRouter(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/api/v1/jobs":
+			fmt.Fprintf(w, `{"data":{"items":[%s],"next_cursor":null},"request_id":"upstream"}`, jobJSON)
+		case "/api/v1/jobs/" + jobID + "/cancel":
+			cancels.Add(1)
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, `{"error":{"code":"UNAVAILABLE","details":{},"message":"busy","retryable":true},"request_id":"upstream"}`)
+		case "/api/v1/operations/" + key:
+			outcomes.Add(1)
+			fmt.Fprintf(w, `{"data":{"operation_id":%q,"state":"completed","original_status":200,"result_metadata":%s},"request_id":"upstream"}`, key, jobJSON)
+		default:
+			t.Errorf("unexpected native path: %s", req.URL.Path)
+			http.NotFound(w, req)
+		}
+	})
+	identity := access(Remote, time.Time{})
+	jobsRes, failure := runConsoleTest(t, route, identity, ConsoleRequest{
+		Method: "GET",
+		Path:   "/api/v1/jobs?context_ref=aq:haeryong:draft:" + draftID,
+	})
+	if failure != nil || jobsRes.Status != 200 {
+		t.Fatalf("GET /jobs failed: status=%d fail=%+v", jobsRes.Status, failure)
+	}
+	wantRef := `"context_refs":["aq:haeryong:draft:` + draftID + `"]`
+	if !strings.Contains(string(jobsRes.Data), wantRef) {
+		t.Fatalf("GET /jobs omitted filtered context_refs %s in %s", wantRef, jobsRes.Data)
+	}
+	for _, forbidden := range []string{"aq:haepari", "lock-request", "grant", "SECRET"} {
+		if strings.Contains(string(jobsRes.Data), forbidden) {
+			t.Fatalf("GET /jobs leaked %q in %s", forbidden, jobsRes.Data)
+		}
+	}
+
+	cancelReq := ConsoleRequest{
+		Method:  "POST",
+		Path:    "/api/v1/jobs/" + jobID + "/cancel",
+		Body:    json.RawMessage(`{}`),
+		Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": key},
+	}
+	if _, failure := runConsoleTest(t, route, identity, cancelReq); failure == nil || failure.Status < 500 {
+		t.Fatalf("expected 503 on initial cancel, got %+v", failure)
+	}
+	replayed, failure := runConsoleTest(t, route, identity, cancelReq)
+	if failure != nil || replayed.Status != 200 || cancels.Load() != 1 || outcomes.Load() != 1 {
+		t.Fatalf("replayed cancel failed: status=%d fail=%+v cancels=%d outcomes=%d", replayed.Status, failure, cancels.Load(), outcomes.Load())
+	}
+	if !strings.Contains(string(replayed.Data), wantRef) {
+		t.Fatalf("replayed cancel omitted filtered context_refs %s in %s", wantRef, replayed.Data)
+	}
+	for _, forbidden := range []string{"aq:haepari", "lock-request", "grant", "SECRET"} {
+		if strings.Contains(string(replayed.Data), forbidden) {
+			t.Fatalf("replayed cancel leaked %q in %s", forbidden, replayed.Data)
+		}
+	}
+
+	if _, badQuery := ParseConsole(ConsoleRequest{Method: "GET", Path: "/api/v1/jobs?context_ref=aq:haepari:lock-request:SECRET"}, identity.Ingress); badQuery == nil {
+		t.Fatal("expected private context_ref query parameter to be rejected")
+	}
+}
+
 func consoleTestRouter(t *testing.T, handler http.HandlerFunc) (*Router, *Target) {
 	t.Helper()
 	binding := haeryongRouterFixture(t, handler)

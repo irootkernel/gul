@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 )
 
 const HaeryongLibrarySchema = "haeryong.library/v1"
@@ -93,6 +95,16 @@ func validHaeryongFields(value any) bool {
 				}
 				for _, item := range items {
 					if path, ok := item.(string); !ok || !LibraryPage(path) {
+						return false
+					}
+				}
+			case "context_refs":
+				refs, ok := value.([]string)
+				if !ok || len(refs) > anchors.MaxRefs {
+					return false
+				}
+				for _, ref := range refs {
+					if !ValidPublicContextRef(ref) {
 						return false
 					}
 				}
@@ -321,19 +333,30 @@ func projectLibraryRevisit(doc object) (object, bool) {
 	return out, LibraryID(textField(doc, "document_id")) && out["value"] != nil
 }
 
-var correlationRefPattern = regexp.MustCompile(`^aq:[a-z][a-z0-9]{0,31}:[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,186}$`)
+func ValidPublicContextRef(ref string) bool {
+	if haepariUnsafe(ref) {
+		return false
+	}
+	_, err := anchors.ParseRef(ref)
+	return err == nil
+}
 
 func libraryCorrelationRefs(value any) []string {
 	items, ok := value.([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]string, 0, len(items))
+	out := make([]string, 0, min(len(items), anchors.MaxRefs))
+	seen := make(map[string]bool, anchors.MaxRefs)
 	for _, item := range items {
-		ref, ok := item.(string)
-		if !ok || !correlationRefPattern.MatchString(ref) {
-			return nil
+		if len(out) == anchors.MaxRefs {
+			break
 		}
+		ref, ok := item.(string)
+		if !ok || seen[ref] || !ValidPublicContextRef(ref) {
+			continue
+		}
+		seen[ref] = true
 		out = append(out, ref)
 	}
 	return out

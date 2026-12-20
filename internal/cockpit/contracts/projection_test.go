@@ -653,3 +653,79 @@ func TestRedactDisplayPathsAttachedToCompilerFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestHaeryongJobContextRefsFilterPrivateAndAllowValid(t *testing.T) {
+	const id = "10000000-0000-0000-0000-000000000001"
+	const id2 = "10000000-0000-0000-0000-000000000002"
+	mixedRefs := []any{
+		"aq:haeryong:draft:" + id,
+		"aq:haepari:lock-request:SECRET",
+		"aq:haepari:grant:SECRET",
+		"/Users/SECRET",
+		"aq:haeryong:draft:" + id,
+	}
+	assertJobOut := func(label string, out []byte) {
+		t.Helper()
+		text := string(out)
+		wantRefs := `"context_refs":["aq:haeryong:draft:` + id + `"]`
+		if !strings.Contains(text, wantRefs) {
+			t.Fatalf("%s omitted expected deduplicated context_refs %s in %s", label, wantRefs, text)
+		}
+		for _, forbidden := range []string{"aq:haepari", "lock-request", "grant", "SECRET"} {
+			if strings.Contains(text, forbidden) {
+				t.Fatalf("%s leaked private ref token %q in %s", label, forbidden, text)
+			}
+		}
+	}
+
+	rawJob, err := json.Marshal(object{
+		"job_id": id, "kind": "generation", "state": "running", "revision": 3,
+		"created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:05Z",
+		"context_refs": mixedRefs,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawList, err := json.Marshal(object{"next_cursor": nil, "items": []any{json.RawMessage(rawJob)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		op   string
+		body []byte
+	}{
+		{"get-jobs-id", []byte(`{"data":` + string(rawJob) + `,"request_id":"k10"}`)},
+		{"get-jobs", []byte(`{"data":` + string(rawList) + `,"request_id":"k10"}`)},
+	} {
+		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: tc.op, Profile: ProfileHaeryong, Schemas: []string{HaeryongLibrarySchema}, Remote: true}
+		decoded, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: tc.body})
+		if err != nil {
+			t.Fatalf("ProjectHaeryongLibrary decode %s: %v", tc.op, err)
+		}
+		out, err := ProjectHaeryongLibrary(decoded)
+		if err != nil {
+			t.Fatalf("ProjectHaeryongLibrary %s: %v", tc.op, err)
+		}
+		assertJobOut("invoke/"+tc.op, out)
+	}
+
+	jobDoc := object{
+		"job_id": id, "kind": "generation", "state": "running", "revision": json.Number("3"),
+		"created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:05Z",
+		"context_refs": mixedRefs,
+	}
+	for _, tc := range []struct {
+		op  string
+		doc object
+	}{
+		{"get-jobs-id", jobDoc},
+		{"post-jobs-id-cancel", jobDoc},
+		{"get-jobs", object{"next_cursor": nil, "items": []any{jobDoc}, "context_ref": id2}},
+	} {
+		out, err := ConsoleProject(tc.op, id, "", tc.doc)
+		if err != nil {
+			t.Fatalf("ConsoleProject %s: %v", tc.op, err)
+		}
+		assertJobOut("console/"+tc.op, out)
+	}
+}

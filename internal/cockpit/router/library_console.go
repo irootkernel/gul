@@ -256,7 +256,7 @@ func validConsoleQuery(row consoleRow, query map[string]string) bool {
 				return false
 			}
 		case "context_ref":
-			if value == "" || len(value) > 256 || !contracts.ConsoleToken(strings.ReplaceAll(value, ":", "_"), 256) {
+			if !contracts.ValidPublicContextRef(value) {
 				return false
 			}
 		case "page", "page_path":

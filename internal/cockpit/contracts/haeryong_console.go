@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 )
 
 const ConsoleRendererReason = "renderer_unavailable"
@@ -517,6 +519,16 @@ func consoleFields(value any) bool {
 				}
 			case "reader_url", "files_url":
 				// These URLs are emitted only by the checked constructors above.
+			case "context_refs":
+				refs, ok := value.([]string)
+				if !ok || len(refs) > anchors.MaxRefs {
+					return false
+				}
+				for _, ref := range refs {
+					if !ValidPublicContextRef(ref) {
+						return false
+					}
+				}
 			default:
 				if !consoleFields(value) {
 					return false
