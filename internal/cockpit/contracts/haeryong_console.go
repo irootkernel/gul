@@ -435,6 +435,8 @@ func ConsoleProject(operation, target, parent string, doc map[string]any) (json.
 			ok = ok && out["document_id"] == target
 		case "library-version":
 			ok = ok && out["version_id"] == target && ConsoleUUID(textField(out, "document_id"))
+		case "operation-outcome":
+			ok = ok && out["operation_id"] == target
 		case "library-versions":
 			if rows, _ := out["items"].([]any); ok {
 				for _, row := range rows {

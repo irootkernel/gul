@@ -591,6 +591,74 @@ func TestConsoleAttemptExpiryPrunesRecords(t *testing.T) {
 	}
 }
 
+func TestConsoleRemotePublishOutcomeOmitsResultMetadata(t *testing.T) {
+	const draftID = "10000000-0000-0000-0000-000000000011"
+	const projectID = "10000000-0000-0000-0000-000000000012"
+	const docID = "10000000-0000-0000-0000-000000000013"
+	const pubVerID = "10000000-0000-0000-0000-000000000014"
+	key := newKey()
+	var writes, outcomes atomic.Int32
+	route, _ := consoleTestRouter(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/api/v1/drafts/" + draftID + "/publish":
+			writes.Add(1)
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, `{"error":{"code":"UNAVAILABLE","details":{},"message":"busy","retryable":true},"request_id":"upstream"}`)
+		case "/api/v1/operations/" + key:
+			outcomes.Add(1)
+			fmt.Fprintf(w, `{"data":{"operation_id":%q,"state":"completed","original_status":200,"job_id":null,"result_ref":"/local/secret","result_metadata":{"draft_id":%q,"project_id":%q,"document_id":%q,"base_version_id":null,"published_version_id":%q,"state":"published","revision":2,"etag":"\"draft-2\"","created_at":"2026-12-20T00:00:00Z","updated_at":"2026-12-20T00:01:00Z","candidate_origin":"owner_replacement","title":"Published","default_page":"index.html","failure_reason":"/Users/SECRET","payload_sha256":"%s"}},"request_id":"upstream"}`,
+				key, draftID, projectID, docID, pubVerID, strings.Repeat("a", 64))
+		default:
+			t.Errorf("unexpected native path: %s", req.URL.Path)
+			http.NotFound(w, req)
+		}
+	})
+	identity := access(Remote, time.Time{})
+	publishReq := ConsoleRequest{
+		Method:  "POST",
+		Path:    "/api/v1/drafts/" + draftID + "/publish",
+		Body:    json.RawMessage(`{}`),
+		Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": key, "If-Match": `"draft-1"`},
+	}
+	if _, failure := runConsoleTest(t, route, identity, publishReq); failure == nil || failure.Status < 500 {
+		t.Fatalf("expected 503 failure on first publish, got %+v", failure)
+	}
+	receipt, failure := runConsoleTest(t, route, identity, ConsoleRequest{Method: "GET", Path: "/api/v1/operations/" + key})
+	if failure != nil || receipt.Status != 200 || len(receipt.Header) != 0 {
+		t.Fatalf("unexpected operation-outcome receipt: status=%d hdr=%v fail=%+v", receipt.Status, receipt.Header, failure)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(receipt.Data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	allowed := map[string]bool{"operation_id": true, "state": true, "original_status": true, "job_id": true}
+	for k := range fields {
+		if !allowed[k] {
+			t.Fatalf("external operation-outcome returned disallowed field %q in %s", k, receipt.Data)
+		}
+	}
+	receiptText := string(receipt.Data)
+	for _, forbidden := range []string{"result_metadata", "result_ref", "published_version_id", pubVerID, "SECRET", "operation_url"} {
+		if strings.Contains(receiptText, forbidden) {
+			t.Fatalf("external operation-outcome leaked %q in %s", forbidden, receiptText)
+		}
+	}
+	replayed, failure := runConsoleTest(t, route, identity, publishReq)
+	if failure != nil || replayed.Status != 200 || writes.Load() != 1 || outcomes.Load() != 2 {
+		t.Fatalf("replayed publish failed: status=%d fail=%+v writes=%d outcomes=%d", replayed.Status, failure, writes.Load(), outcomes.Load())
+	}
+	replayText := string(replayed.Data)
+	if !strings.Contains(replayText, `"published_version_id":"`+pubVerID+`"`) {
+		t.Fatalf("replayed publish omitted published_version_id: %s", replayText)
+	}
+	for _, forbidden := range []string{"SECRET", "failure_reason", "payload_sha256"} {
+		if strings.Contains(replayText, forbidden) {
+			t.Fatalf("replayed publish leaked %q in %s", forbidden, replayText)
+		}
+	}
+}
+
 func consoleTestRouter(t *testing.T, handler http.HandlerFunc) (*Router, *Target) {
 	t.Helper()
 	binding := haeryongRouterFixture(t, handler)

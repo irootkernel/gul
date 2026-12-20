@@ -545,13 +545,17 @@ func (r *Router) Console(ctx context.Context, access Access, call ConsoleCall) (
 		}
 	}
 	if row.id == "operation-outcome" {
-		return c.consoleOutcome(ctx, identity, input.Arguments.Params["operation_id"], attempt)
+		outcome, failure := c.readConsoleOutcome(ctx, identity, input.Arguments.Params["operation_id"], attempt)
+		if failure != nil {
+			return Result{}, failure
+		}
+		return Result{Status: 200, Data: outcome.PublicData}, nil
 	}
 	if attempt != nil && !first {
 		if attempt.failure != nil && attempt.failure.Status < 500 && row.id != "patch-annotations-id" {
 			return Result{}, attempt.failure
 		}
-		outcome, failure := c.consoleOutcome(ctx, identity, input.Key, attempt)
+		outcome, failure := c.readConsoleOutcome(ctx, identity, input.Key, attempt)
 		if failure != nil {
 			if noteOutcomeNotFound(row.id, failure) {
 				// Keep the original binding, target and key. Only the native
@@ -561,26 +565,18 @@ func (r *Router) Console(ctx context.Context, access Access, call ConsoleCall) (
 			}
 			return Result{}, failure
 		}
-		data, err := contracts.RequestObject(outcome.Data)
-		if err != nil {
-			return Result{}, outcomeUnknown()
-		}
-		switch data["state"] {
+		switch outcome.State {
 		case "completed":
-			raw, err := json.Marshal(data["result_metadata"])
-			if err != nil {
-				return Result{}, outcomeUnknown()
-			}
-			status, valid := consoleOriginalStatus(row, "completed", data["original_status"])
-			if !valid {
+			status := outcome.OriginalStatus
+			if status == 0 {
 				return Result{}, invalidToolResponse()
 			}
 			if status == http.StatusAccepted {
 				status = http.StatusOK // The recovery read returned a terminal job, not an acceptance receipt.
 			}
-			return Result{Status: status, Data: raw, Header: outcome.Header}, nil
+			return Result{Status: status, Data: outcome.Metadata, Header: outcome.Header}, nil
 		case "accepted", "pending", "reconciling":
-			return Result{Status: 202, Data: outcome.Data}, nil
+			return Result{Status: 202, Data: outcome.PublicData}, nil
 		default:
 			return Result{}, outcomeUnknown()
 		}
@@ -840,70 +836,82 @@ func operationOutcomeNotFound(operation string, failure *Failure) bool {
 		(operation == "post-versions-id-annotations" || operation == "post-drafts-id-publish" || operation == "post-drafts-id-reject")
 }
 
-func (c invocation) consoleOutcome(ctx context.Context, identity Identity, key string, attempt *consoleAttempt) (Result, *Failure) {
+type consoleOutcomeResult struct {
+	State          string
+	OriginalStatus int
+	PublicData     json.RawMessage
+	Metadata       json.RawMessage
+	Header         http.Header
+}
+
+func (c invocation) readConsoleOutcome(ctx context.Context, identity Identity, key string, attempt *consoleAttempt) (consoleOutcomeResult, *Failure) {
 	doc, _, failure := c.consoleNativeRead(ctx, identity, "operation-outcome", key)
 	if failure != nil {
 		if operationOutcomeNotFound(attempt.intent.op, failure) {
-			return Result{}, failure
+			return consoleOutcomeResult{}, failure
 		}
-		return Result{}, outcomeUnknown()
+		return consoleOutcomeResult{}, outcomeUnknown()
 	}
 	state := consoleString(doc, "state")
 	if doc["operation_id"] != key || !slices.Contains([]string{"accepted", "pending", "completed", "failed", "reconciling"}, state) {
-		return Result{}, invalidToolResponse()
+		return consoleOutcomeResult{}, invalidToolResponse()
 	}
-	out := map[string]any{"operation_id": key, "state": state, "operation_url": "/api/v1/operations/" + key}
 	status, valid := consoleOriginalStatus(consoleRowByID(attempt.intent.op), state, doc["original_status"])
 	if !valid {
-		return Result{}, invalidToolResponse()
+		return consoleOutcomeResult{}, invalidToolResponse()
 	}
-	if status != 0 {
-		out["original_status"] = status
+	publicData, err := contracts.ConsoleProject("operation-outcome", key, "", doc)
+	if err != nil {
+		return consoleOutcomeResult{}, invalidToolResponse()
 	}
-	headers := make(http.Header)
+	out := consoleOutcomeResult{
+		State:          state,
+		OriginalStatus: status,
+		PublicData:     publicData,
+		Header:         make(http.Header),
+	}
 	if state == "completed" {
 		metadata, ok := doc["result_metadata"].(map[string]any)
 		if attempt.intent.op == "post-jobs-id-cancel" {
 			if id, present := metadata["job_id"]; present && id != attempt.intent.target {
-				return Result{}, invalidToolResponse()
+				return consoleOutcomeResult{}, invalidToolResponse()
 			}
 			if _, full := metadata["kind"]; !full {
 				metadata, _, failure = c.consoleNativeRead(ctx, identity, "get-jobs-id", attempt.intent.target)
 				if failure != nil {
-					return Result{}, failure
+					return consoleOutcomeResult{}, failure
 				}
 				ok = true
 			}
 		}
 		if !ok {
-			return Result{}, outcomeUnknown()
+			return consoleOutcomeResult{}, outcomeUnknown()
 		}
 		if attempt.intent.op == "patch-annotations-id" || attempt.intent.op == "post-versions-id-annotations" {
 			id := consoleString(metadata, "annotation_id")
 			if !contracts.ConsoleUUID(id) || attempt.intent.op == "patch-annotations-id" && id != attempt.intent.target {
-				return Result{}, invalidToolResponse()
+				return consoleOutcomeResult{}, invalidToolResponse()
 			}
 			live, tag, failure := c.consoleNativeRead(ctx, identity, "get-annotations-id", id)
 			if failure != nil {
-				return Result{}, outcomeUnknown()
+				return consoleOutcomeResult{}, outcomeUnknown()
 			}
 			if live["annotation_id"] != id || !contracts.ConsoleNoteEditable(live) || tag == "" || tag != live["etag"] {
-				return Result{}, fail(409, "PROTECTED_NOTE", contracts.ActionDenied)
+				return consoleOutcomeResult{}, fail(409, "PROTECTED_NOTE", contracts.ActionDenied)
 			}
 			if tag != metadata["etag"] {
-				return Result{}, outcomeUnknown()
+				return consoleOutcomeResult{}, outcomeUnknown()
 			}
 			metadata = live
-			headers.Set("ETag", tag)
+			out.Header.Set("ETag", tag)
 		}
 		projected, err := contracts.ConsoleProject(attempt.intent.op, attempt.intent.target, attempt.parent, metadata)
 		if err != nil {
-			return Result{}, invalidToolResponse()
+			return consoleOutcomeResult{}, invalidToolResponse()
 		}
-		out["result_metadata"] = projected
+		out.Metadata = projected
 	}
-	raw, _ := json.Marshal(out)
-	return Result{Status: 200, Data: raw, Header: headers}, nil
+	return out, nil
 }
 
 func (r *Router) ConsoleScope(ctx context.Context, access Access, workspace string) *Failure {

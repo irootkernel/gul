@@ -75,7 +75,7 @@ export function LibraryNotes({client, version, document, register, onDelete}: {
 
   async function reconcileCreate({key}: PendingNote) {
     const [receipt,current] = await Promise.allSettled([
-      client.read<{operation_id: string; state: string; result_metadata?: ConsoleNote}>("/operations/"+key),
+      client.read<{operation_id: string; state: string; original_status?: number; job_id?: string | null}>("/operations/"+key),
       load(),
     ]);
     const notDelivered = current.status === "fulfilled" && receipt.status === "rejected" &&
@@ -86,15 +86,11 @@ export function LibraryNotes({client, version, document, register, onDelete}: {
         setError(copy.notesFailed);
         return;
       }
-      const id = receipt.value.result_metadata?.annotation_id;
-      if (receipt.value.state === "completed" && k2Id(id) && current.status === "fulfilled") {
-        const note = current.value.items.find(row => row.annotation_id === id) ??
-          await client.read<ConsoleNote>(notePath(id)).catch(() => undefined);
-        if (note?.annotation_id === id && note.document_id === document && note.anchor?.version_id === version) {
-          setPendingCreate(undefined);
-          setDraft("");
-          return;
-        }
+      if (receipt.value.state === "completed" && current.status === "fulfilled") {
+        setPendingCreate(undefined);
+        setError("");
+        setDraft("");
+        return;
       }
     }
     setError(copy.writeUncertain);
