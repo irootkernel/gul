@@ -170,7 +170,7 @@ func (b *BrowserBoundary) LibraryConsole(routes *router.Router, events *fanin.Br
 			fail(403, "DENIED", contracts.ActionDenied)
 			return
 		}
-		if err := b.chargeProduct(ctx, call.Read()); err != nil {
+		if err := b.chargeProduct(ctx, call.Read() || r.URL.Path == LibrarySavePositionPath); err != nil {
 			fail(429, "BUSY", contracts.ActionRetry)
 			return
 		}

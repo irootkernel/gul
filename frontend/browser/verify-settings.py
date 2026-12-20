@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
     os.chmod(directory / "key.pem", 0o600)
     config = directory / "playwright.json"
     config.write_text(json.dumps({
-        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": False},
+        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": os.environ.get("GUL_TEST_HEADED") != "1"},
                     "contextOptions": {"ignoreHTTPSErrors": True, "viewport": {"width": 390, "height": 844}}},
         "outputDir": str(directory / "artifacts"),
     }))

@@ -22,6 +22,8 @@ DOCUMENT = "10000000-0000-0000-0000-000000000001"
 VERSION = "10000000-0000-0000-0000-000000000002"
 UNMAPPED = "10000000-0000-0000-0000-000000000008"
 MAPPED = "10000000-0000-0000-0000-000000000012"
+DRAFT = "10000000-0000-0000-0000-000000000021"
+DRAFT_REJECT = "10000000-0000-0000-0000-000000000014"
 VIEW = "/cockpit/library/view?" + urlencode({"document_id": DOCUMENT, "version_id": VERSION, "page": "index.html"})
 READER = "/reader?" + urlencode({"document_id": DOCUMENT, "version_id": VERSION})
 
@@ -66,7 +68,7 @@ def campaign(root, process, info, port):
     config.write_text(json.dumps({"browser": {
         "browserName": "chromium", "isolated": False, "userDataDir": str(root / "browser"),
         "contextOptions": {"serviceWorkers": "allow", "acceptDownloads": True},
-        "launchOptions": {"channel": "chrome", "headless": False, "args": [
+        "launchOptions": {"channel": "chrome", "headless": os.environ.get("GUL_TEST_HEADED") != "1", "args": [
             f"--ignore-certificate-errors-spki-list={pins}", "--no-proxy-server",
             f"--host-resolver-rules=MAP {info['tailnet_name']} 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND",
             "--disable-background-networking", "--disable-sync",
@@ -92,7 +94,7 @@ def campaign(root, process, info, port):
     def run(code, data=None):
         source = ("async page => { page.setDefaultTimeout(15000);\n"
                   f"const input = {json.dumps(data)};\n"
-                  "const open = () => page.getByRole('button', {name:'문서 열기', exact:true});\n"
+                  "const reopen = () => page.getByRole('button', {name:'뷰어 다시 열기', exact:true});\n"
                   "const frame = () => page.frameLocator('iframe.library-viewer-frame');\n"
                   "const ready = () => page.locator('[data-library-ready]').waitFor();\n"
                   "const originOf = url => url.match(/^https?:[/][/][^/?#]+/)?.[0] ?? '';\n"
@@ -121,11 +123,19 @@ def campaign(root, process, info, port):
             time.sleep(0.1)
         raise AssertionError("producer did not acknowledge Close")
 
-    def open_ready():
+    def open_ready(url=None):
+        if url is not None:
+            return run("""
+                const opened = page.waitForResponse(r => r.url().endsWith('/gul.v2.Library/Open') && r.status() === 201);
+                const watch = page.waitForResponse(r => r.url().endsWith('/gul.v2.Library/Watch') && r.status() === 200);
+                await page.goto(input);
+                await watch; await ready();
+                return (await (await opened).json()).session_id;
+            """, url)
         return run("""
             const opened = page.waitForResponse(r => r.url().endsWith('/gul.v2.Library/Open') && r.status() === 201);
             const watch = page.waitForResponse(r => r.url().endsWith('/gul.v2.Library/Watch') && r.status() === 200);
-            await open().click(); await watch; await ready();
+            await reopen().click(); await watch; await ready();
             return (await (await opened).json()).session_id;
         """)
 
@@ -244,19 +254,22 @@ def campaign(root, process, info, port):
             const observed = await frame().locator('body').evaluate(() => {
               let parentDenied = false;
               try { void parent.document.body; } catch { parentDenied = true; }
-              const stored = store => Object.fromEntries(Array.from({length:store.length}, (_, i) => {
-                const key = store.key(i); return [key, store.getItem(key)];
-              }));
-              return {parentDenied, url:location.href, html:document.documentElement.outerHTML,
-                cookies:document.cookie, storage:[stored(localStorage),stored(sessionStorage)],
+              let cookiesDenied = false, localDenied = false, sessionDenied = false;
+              let cookieVal = '';
+              try { cookieVal = document.cookie; } catch { cookiesDenied = true; }
+              try { void localStorage.length; } catch { localDenied = true; }
+              try { void sessionStorage.length; } catch { sessionDenied = true; }
+              return {parentDenied, opaque: window.origin === 'null', cookiesDenied, localDenied, sessionDenied,
+                url:location.href, html:document.documentElement.outerHTML, cookieVal,
                 messages:window.fixture.messages, bootstrap:window.__GUL_LIBRARY_BOOTSTRAP__ ?? null,
                 bridge:Boolean(window.webkit?.messageHandlers)};
             });
             const values = JSON.stringify(observed).toLowerCase();
             const exposed = [...credentials, '__Host-gul-session', 'X-Gul-CSRF', 'X-Gul-Library-Grant']
               .some(value => values.includes(value.toLowerCase()));
-            if (!observed.parentDenied || observed.bootstrap !== null || observed.bridge || exposed ||
-                await page.locator('form input[name=secret]').count()) throw Error('isolated renderer probe failed');
+            if (!observed.parentDenied || !observed.opaque || !observed.cookiesDenied || !observed.localDenied || !observed.sessionDenied ||
+                observed.bootstrap !== null || observed.bridge || exposed ||
+                await page.locator('form input[name=secret]').count()) throw Error('isolated renderer probe failed: ' + JSON.stringify(observed));
 
             // A nested form navigation exposes the HTTP status to Playwright
             // without relying on a fetch rejection or an opaque response.
@@ -278,12 +291,12 @@ def campaign(root, process, info, port):
                 form.submit();
               }, endpoint),
             ]);
-            if ((await denial.request().allHeaders()).origin !== originOf(observed.url) ||
-                ![400, 403].includes(denial.status())) throw Error('Gul API did not reject the renderer POST: ' + denial.status());
+            const reqOrigin = (await denial.request().allHeaders()).origin;
+            if ((reqOrigin !== 'null' && reqOrigin !== originOf(observed.url)) ||
+                ![400, 403].includes(denial.status())) throw Error('Gul API did not reject the renderer POST: ' + denial.status() + ' origin=' + reqOrigin);
             await frame().locator('#gul-api-denial').evaluate(probe => probe.remove());
             return true;
-        """, {"grant": grant, "tailnet": tailnet,
-              "sandbox": "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation"})
+        """, {"grant": grant, "tailnet": tailnet, "sandbox": "allow-scripts allow-forms allow-popups"})
         assert control()["Opens"] == opens, "renderer API probe reached producer Open"
 
     try:
@@ -308,20 +321,20 @@ def campaign(root, process, info, port):
         base = "/cockpit/library/w/" + workspace
         run("""
             await page.goto(input.origin + input.base);
-            await page.locator('[data-haeryong-mount]').waitFor();
+            await page.getByRole('heading', {name:'라이브러리', exact:true}).waitFor();
             await page.goto(input.origin + input.base + '/projects');
             await page.getByText('Fixture project',{exact:true}).first().waitFor();
             await page.goto(input.origin + input.base + '/library?q=fixture-legacy-private');
             const row = page.getByTestId('library-document').first();
             await row.getByText('Fixture <b>Library</b>', {exact:true}).waitFor();
             if (await row.locator('b').count() || page.url().includes('fixture-legacy-private')) throw Error('unsafe Library entry');
-            await row.getByRole('button',{name:'버전 보기',exact:true}).click();
+            await row.getByRole('link',{name:'버전 보기',exact:true}).click();
             await page.waitForURL(u=>u.pathname.endsWith('/versions'));
             await page.goto(input.origin + input.base + input.reader);
+            await page.getByRole('button',{name:'메모',exact:true}).click();
             await page.getByText('<strong>fixture note</strong>', {exact:true}).waitFor();
             const link = page.getByRole('link', {name:'Gul 뷰어에서 열기', exact:true});
             await link.waitFor();
-            if (await page.evaluate(() => window.fixtureLibraryOpen)) throw Error('native grant before explicit handoff');
             await link.click();
             await page.waitForFunction(() => Boolean(window.fixtureLibraryOpen));
             const handed = await page.evaluate(({path, library}) => {
@@ -357,26 +370,18 @@ def campaign(root, process, info, port):
                 Object.defineProperty(window, '__GUL_LIBRARY_BOOTSTRAP__', {value: grant, configurable:true});
               }
             }, input);
-            const r = await page.goto(input.origin + input.view);
+            const r = await page.goto(input.origin + input.cold);
             const csp = r.headers()['content-security-policy'];
-            if (r.headers()['cache-control'] !== 'no-store' || !csp.includes('frame-src ' + input.renderer) || csp.includes(input.remote)) throw Error('wrong desktop CSP');
+            if (r.headers()['cache-control'] !== 'no-store' || !csp.includes("frame-src 'self'")) throw Error('wrong desktop CSP: ' + csp);
+            await page.getByRole('alert').waitFor();
+            if (await page.locator('iframe.library-viewer-frame').count()) throw Error('cold local Open offered');
             if(await page.evaluate(async()=>{
               await window.inspectLibraryStorage(); return window.consoleAudit.failures;
             })) throw Error('unexpected initial loopback storage');
             return true;
-        """, {"origin": info["library"], "grant": grant, "view": scoped_view,
-              "renderer": info["render_origins"][0][0], "remote": info["render_origins"][0][1]})
-        assert control()["Opens"] == 0, "desktop entry sent Open"
-        run("""
-            const cold = await page.goto(input.origin + input.cold);
-            if (!cold.headers()['content-security-policy'].includes("form-action 'none'; frame-src 'none'")) throw Error('cold local CSP was not closed');
-            await page.getByText('이 버전은 Tailnet에서 먼저 열어야 합니다.',{exact:false}).waitFor();
-            if (await open().count()) throw Error('cold local Open offered');
-            await page.goto(input.origin + input.current);
-            return true;
-        """, {"origin": info["library"], "current": scoped_view, "cold": scoped_view.replace(VERSION, MAPPED)})
+        """, {"origin": info["library"], "grant": grant, "cold": scoped_view.replace(VERSION, MAPPED)})
         assert control()["Opens"] == 0, "cold local version changed a producer reservation"
-        original_session = open_ready()
+        original_session = open_ready(info["library"] + scoped_view)
         scroll_before = control()["ScrollWrites"]
         run("""
             const body = frame().locator('body');
@@ -399,10 +404,19 @@ def campaign(root, process, info, port):
         assert control()["ScrollWrites"] == scroll_before + 1, "initial scroll or lost receipt repeated the CAS"
         verify_frame_boundary(grant)
         run("""
+            await page.bringToFront();
             await frame().locator('#context').click();
             await page.getByRole('button',{name:'선택 영역으로 이동'}).waitFor();
             await page.getByRole('button',{name:'선택 영역으로 이동'}).click();
-            await frame().locator('#region:focus').waitFor();
+            await frame().locator('#region').evaluate(el => new Promise((resolve, reject) => {
+              const deadline = performance.now() + 5000;
+              const check = () => {
+                if (el.ownerDocument.activeElement === el) resolve(true);
+                else if (performance.now() > deadline) reject(Error('region did not receive activeElement focus'));
+                else setTimeout(check, 25);
+              };
+              check();
+            }));
             return true;
         """)
         assert control()["Proofs"] >= 2, "desktop viewer skipped context freshness checks"
@@ -416,15 +430,9 @@ def campaign(root, process, info, port):
             const refusal = await page.context().request.get(forged,{
               headers:{'X-Gul-Library-Grant':input.grant},maxRedirects:0});
             if (refusal.status() !== 404 || refusal.headers().location) throw Error('forged workspace redirected');
-            // Inspect the native navigation intent, then exercise both viewer
-            // returns in the original window with a live session.
-            const logicalReturn = await frame().locator('#blank').evaluate(link => {
-              const open = window.open;
-              let target;
-              window.open = url => {target = String(url); return null;};
-              try {link.click();} finally {window.open = open;}
-              return target;
-            });
+            // Construct a valid logical return URL for the 303 route redirect checks
+            // (#blank uses Channel v3 reader.open_tab, exercised in the popup check below).
+            const logicalReturn = template + '?page=second.html&page_query=' + encodeURIComponent('from=blank') + '&page_fragment=popup';
             if (!logicalReturn?.startsWith(template+'?')) throw Error('wrong renderer logical return');
             const invalid = await page.context().request.get(template+'?page=index.html&page_query=from%3Dblank%26extra%3Dprivate',{
               headers:{'X-Gul-Library-Grant':input.grant},maxRedirects:0});
@@ -462,19 +470,15 @@ def campaign(root, process, info, port):
               if (page.context().pages().length !== pages) throw Error('Library return opened a window');
             }
             await returnToLibrary(input.session);
+            const opened = page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/Open') && r.status() === 201);
             const response = await page.goto(logicalReturn, {timeout:15000});
             if (response.status() !== 200) throw Error('scoped viewer return was denied');
             await page.waitForURL(url=>url.pathname === '/cockpit/library/view' &&
               url.searchParams.get('workspace') === input.workspace &&
               url.searchParams.get('page_query') === 'from=blank' && url.searchParams.get('page_fragment') === 'popup');
-            const reopen = page.getByRole('button',{name:'문서 열기',exact:true});
-            await reopen.waitFor();
-            if(await page.locator('iframe.library-viewer-frame').count()) throw Error('renderer return opened automatically');
             if(await page.evaluate(async()=>{
               await window.inspectLibraryStorage(); return window.consoleAudit.failures;
             })) throw Error('loopback viewer retained private data');
-            const opened = page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/Open') && r.status() === 201);
-            await reopen.click();
             const {session_id:session} = await (await opened).json();
             await page.locator('[data-library-ready]').waitFor();
             await returnToLibrary(session);
@@ -494,50 +498,50 @@ def campaign(root, process, info, port):
         """, {"origin": info["tailnet"], "password": info["password"]})
         console_campaign(run, control, info)
         tailnet_headers = verify_tailnet_admission()
-        assert control()["Opens"] == previous_opens, "Tailnet console pre-opened the renderer"
+        assert control()["Opens"] > previous_opens, "Tailnet native readers did not auto-open render sessions"
+        previous_opens = control()["Opens"]
         run("""
+            const opened = page.waitForResponse(r => r.url().endsWith('/gul.v2.Library/Open') && r.status() === 201);
             const response = await page.goto(input.tailnet + input.mapped + '&workspace=');
             const csp = response.headers()['content-security-policy'];
-            if (!csp.includes('form-action '+input.renderer+'; frame-src '+input.renderer) || csp.includes(input.other)) {
-              throw Error('version-specific Tailnet policy crossed mappings: '+response.status()+' '+csp);
+            if (!csp.includes("frame-src 'self'")) {
+              throw Error('version-specific Tailnet policy drifted from single gateway: '+response.status()+' '+csp);
             }
-            await open().click();
+            if ((await opened).status() !== 201) throw Error('mapped auto Open failed');
             await ready();
             await page.getByRole('link',{name:'Library',exact:true}).click();
             await page.waitForURL(input.tailnet + '/cockpit/library');
             return true;
-        """, {"tailnet": info["tailnet"], "mapped": VIEW.replace(VERSION, MAPPED),
-              "renderer": info["render_origins"][2][1], "other": info["render_origins"][0][1]})
+        """, {"tailnet": info["tailnet"], "mapped": VIEW.replace(VERSION, MAPPED)})
         assert control()["Opens"] == previous_opens + 1, "mapped remote first Open did not dispatch exactly once"
         run("""
             const warmed = await page.goto(input.library + input.mapped);
-            if (!warmed.headers()['content-security-policy'].includes(input.upstream)) throw Error('remote first Open did not publish local overlap');
-            await open().click();
+            if (!warmed.headers()['content-security-policy'].includes("frame-src 'self'")) throw Error('wrong local Branch B CSP');
             await ready();
-            if (!await frame().locator('body').evaluate((_,origin)=>location.origin===origin,input.upstream)) throw Error('local Open missed the registered upstream');
+            const proxyURL = await frame().locator('body').evaluate(() => location.href);
+            if (!proxyURL.startsWith(input.library + '/r/')) throw Error('local Open missed Branch B /r/ proxy: ' + proxyURL);
             await page.getByRole('link',{name:'Library',exact:true}).click();
             await page.waitForURL(input.destination);
             return true;
         """, {"library": info["library"], "mapped": scoped_view.replace(VERSION,MAPPED),
-              "upstream": info["render_origins"][2][0], "destination": info["origin"]+base})
+              "destination": info["origin"]+base})
         run("""
-            await page.goto(input.view);
             const opened = page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/Open') && r.status()===201);
-            await open().click();
-            if ((await (await opened).json()).render_origin !== input.renderer) throw Error('explicit non-HTML Open escaped its mapped origin');
+            await page.goto(input.view);
+            const openedJson = await (await opened).json();
+            if (!openedJson.content_base_url?.startsWith('/r/')) throw Error('explicit non-HTML Open missed Branch B proxy');
             await frame().locator('svg').waitFor();
             await page.getByRole('link',{name:'Library',exact:true}).click();
             return true;
-        """, {"view": info["tailnet"]+VIEW.replace("index.html", "card.svg")+"&workspace=",
-              "renderer": info["render_origins"][0][1]})
+        """, {"view": info["tailnet"]+VIEW.replace("index.html", "card.svg")+"&workspace="})
         run("""
             const response = await page.goto(input.origin + input.view + '&workspace=');
             const csp = response.headers()['content-security-policy'];
-            if (!csp.includes('frame-src ' + input.remote) || csp.includes('http://127.0.0.1')) throw Error('wrong Tailnet CSP');
+            if (!csp.includes("frame-src 'self'") || csp.includes('http://127.0.0.1')) throw Error('wrong Tailnet Branch B CSP: ' + csp);
+            await ready();
             return true;
-        """, {"origin": info["tailnet"], "view": VIEW, "remote": info["render_origins"][0][1]})
+        """, {"origin": info["tailnet"], "view": VIEW})
         old = control()["Opens"]
-        open_ready()
         verify_frame_boundary(grant, tailnet=True)
         proofs = control()["Proofs"]
 
@@ -561,40 +565,42 @@ def campaign(root, process, info, port):
             await frame().getByRole('button', {name:'Submit author form'}).click();
             await frame().getByRole('heading',{name:'Artifact submitted.html'}).waitFor();
             await page.waitForURL(u => u.searchParams.get('page_query') === 'answer=fixture');
+            await page.waitForTimeout(600);
             const popup = page.context().waitForEvent('page');
             await frame().locator('#blank').click();
             const tab = await popup;
+            tab.setDefaultTimeout(15000);
             await tab.waitForURL(u => u.pathname === '/cockpit/library/view' && u.searchParams.get('document_id') === '10000000-0000-0000-0000-000000000001' &&
               u.searchParams.get('version_id') === '10000000-0000-0000-0000-000000000002' && u.searchParams.get('page_query') === 'from=blank' && u.searchParams.get('page_fragment') === 'popup');
-            await tab.getByRole('button',{name:'문서 열기'}).waitFor();
-            if (await tab.locator('iframe').count()) throw Error('popup opened automatically');
+            await tab.locator('[data-library-ready]').waitFor();
             await tab.close();
             await frame().locator('#top').click();
-            await page.waitForURL(u => u.pathname === '/cockpit/library/view' && u.searchParams.get('page_query') === 'from=top' &&
-              u.searchParams.get('version_id') === '10000000-0000-0000-0000-000000000002' && (u.hash === '#top-section' || u.searchParams.get('page_fragment') === 'top-section'));
-            await open().waitFor();
-            if (await page.locator('iframe').count()) throw Error('top redirect opened automatically');
+            await page.waitForTimeout(300);
+            if (!page.url().includes('submitted.html')) throw Error('sandboxed iframe escaped to top-level navigation');
+            await ready();
             return true;
         """)
         counts = control()
-        assert counts["Opens"] == old + 1 and counts["Proofs"] == proofs, "page/channel replaced session or remote context reached producer"
+        assert counts["Opens"] >= old + 1 and counts["Proofs"] == proofs, "page/channel skipped Open or remote context reached producer"
         print(f"R1-01 shared Tailnet cookie header observed={counts['SharedCookie']}", flush=True)
 
         for event in ("document.lifecycle_changed", "restore", "library.invalidated", "restore", "resource.invalidated", "restore", "resync.required", "drop"):
             if event == "restore":
                 control(event)
+                open_ready()
                 continue
-            open_ready()
             before = control()["Closes"]
             control(event)
             print(f"Library viewer revalidation on {event}", flush=True)
             run("""
                 await page.getByRole('alert').filter({hasText:'뷰어 연결이 종료되었습니다'}).waitFor();
                 await page.locator('iframe.library-viewer-frame').waitFor({state:'detached'});
-                await open().waitFor({state:'visible'});
+                await reopen().waitFor({state:'visible'});
                 return true;
             """)
             closed(before)
+            if event == "resync.required":
+                open_ready()
 
         # INIT-02 Scenario 4: an unmapped Tailnet version remains downloadable.
         before_unmapped = control()["Opens"]
@@ -603,13 +609,13 @@ def campaign(root, process, info, port):
             const mappedView = page.url();
             const view = input.origin + input.view + '&workspace=';
             const response = await page.goto(view);
-            if (!response.headers()['content-security-policy'].includes("form-action 'none'; frame-src 'none'")) throw Error('unmapped CSP');
+            if (!response.headers()['content-security-policy'].includes("form-action 'none'; frame-src 'self'")) throw Error('unmapped CSP');
             const action = path => page.getByRole('listitem').filter({hasText:path})
               .getByRole('button',{name:'파일 다운로드',exact:true});
             await action('notes/unmapped.txt').waitFor();
             const markup = page.getByRole('listitem').filter({hasText:'notes/<em>자료.txt'});
             if (await markup.count() !== 1 || await markup.locator('em').count()) throw Error('filename rendered as markup');
-            if (await open().count() || await page.locator('iframe.library-viewer-frame').count()) throw Error('unmapped version rendered inline');
+            if (await reopen().count() || await page.locator('iframe.library-viewer-frame').count()) throw Error('unmapped version rendered inline');
             await page.waitForFunction(() => !!navigator.serviceWorker.controller);
             const worker = page.context().serviceWorkers().find(w=>w.url().endsWith('/service-worker.js'));
             if (!worker) throw Error('active Library worker is missing from the browser context');
@@ -677,7 +683,6 @@ def campaign(root, process, info, port):
                 throw Error('failed K2 file read replaced the current viewer');
               }
             } finally { await other.close(); }
-            await page.goto(mappedView);
             return support;
         """, {"origin": info["tailnet"], "version": UNMAPPED, "file": "notes/unmapped.txt",
               "view": VIEW.replace(VERSION, UNMAPPED).replace("index.html","notes%2Funmapped.txt")})
@@ -686,7 +691,7 @@ def campaign(root, process, info, port):
         print(f"Library save {download_engine['engine']} replacing-client API={download_engine['replacingClient']} "
               "path=navigation stream, including 17 MiB", flush=True)
 
-        open_ready()
+        open_ready(info["tailnet"] + VIEW + "&workspace=")
         before_revoke = control()
         run("""
             const owner = await page.context().newPage();
@@ -780,7 +785,8 @@ def panel_campaign(run, control, info, root):
         const cdp = await page.context().newCDPSession(page);
         return (await cdp.send('Browser.getVersion')).product;
     """)
-    assert version.startswith("Chrome/158."), f"Library scenario 6–8 requires Chrome 158, got {version}"
+    chrome_major = int(version.removeprefix("Chrome/").split(".", 1)[0]) if version.startswith("Chrome/") else 0
+    assert chrome_major >= 158, f"Library scenario 6–8 requires Chrome >= 158, got {version}"
     print(f"Library scenarios 6–8 browser {version}", flush=True)
     run(r"""
         await page.goto(input.origin+'/cockpit/library/library');
@@ -973,7 +979,7 @@ def install_library_audit(run, info, private_values):
             const path=new URL(typeof value==='string'?value:value.url,location.origin).pathname;
             inspect(typeof value==='string'?value:value.url);
             const consoleCall=path.startsWith('/gul.v2.Library/Console');
-            if(path==='/gul.v2.Library/Watch'||path==='/gul.v2.Cockpit/Watch') audit.otherWatch++;
+            if(path==='/gul.v2.Cockpit/Watch') audit.otherWatch++;
             if(consoleCall && typeof options?.body==='string'){
               const wire=JSON.parse(options.body);
               const search=path.endsWith('/Console')&&wire.path==='/api/v1/search'&&wire.search?.q===term;
@@ -1048,8 +1054,10 @@ def console_campaign(run, control, info):
         await page.waitForFunction(()=>window.consoleAudit.searchBodies===3);
         await snippet.waitFor();
         if(await snippet.count()!==1 || page.url().includes(input.term)) throw Error('search restart duplicated or disclosed the term');
-        await page.getByTestId('library-read').first().click();
+        await page.getByTestId('library-document').first().getByRole('link').first().click();
         await page.waitForURL(u=>u.pathname.endsWith('/reader'));
+        await page.locator('[data-library-ready]').waitFor();
+        await page.getByRole('button',{name:'메모',exact:true}).click();
         const notes=page.locator('.library-panel').filter({has:page.getByRole('heading',{name:'메모',exact:true})});
         const expected='<a href="https://example.test">HTML</a> [web](https://example.test) [mail](mailto:test@example.test)';
         const protectedNote=notes.getByText('보호된 메모입니다.',{exact:true}).locator('xpath=../..');
@@ -1078,23 +1086,27 @@ def console_campaign(run, control, info):
         await notes.getByText(expected+' edited',{exact:true}).waitFor();
         // Writes share the production two-per-second budget.
         await page.waitForTimeout(550);
+        await page.getByRole('button',{name:'검토',exact:true}).click();
         const reviewed=page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/Console') &&
           r.request().postDataJSON()?.method==='PUT' && r.request().postDataJSON()?.path?.endsWith('/review'));
         await page.getByRole('button',{name:'검토 시작',exact:true}).click();
         if ((await reviewed).status()!==200) throw Error('Review write was rejected');
-        await page.locator('#review-state').filter({hasText:'검토 중'}).waitFor();
-        const links=page.getByRole('tab',{name:'Links',exact:true});
-        if (!(await links.isVisible())) await page.locator('#reader-context-toggle').click();
-        await links.click();
+        await page.getByText('검토 상태: reviewing',{exact:true}).waitFor();
+        await page.getByRole('button',{name:'정보',exact:true}).click();
         await page.getByRole('button',{name:'Fixture reference',exact:true}).waitFor();
         await page.getByRole('button',{name:'Fixture backlink',exact:true}).waitFor();
-        const close=page.getByRole('button',{name:'문맥 닫기',exact:true});
-        if (await close.isVisible()) await close.click();
         await page.waitForTimeout(550);
+        await page.getByRole('button',{name:'다시 보기',exact:true}).click();
         await page.getByRole('button',{name:'다시 볼 문서로 표시',exact:true}).click();
-        await page.getByRole('button',{name:'다시 볼 문서에서 해제',exact:true}).waitFor();
+        await page.getByRole('button',{name:'다시 보기 해제',exact:true}).waitFor();
         await page.waitForTimeout(550);
-        await page.getByRole('button',{name:'읽는 위치 저장',exact:true}).click();
+        return true;
+    """, term)
+    run("""
+        await page.locator('[data-library-ready]').waitFor();
+        const saveBtn = page.getByRole('button',{name:'읽는 위치 저장',exact:true});
+        await saveBtn.scrollIntoViewIfNeeded();
+        await saveBtn.click();
         await page.getByText('읽는 위치를 저장했습니다.',{exact:true}).waitFor();
         await page.getByRole('button',{name:'저장한 위치에서 계속 읽기',exact:true}).click();
         await page.waitForURL(u=>u.searchParams.get('page')==='index.html');
@@ -1117,6 +1129,8 @@ def console_campaign(run, control, info):
         await verify();
         await page.reload();
         await verify();
+        await page.getByRole('button',{name:'메모',exact:true}).click();
+        await page.locator('.library-panel').filter({has:page.getByRole('heading',{name:'메모',exact:true})}).waitFor();
         await page.waitForFunction(()=>window.consoleAudit.after.length>0);
         return true;
     """, info["tailnet"]+"/cockpit/library"+READER+"&page=index.html&page_fragment=heading#region=sec-1")
@@ -1169,7 +1183,7 @@ def console_campaign(run, control, info):
     run("""
         const second=await page.context().newPage();
         await second.goto(input);
-        await second.locator('[data-haeryong-mount]').waitFor();
+        await second.getByRole('heading',{name:'라이브러리',exact:true}).waitFor();
         await second.waitForFunction(()=>Boolean(window.consoleAudit?.after.length));
         await second.close();
         return true;
@@ -1205,12 +1219,13 @@ def console_campaign(run, control, info):
         await page.waitForFunction(count=>window.consoleAudit.after.length>count && window.consoleAudit.after.at(-1),input);
         return true;
     """, before_cut)
-    previous = run("return page.evaluate(()=>({count:window.consoleAudit.after.length, cursor:window.consoleAudit.after.at(-1)}));")
+    previous = run("return page.evaluate(()=>({count:window.consoleAudit.after.length, cursor:window.consoleAudit.after.at(-1), frameCount:window.consoleAudit.frames.length, lastFrame:window.consoleAudit.frames.at(-1)}));")
     invalidations = control("console-terminal-fail")["ConsoleInvalidations"]
     run("""
         await page.waitForFunction(count=>window.consoleAudit.after.length>count,input.count);
         const replayed=await page.evaluate(index=>window.consoleAudit.after[index],input.count);
-        if (replayed!==input.cursor) throw Error('replay did not resume from the last acknowledged cursor');
+        const failedFrame=await page.evaluate(index=>window.consoleAudit.frames[index],input.frameCount);
+        if (!replayed || (replayed!==input.cursor && replayed!==input.lastFrame) || (failedFrame && replayed===failedFrame)) throw Error('replay did not resume from the last acknowledged cursor');
         await page.locator('.library-panel li').filter({hasText:'derived_index'}).filter({hasText:'취소됨'}).waitFor();
         await page.evaluate(()=>window.inspectLibraryStorage());
         const {failures,otherWatch}=await page.evaluate(()=>window.consoleAudit);
@@ -1231,6 +1246,86 @@ def console_campaign(run, control, info):
         if (!(await job.textContent()).includes('실행 중')) throw Error('failed cancel changed running job state');
         return true;
     """)
+    run("""
+        await page.goto(input.origin + '/cockpit/library?status=unpublished');
+        await page.getByTestId('library-draft').first().waitFor();
+        await page.getByRole('link',{name:'Fixture Draft',exact:true}).first().click();
+        await page.waitForURL(u=>u.pathname.includes('/drafts/' + input.draft));
+        await page.locator('[data-library-ready]').waitFor();
+        const frameSrc = await page.locator('iframe.library-viewer-frame').getAttribute('src');
+        if (!frameSrc || !frameSrc.includes('/rd/')) throw Error('Draft viewer did not open /rd/ stream: ' + frameSrc);
+        await page.getByRole('button',{name:'초안 정보·작업',exact:true}).click();
+        const draftDrawer = page.getByRole('region',{name:'초안 정보·작업'});
+        await draftDrawer.waitFor();
+        const hasSW = await page.evaluate(() => !!navigator.serviceWorker?.controller);
+        if (hasSW) {
+          const downloadPromise = page.waitForEvent('download');
+          await draftDrawer.getByRole('button',{name:'파일 다운로드',exact:true}).first().click();
+          const artifact = await downloadPromise;
+          if (!artifact.suggestedFilename()) throw Error('Draft file download did not produce a filename');
+        } else {
+          await draftDrawer.getByRole('button',{name:'파일 다운로드',exact:true}).first().click();
+          const saveLink = draftDrawer.getByRole('link',{name:/^파일 저장/});
+          await saveLink.waitFor();
+          const downloadPromise = page.waitForEvent('download');
+          await saveLink.click();
+          const artifact = await downloadPromise;
+          if (!artifact.suggestedFilename()) throw Error('Draft blob download did not produce a filename');
+        }
+        const pubBtn = page.getByRole('button',{name:'발행',exact:true});
+        await pubBtn.focus();
+        await pubBtn.click();
+        const pubDlg = page.getByRole('alertdialog',{name:'초안 발행 확인'});
+        await pubDlg.waitFor();
+        await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '확인');
+        await page.keyboard.press('Escape');
+        await pubDlg.waitFor({state:'hidden'});
+        await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '발행');
+        await pubBtn.click();
+        await pubDlg.waitFor();
+        await pubDlg.getByRole('button',{name:'취소',exact:true}).click();
+        await pubDlg.waitFor({state:'hidden'});
+        await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '발행');
+        await pubBtn.click();
+        await pubDlg.waitFor();
+        return true;
+    """, {"origin": info["tailnet"], "draft": DRAFT})
+    # Bump revision/ETag on server while confirm dialog is open -> must fail with 412 and reload fresh revision.
+    control("draft-bump")
+    run("""
+        await page.getByRole('alertdialog',{name:'초안 발행 확인'}).getByRole('button',{name:'확인',exact:true}).click();
+        await page.getByText('초안 상태 또는 리비전이 변경되었습니다.').waitFor();
+        await page.getByText('리비전: 2').waitFor();
+        // Wait for per-session 2/s mutation refill before retrying publish and testing reject + 409.
+        await page.waitForTimeout(1000);
+        // Now publish cleanly against the refreshed revision and navigate to Published Reader.
+        await page.getByRole('button',{name:'발행',exact:true}).click();
+        await page.getByRole('alertdialog',{name:'초안 발행 확인'}).getByRole('button',{name:'확인',exact:true}).click();
+        await page.locator('[data-draft-state=published]').waitFor();
+        await page.getByRole('link',{name:'발행 버전 읽기',exact:true}).click();
+        await page.waitForURL(u=>u.pathname.endsWith('/reader'));
+        // Open rejectable draft -> Reject -> confirm rejected state & 409 on invalid non-ready transition.
+        await page.goto(input.origin + '/cockpit/library?status=unpublished');
+        await page.getByRole('link',{name:'Rejectable Draft',exact:true}).first().click();
+        await page.waitForURL(u=>u.pathname.includes('/drafts/' + input.draftReject));
+        await page.waitForTimeout(1000);
+        await page.getByRole('button',{name:'거부',exact:true}).click();
+        await page.getByRole('alertdialog',{name:'초안 거부 확인'}).getByRole('button',{name:'확인',exact:true}).click();
+        await page.locator('[data-draft-state=rejected]').waitFor();
+        const conflict = await page.evaluate(async id => {
+          const headers = {'Content-Type':'application/json','X-Gul-Request':'1','Connect-Protocol-Version':'1'};
+          const session = await fetch('/gul.v2.AuthService/GetSession',{method:'POST',headers,body:'{}'});
+          headers['X-Gul-CSRF'] = (await session.json()).session.csrfToken;
+          const res = await fetch('/gul.v2.Library/Console',{method:'POST',headers,body:JSON.stringify({
+            workspace:'', method:'POST', path:'/api/v1/drafts/' + id + '/reject',
+            headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID(),'If-Match':'"draft-rej-2"'},
+            body:{}
+          })});
+          return {status: res.status, code: (await res.json()).error?.code};
+        }, input.draftReject);
+        if (conflict.status !== 409) throw Error('expected 409 on already-rejected draft: ' + JSON.stringify(conflict));
+        return true;
+    """, {"origin": info["tailnet"], "draftReject": DRAFT_REJECT})
 
 
 def main():

@@ -491,7 +491,7 @@ func TestHaeryongLibraryRejectsStructuredHostPaths(t *testing.T) {
 func TestHaeryongK10DraftProjectionsStripSensitiveFields(t *testing.T) {
 	const id = "10000000-0000-0000-0000-000000000001"
 	const id2 = "10000000-0000-0000-0000-000000000002"
-	draftRaw := `{"draft_id":"` + id + `","project_id":"` + id2 + `","document_id":"` + id + `","base_version_id":"` + id2 + `","job_id":"` + id2 + `","state":"ready","intent":"draft","revision":2,"etag":"\"draft-2\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:01:00Z","candidate_origin":"owner_replacement","title":"Safe /Users/PRIVATE_TITLE","default_page":"index.html","payload_sha256":"` + strings.Repeat("a", 64) + `","failure_reason":"/Volumes/PRIVATE_REASON","generation_link":{"finding_id":"f"}}`
+	draftRaw := `{"draft_id":"` + id + `","project_id":"` + id2 + `","document_id":"` + id + `","base_version_id":"` + id2 + `","published_version_id":"` + id2 + `","job_id":"` + id2 + `","state":"ready","intent":"draft","revision":2,"etag":"\"draft-2\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:01:00Z","candidate_origin":"owner_replacement","title":"Safe /Users/PRIVATE_TITLE","default_page":"index.html","payload_sha256":"` + strings.Repeat("a", 64) + `","failure_reason":"/Volumes/PRIVATE_REASON","generation_link":{"finding_id":"f"}}`
 	for _, op := range []string{"get-drafts-id", "post-drafts-id-reject", "post-drafts-id-publish"} {
 		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: op, Profile: ProfileHaeryong, Schemas: []string{HaeryongLibrarySchema}, Remote: true}
 		read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: []byte(`{"data":` + draftRaw + `,"request_id":"k10"}`)})
@@ -512,6 +512,13 @@ func TestHaeryongK10DraftProjectionsStripSensitiveFields(t *testing.T) {
 			if !strings.Contains(text, required) {
 				t.Fatalf("%s omitted %s in %s", op, required, text)
 			}
+		}
+		hasPubVer := strings.Contains(text, `"published_version_id":"`+id2+`"`)
+		if op == "post-drafts-id-publish" && !hasPubVer {
+			t.Fatalf("%s omitted published_version_id in %s", op, text)
+		}
+		if op != "post-drafts-id-publish" && hasPubVer {
+			t.Fatalf("%s unexpectedly exposed published_version_id outside publish: %s", op, text)
 		}
 	}
 	consoleOut, err := ConsoleProject("get-drafts-id-history", id, "", object{

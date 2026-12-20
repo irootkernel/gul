@@ -1,0 +1,933 @@
+OK   Python 3.14.6 (>= 3.10.0)
+OK   native /usr/bin/sqlite3 available
+OK manifest: <repo>/scripts/../toolchain/versions.env
+OK   Go 1.27.1 (exact)
+OK   Bun 1.4.2 (>= 1.4.2)
+product Go manifest fixtures passed
+product package manifest fixtures passed
+product Makefile fixtures passed
+frontend TypeScript config fixtures passed
+ok  	github.com/rootkernel/gul/internal/archtest	4.498s
+bun install v1.4.2 (744846f84)
+
+Checked 32 installs across 52 packages (no changes) [14.00ms]
+OK   host OS Darwin
+OK   host architecture arm64
+OK   macOS 27.0.1 (>= 14.0.0)
+OK   Go 1.27.1 (exact)
+OK   Wails 3.0.0-beta.24 (>= 3.0.0-beta.8)
+OK   Node 26.7.0 (>= 26.7.0)
+OK   Bun 1.4.2 (>= 1.4.2)
+OK   Buf 1.69.0 (>= 1.66.1)
+OK   protoc 37.0 (>= 35.1)
+OK   Python 3.14.6 (>= 3.10.0)
+OK   native /usr/bin/sqlite3 available
+OK   Git 2.54.0 (>= 2.39.0)
+toolchain check passed
+$ tsc -p frontend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.test.json --noEmit && tsc -p api/tsconfig.json --noEmit
+OK   Bun 1.4.2 (>= 1.4.2)
+bun install v1.4.2 (744846f84)
+
+Checked 32 installs across 52 packages (no changes) [3.00ms]
+frontend bundle is reproducible
+OK   Go 1.27.1 (exact)
+OK   gofmt available
+OK   Node 26.7.0 (>= 26.7.0)
+OK   Bun 1.4.2 (>= 1.4.2)
+OK   Buf 1.69.0 (>= 1.66.1)
+OK   protoc 37.0 (>= 35.1)
+OK   Python 3.14.6 (>= 3.10.0)
+OK   native /usr/bin/sqlite3 available
+OK   Go 1.27.1 (exact)
+toolchain checker fixtures passed
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK
+...........................
+----------------------------------------------------------------------
+Ran 27 tests in 1.169s
+
+OK
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.642s
+
+OK
+product Go manifest fixtures passed
+product package manifest fixtures passed
+product Makefile fixtures passed
+frontend TypeScript config fixtures passed
+$ tsc -p frontend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.test.json --noEmit && tsc -p api/tsconfig.json --noEmit
+$ bun test frontend api
+bun test v1.4.2 (744846f84)
+
+api/contracts.test.mjs:
+(pass) browser services use v2 and retain one authenticated file boundary [0.21ms]
+
+frontend/service-worker.test.mjs:
+(pass) Library navigation with replacing client %s claims a live transfer once [1.30ms]
+(pass) Library navigation with replacing client  claims a live transfer once [0.20ms]
+(pass) Library navigation with replacing client tab-a claims a live transfer once [0.17ms]
+(pass) post-claim cancel cancels navigation without replacing the viewer [0.18ms]
+(pass) post-claim bad attachment cancels navigation without replacing the viewer [0.10ms]
+(pass) post-claim invalid response header cancels navigation without replacing the viewer [0.15ms]
+(pass) post-claim timeout cancels navigation without replacing the viewer [0.09ms]
+(pass) worker accepts only the bounded minimal schema and sets a content-free attention badge [0.32ms]
+(pass) notification clicks open only a checked same-origin session and preserve existing windows [0.17ms]
+(pass) offline is a fixed secured navigation response; API and authentication errors survive [0.17ms]
+
+api/scripts/api-command.test.mjs:
+(pass) generated API drift detects changed bytes, inventory, and symlinks [1.32ms]
+(pass) generated API replacement swaps checked output and removes its backup [0.78ms]
+(pass) generated API replacement restores checked output after a failed swap [0.77ms]
+(pass) generated API replacement handles the first generated tree [0.45ms]
+(pass) generated API replacement preserves both failures and the backup when restore fails [0.62ms]
+(pass) Gul bounds authority renders both clients and rejects malformed bounds [3.33ms]
+
+frontend/scripts/output-path.test.mjs:
+(pass) allows only the checked bundle or a temporary output [0.27ms]
+(pass) rejects repository content when the checkout is below the temp root [0.47ms]
+(pass) rejects a temporary path whose parent escapes through a symbolic link [0.60ms]
+(pass) rejects a symbolic link used as the output itself [0.44ms]
+(pass) rejects a dangling symbolic link used as the output itself [0.20ms]
+(pass) rejects a path outside the repository and temporary root [0.09ms]
+(pass) accepts an alternate spelling of the checked output [0.66ms]
+(pass) a refused build leaves its target untouched [12.09ms]
+(pass) the build CLI runs from a symlink-spelled checkout [58.17ms]
+(pass) a failed compilation preserves an allowed previous bundle [1.94ms]
+(pass) a successful build replaces an allowed tree without a backup [35.32ms]
+(pass) a failed swap restores the previous output [0.77ms]
+(pass) a failed swap and restore reports the preserved backup [0.59ms]
+
+frontend/scripts/bundle-tree.test.mjs:
+(pass) bundle comparison rejects changed bytes and file inventories [1.03ms]
+(pass) bundle inventory refuses symbolic links before reading them [0.32ms]
+(pass) bundle check reads the checked tree and rejects drift [0.67ms]
+
+frontend/scripts/check-haeryong-consumable.test.mjs:
+(pass) legacy Haeryong K2 vendor bundle and consumable verifier are retired [5.70ms]
+
+frontend/src/library-viewer.test.ts:
+(pass) a previous region stays on its page and drops from a different page URL [1.21ms]
+(pass) same-window navigation waits for Open and stays blocked after a lost response or failed Close [0.15ms]
+(pass) pre-dispatch denials and stale_content_origins clear Open uncertainty without synthetic Close [0.18ms]
+(pass) all 5 RenderSessionLease recovery cases behave safely [0.07ms]
+(pass) logical Library routes retain the exact document, version and page location [0.21ms]
+(pass) one active opaque sandbox frame speaks K10 viewer protocol and strips capability tokens on open_tab [11.80ms]
+(pass) fixture context is sealed for the current page and verified again on echo [0.49ms]
+(pass) reader.open_tab and viewer.location strip capability tokens across subpath, query, and fragment [16.16ms]
+
+frontend/src/resources-view.test.tsx:
+(pass) every area state renders a distinct attribute and copy [5.81ms]
+(pass) sections render empty, failure, stale and observed states [2.07ms]
+(pass) resync banner, badge and every notice render [4.96ms]
+(pass) projects map by ref; unmapped refs name the query state; holders stay in their own element [1.73ms]
+(pass) tool text stays plain [4.41ms]
+(pass) controls are read-only and enumerable [0.52ms]
+(pass) job panel states render distinctly [0.81ms]
+(pass) an off-list selection pins its panel on narrow screens; wide screens span the panel below [0.94ms]
+(pass) the view mounts without reads and gates the Workspace list on a joinable row [1.53ms]
+(pass) Resources sources never render markdown or raw HTML [0.36ms]
+(pass) R22: ListTools 503 toolsError takes precedence over stale watch error in ResourcesObservation [0.30ms]
+
+frontend/src/memos-storage.test.ts:
+(pass) R2-20 fail-closed BEFORE first dispatch when sessionStorage throws or silently drops writes [1.02ms]
+(pass) R2-20 fail-closed when sessionStorage is unavailable (null) or corrupt JSON [0.07ms]
+(pass) R2-20 persists pending record BEFORE dispatch, survives tab reload, blocks concurrent writes, and recovers strictly via replay-only [0.73ms]
+(pass) R2-20 replay-only MEMO_REPLAY_UNAVAILABLE (real sorage v0.1.6) stays uncertain; conditional forward-compat synthetic 404 IDEMPOTENCY_NOT_FOUND unlocks explicit retry guarded by installationId [0.52ms]
+(pass) R2-20 late-callback fencing: response arriving after explicit abandon cannot corrupt state or clear a newer pending record [22.24ms]
+(pass) R2-20 abandoned notices cap at 32 with NO silent eviction until user explicitly removes a notice [0.43ms]
+(pass) R2-20 definitive first-execute 409 conflict clears pending record while preserving sparse edited draft in sessionStorage [0.16ms]
+(pass) R2-20 redaction-aware receipt settles committed host-path Memos on execute & replay, and empty/redacted titles never trip persist_failed [0.32ms]
+(pass) T3-R3-02: mixed literal '[path redacted]' + host-path update settles cleanly on both execute and replay-only recovery [0.18ms]
+(pass) T3-R4-01: 6,000-line and 25,000-line redacted body-only updates settle cleanly on execute and reload + replay-only recovery [13.11ms]
+
+frontend/src/handoffs-client.test.ts:
+(pass) all 6 Sorage read-only operations route through CockpitInvokeQueue and parse projected shapes [0.64ms]
+(pass) handoff.content routes directly via Cockpit/Download, computes SHA-256 & ETag, and catches stream consumption errors [0.39ms]
+(pass) all 10 first-release remote actions send exact preconditions directly without CockpitInvokeQueue [0.27ms]
+(pass) error classification separates version conflicts from state refusals and covers step-up, pinned confirmation, cursors, queue saturation, and outages [0.15ms]
+(pass) artifact preview classification strictly blocks HTML/SVG/scripts/binaries/oversized and sanitizes filenames [0.15ms]
+
+frontend/src/reviews-model.test.ts:
+(pass) closed DTO parsers keep the projection fields and reject shape violations [0.47ms]
+(pass) the page token is null or a non-empty string [0.03ms]
+(pass) advisory labels carry no approval word and head_oid/head_state labels follow scope [0.05ms]
+(pass) the .mulgae/ filter matches every vector on a normalized copy (T4-D5) [0.20ms]
+(pass) reviewsAttr returns only literals from its closed table [0.04ms]
+(pass) composition precedence (§1.6) [0.08ms]
+(pass) every area state has distinct copy [0.06ms]
+
+frontend/src/handoffs-view.test.tsx:
+(pass) renders every honest area state without daemon start/restart or compose/upload controls [0.98ms]
+(pass) renders inert metadata, real 5-state filter, sender labels, per-op action gating, review-note error state, and download-only for HTML artifacts [3.77ms]
+(pass) interactive flow: sub-view switch + roving tabs, metadata-only open, explicit verified read_with_effect load/download, conflict refresh, pinned string confirmPinned + step-up, and mobile focus restore [730.18ms]
+(pass) interactive edge guards: artifact digest mismatch withholds preview & refreshes metadata, stream read error reconciles metadata, and selection-generation fence blocks late action banners [471.88ms]
+(pass) interactive T2-R2-01 & T2-R2-02: rowVersion change invalidates open destructive prompt & step-up, and fresh prompt removes general comment [678.58ms]
+(pass) interactive T2-R2-03: revision between handoff.get (r1) and handoff.artifact (r2) withholds preview until coherent refresh and explicit click [246.03ms]
+(pass) interactive T2-R3-01: reopening a mismatched Handoff keeps mismatch warning active and Load/Download blocked across pending and 503 handoff.get until coherent refresh [511.77ms]
+(pass) interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open destructive prompt and step-up state without manual refresh [330.14ms]
+(pass) E28-FB-002: rejected step-up after mid-flight Watch rowVersion invalidation does not publish stale password-retry feedback [415.09ms]
+(pass) E29-FB-002a: Handoff detail localizes known English status and actor tokens into Korean while escaping unknown tokens [2.52ms]
+(pass) E29-FB-002e: HandoffsMemosArea automatically recovers Sorage health from unavailable to live after daemon restart without manual refresh [2471.72ms]
+(pass) source guard: zero unsafe HTML sinks, zero browser storage, zero direct fetch, and zero excluded Sorage routes in handoffs-*.ts(x) [1.89ms]
+
+frontend/src/checks-view.test.tsx:
+(pass) Gaori rows show Gul observation time and non-authoritative liveness regardless of start time [0.85ms]
+(pass) worktree states remain scoped, and config_not_found is an empty result [0.78ms]
+(pass) explicit Gaori Invoke errors show producer codes and retry copy [0.14ms]
+(pass) a verified excerpt is inert text and a legacy excerpt never exposes its body [0.17ms]
+(pass) list and detail stay bound to the selection, while excerpt and estimate require a click [61.58ms]
+(pass) an empty Watch snapshot clears the explicit runs list, next page, detail and excerpt [64.52ms]
+(pass) busy tool health preserves the sibling selection, Watch and pending excerpt [75.29ms]
+(pass) an incompatible attached checkout leaves the healthy sibling selectable [47.71ms]
+
+frontend/src/settings.test.tsx:
+(pass) connection guidance contains only the canonical credential-free HTTPS root [3.45ms]
+(pass) settings errors preserve bounded recovery language without transport content [0.18ms]
+(pass) M3 & M8: theme and enterToSend save independently of profile readiness or staleness [0.09ms]
+(pass) tool registration defaults reflect I4 declarations and preserve environment values [0.21ms]
+(pass) each tool has independent status and pending observation gets its own label [0.12ms]
+(pass) desktop tools display the saved Sorage root and Gaori binary with their pins and verified health [0.82ms]
+(pass) only the desktop registry offers adoption of an observed Podway digest [0.28ms]
+(pass) D50 desktop setup can finish with an enabled tool or visible Workspace while Dolgorae is disabled [3.28ms]
+(pass) Mac-only Haeryong AI toggle uses the optional host field [0.99ms]
+(pass) E34-T1: Settings panel renders Port editing, Tailscale ON/OFF, flag overrides, saved vs effective vs live serveHealth, and structured validation errors [1.08ms]
+(pass) E34-T3: SettingsPanel organizes into 6 SubTabs and resolves section routes [0.56ms]
+(pass) E34-T3: SettingsPanel resets activeTab back to general when transitioning /settings/tools -> /settings [42.67ms]
+
+frontend/src/docs-sync-watch.test.ts:
+(pass) DocsSyncWatch handles 400/409/503/incompatible/resync by marking stale or clearing and triggering revalidation [287.97ms]
+(pass) DocsSyncWatch reconnects after transient transport error without firing onRevalidate and preserves seeded observations [1927.42ms]
+(pass) DocsSyncWatch never hides a resync frame even before the first live snapshot arrives [189.80ms]
+(pass) R18: DocsSyncWatch preserves JSON 409 metadata without locked-stream TypeError [93.08ms]
+
+frontend/src/ime-submit.test.ts:
+(pass) composition alone blocks submission and a non-Enter IME key cannot strand it [0.12ms]
+(pass) both composition/Enter orders block commit submission but allow later Enter [0.05ms]
+(pass) a missing keyup expires and an explicit button submission can proceed [0.03ms]
+(pass) the post-composition Enter window is bounded [0.03ms]
+(pass) leaving an input recovers a composition without an end event [0.04ms]
+
+frontend/src/native-bootstrap.test.ts:
+(pass) native grant is consumed once on pinned local HTTPS origin [0.17ms]
+(pass) remote and insecure documents discard a stray native grant [0.17ms]
+
+frontend/src/read.test.tsx:
+(pass) Files adapter normalizes the root on the actual generated transport [0.65ms]
+(pass) unknown creation choice stays readable without accepting invalid modes [0.24ms]
+(pass) Markdown keeps raw HTML, images and unsafe links inert [12.03ms]
+(pass) typed read routes retain detached cursor and reject malformed identities [0.40ms]
+(pass) pure delta reducer rejects old versions, gaps resync without removing data [0.14ms]
+(pass) conversation validation enforces newest-first bounded pages and integrity metadata [0.21ms]
+(pass) F1: delayed save acknowledgement for A never marks subsequently edited AB as saved [0.26ms]
+(pass) F1: failed save retains input, exposes error status, and succeeds on retry; conflict preserves local text [0.14ms]
+(pass) F2 & C1: CAN_EDIT creation mode is separated from observed read_only or unknown access and distinguishes requested autonomy from writer_verified [0.30ms]
+(pass) turn-associated activity grouping, bounded labels, and the two-mode session form [1.21ms]
+(pass) M4: full SPA sub-routes parse, format, and reject traversal [0.18ms]
+(pass) H6: composer keyboard send rules respect Cmd/Ctrl+Enter, touch coarse pointer, and IME [0.03ms]
+(pass) M9, M10, M11, M13, L1: writer active, relative time, markdown tables, and composer rows [0.33ms]
+(pass) D50 session reads require successful Settings health and recover after a failed refetch [0.06ms]
+(pass) M2 resolveActiveShellWorkspaceId clears hidden or removed workspace selection once workspaces load [0.05ms]
+(pass) M1 NewSessionView preserves draft text across global workspace change and locks workspace switching while busy [55.31ms]
+
+frontend/src/app.test.tsx:
+(pass) FoundationApp > renders a fail-closed foundation instead of product controls [0.14ms]
+(pass) FoundationApp > fails closed when the browser root is missing [0.03ms]
+
+frontend/src/auth-client.test.ts:
+(pass) same-origin browser authentication transport > Cockpit POSTs share browser and desktop authority and stop with logout [1.98ms]
+(pass) same-origin browser authentication transport > rejects malformed native setup authority before any request [0.05ms]
+(pass) same-origin browser authentication transport > failed setup with unconfigured readback retains native authority and a closed retry category [0.56ms]
+(pass) same-origin browser authentication transport > requires HTTPS and keeps CSRF on every typed feature request [0.33ms]
+(pass) same-origin browser authentication transport > Haeryong unavailable is displayed without clearing the authenticated Gul session [1.51ms]
+(pass) same-origin browser authentication transport > checks saved setup after an uncertain response and forgets native authority [0.16ms]
+(pass) same-origin browser authentication transport > sanitizes errors and retains only the CSRF needed to retry uncertain logout [0.32ms]
+(pass) same-origin browser authentication transport > logout aborts outstanding feature requests and rejects invalid password encoding [1.45ms]
+(pass) same-origin browser authentication transport > server cancellation rechecks the saved session before retaining product access [1.45ms]
+(pass) same-origin browser authentication transport > offline cancellation retains the last view until confirmed revocation [1.54ms]
+(pass) same-origin browser authentication transport > a definitive readback refusal clears the retained presentation [1.38ms]
+(pass) same-origin browser authentication transport > streamed messages pass through and a terminal auth error rechecks before retaining access [4.33ms]
+(pass) same-origin browser authentication transport > a stale CSRF after another tab logs in refreshes authority without replaying the failed feature [1.56ms]
+(pass) same-origin browser authentication transport > the projected expiry removes idle access and clears the CSRF [103.62ms]
+(pass) same-origin browser authentication transport > step-up sends the exact password with session CSRF and clears its buffer [0.62ms]
+(pass) same-origin browser authentication transport > converted password buffers are cleared after both successful and failed auth calls [0.35ms]
+(pass) same-origin browser authentication transport > stalled logout removes product access immediately and has a bounded deadline [10008.19ms]
+(pass) same-origin browser authentication transport > 401 on cockpit read captures correlation metadata before clearing auth state [1.12ms]
+(pass) same-origin browser authentication transport > R12 & R17: delayed 401 body cannot clobber a fresh session and GetSession fallback reports AuthService/GetSession [23.63ms]
+(pass) same-origin browser authentication transport > R8-04: direct Grant call updates viewerWorkspace so subsequent refresh keeps workspace scope [12.18ms]
+(pass) same-origin browser authentication transport > R14-04: concurrent library Grant calls serialize so the newer target always runs last [11.45ms]
+
+frontend/src/resources-watch.test.ts:
+(pass) every golden Watch sequence replays to its expected transitions and banner [596.77ms]
+(pass) fresh ready→resync→current: no banner, one batch, no reopen [27.38ms]
+(pass) established current→resync→current: banner, then one full batch on the same stream [61.36ms]
+(pass) selecting a job reopens fresh and its baseline resync shows no banner [68.68ms]
+(pass) an in-place outage keeps the stream; the next current resumes live with one batch [55.06ms]
+(pass) quarantine keeps the stream without a timed reopen; a later resync/current resumes live [82.64ms]
+(pass) a live loss between a tool resync and its current clears the banner on close [48.59ms]
+(pass) visibility return in outage or quarantine reopens fresh instead of sending Focus visible (rv1 N3) [149.03ms]
+(pass) visibility return in a stop state or a closed incompatible fetches health first [128.68ms]
+(pass) a binding_lost/unavailable loss reopens at 1, 2, 5, 15 and 15 s [899.36ms]
+(pass) a stream end or transport error backs off, reconnects and goes live (rv1 F2) [75.94ms]
+(pass) 503, 409, 429 and 400 opens [110.13ms]
+(pass) a stop state aborts the stream and every timer; transient health still opens (rv1 F8) [136.82ms]
+(pass) hidden pages get nothing; visible sends Focus and its current gives one batch (rv1 F12) [47.89ms]
+(pass) no polling: ten fake minutes with an open Watch and no frames produce zero Invokes [27.27ms]
+(pass) storm guard: a current after every batch gives at most one batch per 2 s [4169.90ms]
+(pass) job snapshots backfill from next_cursor while more, at most four pages, with a gap row [62.32ms]
+(pass) a snapshot without more still backfills once from next_cursor (architecture §15.2.3) [34.12ms]
+(pass) a replacement clears events and backfills from next_cursor, falling back to cursor [47.84ms]
+(pass) a rebuild snapshot after visibility return merges and backfills (TE-F3.4) [54.53ms]
+(pass) a newer snapshot cancels a running backfill [55.62ms]
+(pass) selection generations drop stale inspect results and frames (rv1 F9a) [48.03ms]
+(pass) job stream states and inspect failures set the job panel [68.17ms]
+(pass) more pages append, close on re-read, stop at five and report cursor failures [41.59ms]
+(pass) unmount releases the Watch handle and stops timers [40.94ms]
+(pass) E26-FB-003: stopAll aborts queued reads before releasing the Watch slot [20.86ms]
+(pass) E26-FB-007: more:true with omitted page surfaces cursorUnavailable, clears on refresh, and beats pageLimit on page 5 [74.26ms]
+
+frontend/src/read-clients.test.ts:
+(pass) verified original preserves leading U+FEFF and mixed line endings [0.34ms]
+(pass) validateConversation enforces promptOrdinal invariants [0.14ms]
+(pass) createReadClients wires FileService.ListChangedFiles [0.11ms]
+(pass) read clients construct independent Sanho and Gaebokchi clients without sending requests [0.40ms]
+(pass) refreshConversation reconciles pending prompt ordinals and clears retained outage banners on recovery [0.54ms]
+
+frontend/src/file-preview.test.tsx:
+(pass) Markdown preview renders only server-validated raster assets [0.56ms]
+(pass) SVG stays source and identifiable text receives inert highlighting [2.91ms]
+(pass) repeated Markdown references cannot multiply a validated raster asset without bound [0.33ms]
+
+frontend/src/handoffs-watch.test.ts:
+(pass) opens one Sorage Watch per tab, forwards Focus transitions, refreshes default list on domains.handoffs change, ignores non-handoff domain changes, and never polls content/diagnostics [76.13ms]
+(pass) Watch changes do not clobber filtered or paginated lists and do not loop refetches [55.48ms]
+(pass) preserves pending first continuation when changed Watch frame arrives before page 2 resolves [41.00ms]
+(pass) clears prior rows and observedAt immediately on slow filter change [13.94ms]
+(pass) distinguishes failed review-note read (429) from confirmed null [13.87ms]
+(pass) recovers selected detail after unavailable -> compatible health transition without fetching content and clears stale failure on loadList [27.80ms]
+(pass) cursorInvalid on pagination resets cleanly to page 1 with cursorReset notice [13.72ms]
+(pass) handles unavailable, busy, incompatible, binding_lost, bounded backoff, and stopped daemon cleanly [61.58ms]
+(pass) marks detail stale and sets artifactMismatch when handoff.get and handoff.artifact disagree across a revision, then clears on coherent refresh [20.64ms]
+(pass) preserves newer live Watch list row and detail.stale when delayed detail events resolve after a v2 snapshot [48.13ms]
+(pass) T2-R3-01: unresolved artifactMismatch survives close/reselect across pending, failed 503, and partial artifact failure until coherent reconciliation [49.10ms]
+(pass) T2-R3-02: preserves same-revision settled firstFetchedAt/read receipt on late detail completion and never carries r1 receipt forward to r2 [49.03ms]
+(pass) F-03: reconciles v1 initial list -> mutation -> first v2 Watch snapshot race without looping (default and filtered) [72.26ms]
+(pass) F-04: delayed filtered handoff.list started before Watch marker bump preserves newUpdates and stale [49.03ms]
+(pass) E29-T2-R2: resyncs handoff.list and recovers open detail when Sorage disconnects and recovers while on Channels tab [69.27ms]
+(pass) E29-T2-R2: clears stale incompatible streamFailure on subsequent non-incompatible busy, outage, and lost stream frames [58.29ms]
+(pass) E29-T2-R3 local-settle: clears list.stale when Watch stream drops and reconnects with same marker while inactive on Channels [62.67ms]
+
+frontend/src/file-comparison.test.tsx:
+(pass) Git status exposes a non-color label and staged state [0.71ms]
+(pass) comparison displays both fixed revisions and missing sides [1.81ms]
+(pass) Git degradation retains the current preview [0.25ms]
+(pass) Git degradation explains each typed state [0.61ms]
+
+frontend/src/reviews-run-panel.test.tsx:
+(pass) every panel state renders a distinct attribute and banner [16.57ms]
+(pass) status fields render when present and are omitted when absent [3.58ms]
+(pass) composite attempts, role reports and the reused flag [1.45ms]
+(pass) requirements: availability, counts and the partial notice [2.21ms]
+(pass) findings: counts, rows, the next page and its cadence lock [1.93ms]
+
+frontend/src/first-run-setup.test.tsx:
+(pass) local password setup > has no remote setup form, username or second-account surface [0.43ms]
+(pass) local password setup > matches the UTF-8 byte and Unicode character policy [0.12ms]
+
+frontend/src/checks-watch.test.ts:
+(pass) Gaori Watch focuses the ready subscription and resumes only an identical visible ref set [509.00ms]
+(pass) Watch 400 drops a removed sibling and restarts on the attached checkout without a cursor [7.37ms]
+(pass) a lost attachment or Watch 409 stops at reconnect-required [14.10ms]
+(pass) only a Gaori resync revalidates inventory and consumes a cursorless baseline [9.36ms]
+(pass) ready leaves rows stale until an authoritative snapshot [510.79ms]
+(pass) ready leaves rows stale until resync [509.67ms]
+(pass) R18: JSON 409 Watch rejection preserves request_id without locked-stream TypeError [2.58ms]
+
+frontend/src/notifications.test.tsx:
+(pass) native shell omits browser permission and installation controls [0.23ms]
+
+frontend/src/activity-files.test.tsx:
+(pass) diff reconstructs both exact revisions including Unicode, empty sides and missing final newline [1.57ms]
+(pass) 500-line comparison keeps unchanged rows, counts and changed word highlighting [20.99ms]
+(pass) truncated and binary comparisons never claim complete line counts [0.61ms]
+(pass) exact terminal allowlist controls initial collapse; unknown/pruned history remains open [0.92ms]
+(pass) safe usage preserves zero and uint64 counts [0.09ms]
+(pass) line-ending-only changes remain visible and shared diff copy respects the locale [0.63ms]
+(pass) ChangesPane treats AVAILABLE and UNBORN_HEAD as authoritative without falling back to stale paths on clean trees [0.44ms]
+
+frontend/src/read-operator.test.tsx:
+(pass) lifecycle rejection distinguishes repair from a stale snapshot [0.45ms]
+(pass) v2 operator card renders and fences state 0 [1.14ms]
+(pass) v2 operator card renders and fences state 1 [0.12ms]
+(pass) v2 operator card renders and fences state 2 [0.07ms]
+(pass) v2 operator card renders and fences state 3 [0.06ms]
+(pass) v2 operator card renders and fences state 4 [0.05ms]
+(pass) v2 operator card renders and fences state 5 [0.06ms]
+(pass) v2 operator card renders and fences state 6 [0.07ms]
+(pass) v2 operator card renders and fences state 7 [0.05ms]
+(pass) v2 operator card renders and fences state 8 [0.04ms]
+(pass) v2 operator card renders and fences state 11 [0.04ms]
+(pass) v2 operator card renders and fences state 9 [0.04ms]
+(pass) v2 operator card renders and fences state 10 [0.04ms]
+(pass) v2 actionable card rejects unknown state, kind and decision before rendering controls [0.07ms]
+(pass) interaction correction requires the typed pre-dispatch validation class [0.19ms]
+(pass) a remote protected refusal prompts for step-up and permits an explicit retry [68.50ms]
+(pass) cached pending card respects known attempt 3 [0.39ms]
+(pass) cached pending card respects known attempt 4 [0.08ms]
+(pass) M6: writerOwnerRef links local sessions, truncates opaque refs, and rejects private paths [0.09ms]
+(pass) Dolgorae v2 UUIDv7 interactionId, opaque turnRef, and 256 KiB response cap are accepted while path chars are rejected [0.08ms]
+
+frontend/src/docs-sync-view.test.tsx:
+(pass) Sanho status only renders reported canonical, relation and local values [1.06ms]
+(pass) Sanho status surfaces all four siblings_status wire shapes and escapes unknown reasons [0.13ms]
+(pass) Sanho status checks each local validity flag independently [0.10ms]
+(pass) Sanho shows blocked previews, nullable log sources and structured inspection as inert text [0.74ms]
+(pass) Docs sync lists the selected workspace, preserves results on errors, and only invokes on clicks [62.76ms]
+(pass) Docs sync can read a healthy sibling when the attached worktree is incompatible [62.29ms]
+(pass) Docs sync refresh repeats the displayed status after a failed preview [49.42ms]
+(pass) Docs sync opens Watch only when pollingEnabled is true and keeps explicit log view intact [568.21ms]
+(pass) Docs sync clears older poll warning on newer explicit status and shows newer poll warning after explicit status [575.39ms]
+(pass) Docs sync preserves already-polled worktree observations across worktree switches [581.17ms]
+(pass) Docs sync Retry button restarts a Watch stopped by incompatible while pollingEnabled stays true [566.96ms]
+(pass) R16: retrying Docs sync inventory clears stale HTTP 503 errorMeta on subsequent plain network failure [58.03ms]
+
+frontend/src/auth-app.test.tsx:
+(pass) authentication presentation > does not render product content before the server session check [0.33ms]
+(pass) authentication presentation > the login form has one uncontrolled password and no subject field [0.28ms]
+(pass) authentication presentation > displays transient 401 correlation metadata on sign-in screen without leaking secrets [0.12ms]
+
+frontend/src/diagnostic-copy.test.tsx:
+(pass) diagnostic view and copy share the bounded public projection [0.27ms]
+
+frontend/src/workspace-refs.test.tsx:
+(pass) the client sends {} and validates the closed response [0.33ms]
+(pass) mapping keeps response order, shares refs, and names unmapped refs by query state (rv2 F8) [0.04ms]
+(pass) the trigger refetches only for a newly unknown ref, at most once per 60 s, never on its own [0.14ms]
+(pass) the query has no automatic refetch [0.21ms]
+
+frontend/src/untrusted-text.test.tsx:
+(pass) tool output stays one text node with visible control and bidi characters [0.06ms]
+
+frontend/src/resources-holder-join.test.ts:
+(pass) the holder grammar mirrors domain.MulgaeHolder [0.20ms]
+(pass) nothing is read without a joinable row (TE-F4) [0.26ms]
+(pass) health is read imperatively once per 60 s; an unusable or missing row reads nothing [0.49ms]
+(pass) candidates follow list order, the registration scope and the per-cycle bounds [0.59ms]
+(pass) one read per Workspace per 30 s by observed_at, and the retry rule [0.16ms]
+(pass) Retry-After from mulgae_cadence is honored [0.10ms]
+(pass) matching attributes one Workspace, or several sharing one repository; anything else stays unattributed [0.14ms]
+(pass) 403, 409 and 503 leave rows unattributed [0.18ms]
+(pass) a runs list that never answers is aborted at 5 s and a list read behind it starts right after (rv2 F6) [0.31ms]
+
+frontend/src/workflows-view.test.tsx:
+(pass) joined DAG renders textual edges and only overlays matching revision, scope and definition [0.80ms]
+(pass) observation renders 0 and exact large counters, omits missing counters and ignores guidance [0.17ms]
+(pass) target loss and empty sessions clear the graph and archive remains available [0.16ms]
+(pass) all worktree states and mapped Podway failures stay distinct across siblings [0.46ms]
+(pass) archive notices honor pre-PANEL 255/256/257 and explicit truncation [0.13ms]
+(pass) opening an archive row reads its summary, then each graph or trace click issues one Invoke [44.27ms]
+(pass) item metadata remains visible without a local detail control and opened values are escaped [0.64ms]
+(pass) Mac-local item detail renders structured values as escaped text [0.09ms]
+
+frontend/src/read-stream.test.ts:
+(pass) stream retry uses bounded backoff, resets on data and wakes on visibility without replay [0.73ms]
+
+frontend/src/reviews-content.test.tsx:
+(pass) T2's content text renders filtered, as one text span per line [0.40ms]
+(pass) multi-line text keeps its order; limited text shows the notice and no continuation [0.16ms]
+(pass) both read-report variants and a finding name their selection [0.13ms]
+(pass) every non-live content state renders its own copy and no lines [0.15ms]
+
+frontend/src/safe-markdown.test.tsx:
+(pass) verified content renders only inert markdown elements [0.11ms]
+(pass) Unicode and text remain visible without HTML interpretation [0.06ms]
+(pass) image reference grammar preserves the server's 256/512 bounds [0.13ms]
+(pass) richer block and inline markdown renders safely without enabling HTML or links [0.19ms]
+
+frontend/src/memos-view.test.tsx:
+(pass) interactive Memos lifecycle: project-scoped default open, allProjects, literal query, nextCursor, text-only Markdown, closed read-only until reopen, and all 5 mutations with expectedRowVersion [658.02ms]
+(pass) interactive Memos tab-wide pending gate persists across Handoffs<->Memos switch, 409 conflict preserves draft, 512 KiB validation + IME blocks submit, and unavailable shows zero start/restart button [630.38ms]
+(pass) T3-R1-01 & T3-R1-02: sparse edit drafts never persist untouched body, delete when reverted clean, reconcile 409 conflicts without overwriting peer body, and omit untouched masked title on body-only edits [653.79ms]
+(pass) T3-R1-03: recovery keeps historical confirmation separate and fetches fresh memo.get before enabling detail actions (including closed v4 and 503 failure) [191.19ms]
+(pass) T3-R1-04: out-of-order deferred memo.get is invalidated on mutation settlement and mobile close detail [365.65ms]
+(pass) T3-R1-04 settlement race & T3-R1-08 retry refusal banner: slow open memo.get cannot revert committed done state, and retry 409 refusal stays visible after active clears [331.14ms]
+(pass) T3-R1-05: initial busy health shows busy (not ready) and failed project.list never shows noProjects before refresh [186.57ms]
+(pass) T3-R1-06, T3-R1-08 & T3-R1-10: IME guard survives implicit Enter click (detail=0) on editor & search, passive notices region avoids write-lock label, and retry refusal renders after active clears [349.74ms]
+(pass) T3-R2-01: normalized sparse edit draft clears whitespace-only title diffs on direct execute and replay, preserves genuinely later edits, and avoids false divergence on re-entry [818.51ms]
+(pass) T3-R3-01: replay checks draft baseRowVersion and prunes settled overrides individually so newer v6 edits survive and Apply+Save never resends stale v5 body [829.73ms]
+(pass) T3-R2-02: clearing project scope advances list generation and aborts in-flight initial list and continuation responses [370.40ms]
+(pass) T3-R2-03: recovering while on Handoffs shows confirmation without refetching Handoffs, then switching to Memos runs memo.get + memo.list once and handles 503 + Retry cleanly [460.50ms]
+(pass) E29-FB-002e: MemosView automatically recovers from unavailable after Sorage daemon restart without manual refresh [2464.18ms]
+(pass) E34-T3: MemosView stops recovery polling across >4s backoff window on terminal disabled health [6814.47ms]
+(pass) E34-T3: MemosView stops recovery polling across >4s backoff window on terminal incompatible health [6817.20ms]
+(pass) source guard: zero unsafe HTML sinks, zero localStorage/indexedDB, sessionStorage confined to memos-storage.ts, zero .recovery property access, zero direct fetch/Watch, and zero excluded Sorage routes in memos-*.ts(x) [4.38ms]
+
+frontend/src/reviews-watch.test.ts:
+(pass) every golden Watch sequence replays to its expected transitions, including terminal events [868.32ms]
+(pass) a resync before the first current is a baseline; after it, a banner then a badge [73.51ms]
+(pass) binding_lost per class, distinct from a poll unavailable [141.18ms]
+(pass) reopens follow the backoff and the sliding 4-per-60 s limiter: 1, 3, 8, 23, 61, 76, 91, 106 s (rv2 D3) [37.41ms]
+(pass) open refusals: 503 waits, 409 distinguishes reattach_required from incompatible, 429 is busy at 5 then 15 s, 400/401/403 stop [231.87ms]
+(pass) visibility rows of §1.5.2 [258.12ms]
+(pass) a selection change closes before it reopens, aborts the old generation, and costs one status [74.13ms]
+(pass) status frames: gate busy, merge by observed_at, terminal receipt inspects once [119.39ms]
+(pass) per-run outcomes and Invoke failures share one panel classification [672.03ms]
+(pass) refresh from the refresh panel issues one status only on 다시 읽기; cadence never retries [124.51ms]
+(pass) runs pagination: probe, append, listChanged, noMore, page limit, pages dropped [165.01ms]
+(pass) findings pagination deduplicates by id and stops at 10 pages [38.26ms]
+(pass) content reads run only on Mac-local ingress and continue with the first part's digest [93.18ms]
+(pass) content lines are filtered first, then bounded at 4,000 lines or 256 KiB [7.38ms]
+(pass) no timer calls Invoke and an idle tab costs nothing over 65 s [102.53ms]
+(pass) with a Watch open the real queue keeps one Invoke in flight [55.44ms]
+(pass) a scripted session issues exactly the predicted Invokes [92.01ms]
+(pass) leaving a Workspace (the keyed remount) aborts its queued and in-flight reads and frees the queue [55.67ms]
+(pass) a stop state aborts in-flight reads; usable health reads the receipt again [91.21ms]
+(pass) an aborted 더 보기 resolves instead of rejecting [27.60ms]
+(pass) a cursor page that was loading when page 1 changed is dropped with pagesClosed [55.31ms]
+(pass) a failed inspect stays visible and the next trigger reads it once more [114.28ms]
+
+frontend/src/memos-client.test.ts:
+(pass) all 4 Memo/Identity reads route through CockpitInvokeQueue with closed queries and no asUser [0.96ms]
+(pass) all 5 Memo mutations bypass CockpitInvokeQueue, send exact sorage v0.1.6 keys, and use recover: true without Idempotency-Mode header [0.56ms]
+(pass) classifies Memo conflicts, replay errors, and definitive first-execute refusals accurately [0.10ms]
+(pass) enforces exact sorage v0.1.6 title, body, query, 512 KiB JSON cap, and receipt verification rules [2.68ms]
+(pass) matchesProjectedText and verifyMemoReceipt accept Gul R3-09 redacted receipts while rejecting unrelated text [0.86ms]
+(pass) T3-R4-01: iterative matchesProjectedText and verifyMemoReceipt handle 6,000-line and 25,000-line redacted receipts without recursion or budget exhaustion [36.20ms]
+(pass) composeMemosArea maps initial busy health directly to busy before bootstrap [0.09ms]
+(pass) maps InvokeQueueFull on reads to busy without throwing [0.15ms]
+
+frontend/src/resources-client.test.ts:
+(pass) each read sends its exact body at its queue class and passes the page token back with the same query [0.63ms]
+(pass) Watch and Focus bypass the queue with the T3-D12 body [0.12ms]
+(pass) results classify by class, then by status (§1.7) [0.60ms]
+(pass) an aborted read rejects instead of classifying [0.08ms]
+(pass) every Haepari request object is brace-free with one literal read (rv2 F10) [2.30ms]
+
+frontend/src/mount-entry.test.ts:
+(pass) current browser delivery reuses one root and mounts authenticated ReadApp [98.52ms]
+
+frontend/src/cockpit.test.tsx:
+(pass) Stage 2B Cockpit router > parses and formats /roles, /workspaces, /w/:id/changes, and /new prefill routes [0.18ms]
+(pass) Stage 2B Cockpit router > rejects malformed workspace ids in /w/:id/changes [0.02ms]
+(pass) buildSessionForest > nests parent -> child -> grandchild and aggregates pending approvals [0.22ms]
+(pass) buildSessionForest > surfaces orphaned children at root with orphanedParentId [0.03ms]
+(pass) buildSessionForest > handles parent cycles safely without infinite recursion or dropping sessions [0.03ms]
+(pass) validateRoleDraft > accepts valid workspace Role draft and rejects invalid names, duplicates on create, or oversized body [0.12ms]
+(pass) H1 regression: shared QueryClient between Infinite sessions and WorkspacesCockpitView > WorkspacesCockpitView does not crash when ['sessions'] holds InfiniteData [1.64ms]
+(pass) Cockpit SSR smoke tests > ApprovalQueue renders empty state and pending session group headers [0.77ms]
+(pass) Cockpit SSR smoke tests > SessionTreeView renders hierarchical branches and workspace quick actions [0.86ms]
+(pass) Cockpit SSR smoke tests > RolesView and WorkspacesCockpitView render initial structure cleanly [0.97ms]
+(pass) D50 local Workspace list hides cached Dolgorae writers and creation links when disabled [0.61ms]
+(pass) H1 RolesView syncs external initialWorkspaceId switches so saves target the updated workspace [53.84ms]
+
+frontend/src/context-refs.test.tsx:
+(pass) K1 creation options expose correlation inputs and legacy options keep them hidden [1.21ms]
+(pass) session tree apply and reset start each filter at its first page and leave the Inbox query intact [0.61ms]
+(pass) long refs wrap as inert text outside the session link [0.15ms]
+
+frontend/src/read-recovery.test.tsx:
+(pass) recovery preserves named host actions without raw provider enum display [0.23ms]
+(pass) writer contention renders only bounded safe holder fields [0.06ms]
+(pass) non-writable observations never claim autonomous writing [0.02ms]
+
+frontend/src/channels-client.test.ts:
+(pass) buildChannelListQuery and buildChannelMessagesQuery stay strictly within OpenAPI allowlists (no wait/timeout/interval/asUser) [0.06ms]
+(pass) parseChannelList, parseChannelDetail, and parseChannelMessages strip bodyPath and preserve bodyPending/null body [0.15ms]
+(pass) createChannelsClient invokes read-only channel ops, classifies capabilities/errors, and supports after sequence continuation [0.37ms]
+(pass) createChannelsClient maps malformed payloads to incompatible and InvokeQueueFull to busy [0.10ms]
+(pass) composeChannelsArea maps every REQ-COCKPIT-010 and capability-denied state honestly [0.03ms]
+
+frontend/src/cockpit-invoke-queue.test.ts:
+(pass) one request in flight while a Watch is open, two otherwise [0.24ms]
+(pass) classes run in priority order and FIFO within a class [0.10ms]
+(pass) a Gul budget 429 retries at 250, 500 and 1000 ms at the head of its class, then surfaces readable [0.25ms]
+(pass) a tool 429 passes through untouched and stays readable [0.05ms]
+(pass) aborting a queued entry removes it with AbortError; a retrying entry also stops [0.09ms]
+(pass) at most 64 entries wait; the next is refused as busy [0.08ms]
+
+frontend/src/usage-client.test.ts:
+(pass) Usage uses global snapshot and refresh requests and decodes all four states [0.29ms]
+(pass) Usage preserves response status, code, class and the optional 429 fetch-time header [0.13ms]
+
+frontend/src/resources-model.test.ts:
+(pass) lists keep their returned order, even against queue_position and sequence [0.09ms]
+(pass) multi-ref rows keep every ref in order [0.02ms]
+(pass) the closed DTOs parse the full field sets and reject wrong shapes [0.22ms]
+(pass) events merge by cursor, keep the newest 2000 and order gap rows [0.36ms]
+(pass) area composition follows rules 1–6 in order [0.06ms]
+
+frontend/src/checks-client.test.ts:
+(pass) Checks sends five fixed reads, preserves pages, time and digest status, and omits the workspace reads' worktree ref [0.29ms]
+(pass) Checks retains typed evidence conflicts and retires an Invoke response on abort [0.09ms]
+(pass) Checks NDJSON admits only Gaori snapshots and Gaori resync [0.15ms]
+
+frontend/src/workflows-watch.test.ts:
+(pass) Watch applies baselines per worktree, forwards Focus, and resumes after row changes and network loss [508.26ms]
+(pass) a tool-level resync marks every subscribed row and revalidates before reopening with a valid selection [12.14ms]
+(pass) 409 and lost attachments require workspace reconnection [7.27ms]
+(pass) a missing current checkout cannot authorize a surviving sibling [2.49ms]
+(pass) a replacement inventory discards a late response from an earlier selection [4.94ms]
+(pass) R18: WorkflowWatch handles JSON 409 reattach recovery cleanly and preserves request_id [2.27ms]
+
+frontend/src/reviews-view.test.tsx:
+(pass) every area state renders a distinct attribute and copy; stop states render no run list [5.78ms]
+(pass) Scenario 4: three runs in the returned order, advisory labels, the diagnostic chip and project names [3.19ms]
+(pass) inertness inside the area root: hostile titles render literally and no attribute carries tool data [4.96ms]
+(pass) a selected run attaches its panel under the row on a phone and in the right column on a desktop [3.64ms]
+(pass) a duplicate run_id or finding id keeps the panel on the clicked row [3.27ms]
+(pass) reason messages render only under Mac-local ingress [1.60ms]
+(pass) content controls and lines render only under Mac-local ingress; remote shows the hint [4.15ms]
+(pass) runs and findings pagination notices, the cadence lock and the omitted count [7.96ms]
+(pass) stale runs, the resync banner and the badge [0.87ms]
+(pass) the Workspace selector lists names without IDs; the view resolves the three Workspace states [1.94ms]
+(pass) R22: workspace-empty ListTools plus unscoped 503 renders ErrorCard with request_id and keeps Watch stopped [378.88ms]
+
+frontend/src/channels-view.test.tsx:
+(pass) ChannelsObservation escapes untrusted HTML, renders bodyPending & null body honestly, strips bodyPath, and renders zero write controls [1.80ms]
+(pass) ChannelsObservation renders every REQ-COCKPIT-010 and capability-absent state cleanly [0.44ms]
+(pass) interactive: HandoffsMemosArea shares ONE single sorage.changes Watch stream across Handoffs<->Channels, listens to domains.channels + resync, supports nextCursor, after continuation, filters, bodyPending, and zero write controls [554.80ms]
+(pass) interactive: channel.messages integer after sequence continuation, mobile focus restore, roving 3-tab keyboard, and missing channels.read capability fail-closed [408.38ms]
+(pass) interactive: handoff.list 403 denied does not block Channels when Watch stream is live and channel.list succeeds [204.28ms]
+(pass) interactive: E29-T2-R2 preserves detail stale on mid-flight Watch bump and auto-refreshes open unavailable Channel detail on recovery [390.24ms]
+(pass) source guard: zero unsafe HTML sinks, zero browser storage, zero direct fetch/Watch, and zero Channel write/wait/ack routes in channels-*.ts(x) [2.64ms]
+
+frontend/src/cockpit-area.test.tsx:
+(pass) the eight cockpit links round-trip and retain the selected Workspace [2.99ms]
+(pass) each area state has distinct copy and compatible unbuilt tools remain unavailable [0.32ms]
+(pass) the Workflows route mounts the Workspace selector and keeps tool failures at tool scope [1.48ms]
+(pass) the authenticated cockpit client mounts Checks for the selected Workspace and scopes Gaori health [1.21ms]
+(pass) Docs sync and Usage ignore the other client's absence, health and request failures [87.14ms]
+(pass) the Resources and Reviews routes mount their views; each needs its own clients [0.66ms]
+(pass) the Handoffs·Memos route mounts HandoffsMemosArea with its sub-view tabs and falls back when clients are missing [0.87ms]
+(pass) Reviews never reads Haepari: the same markup and no Haepari query or request in any Haepari stop state (R2-25 (ii)) [21.23ms]
+
+frontend/src/library-frame.test.tsx:
+(pass) a Note body and selection are plain text across reopened records [0.14ms]
+(pass) keeps the scoped Reader route and strips private search from initial history [0.13ms]
+(pass) the desktop viewer receives the Reader's verified region and separate anchor [0.12ms]
+(pass) matches the server navigation fixtures [0.58ms]
+(pass) R23: ReaderControls displays ErrorCard with observed request_id on 503 save failure and 429 recovery read failure [263.52ms]
+
+frontend/src/reviews-client.test.ts:
+(pass) builders are byte-equal to view-requests.json and send no other cli keys (§1.4.2) [0.42ms]
+(pass) each read uses its queue class and passes results through (§1.3) [0.76ms]
+(pass) local_ingress is strict: only true enables content [0.31ms]
+(pass) Watch and Focus bypass the queue with the exact bodies [0.15ms]
+(pass) classes map to one failure on both paths, and to one run panel state (§1.7) [0.09ms]
+(pass) Invoke statuses classify (§1.7) [0.62ms]
+(pass) a 200 shape violation is incompatible, and an aborted read rejects [2.69ms]
+(pass) every Mulgae request object names one literal admitted read [1.17ms]
+
+frontend/src/attachments-results.test.tsx:
+(pass) attachment CAS preserves edits made during an upload [0.46ms]
+(pass) ambiguous attachment is never retried and authoritative refetch keeps newer text [0.26ms]
+(pass) failed authoritative refetch fences later attachment and text saves [0.13ms]
+(pass) a draft read begun before an uncertain attachment cannot clear its fence [0.12ms]
+(pass) same-revision authoritative attachment reconciliation notifies the UI [0.15ms]
+(pass) a queued text save runs after attachment completion without losing the image [0.12ms]
+(pass) a different server text remains an explicit conflict after attachment recovery [0.09ms]
+(pass) typed API outcomes and merged-body outcomes use the same Korean labels [0.14ms]
+(pass) resize keeps aspect ratio within2048 without upscaling [0.06ms]
+(pass) empty publications require current server authorization before verification [0.60ms]
+(pass) publication chunks preserve the listed page and never collect a successor Task [0.23ms]
+(pass) result reader verifies complete bytes and rejects corrupted chunks [0.22ms]
+(pass) G-C1: result images encode cleanly via chunked base64 data URLs without blob URLs [1.26ms]
+(pass) M12: structured result details render Korean allowlist labels without raw enums or JSON pre dumps [0.84ms]
+(pass) MergedBody degrades cleanly on malformed JSON and missing nested structures [0.48ms]
+
+frontend/src/workflows-client.test.ts:
+(pass) archive traversal sends no initial selectors and only the Gul cursor on the next page [0.30ms]
+(pass) Podway JSON preserves exact unsafe integer tokens in Bun without rewriting quoted values [0.09ms]
+(pass) Invoke serializes only the requested read and its exact current or archived selectors [0.30ms]
+(pass) only boolean local_ingress from inventory enables an item request [0.57ms]
+(pass) split UTF-8 and NDJSON frames preserve cursorless baselines and exact revisions [0.64ms]
+(pass) an Invoke response retired by selection abort is discarded [0.10ms]
+
+frontend/src/usage-view.test.tsx:
+(pass) Usage renders only finite ok percentages, reports cleanup separately and respects the reported period [1.30ms]
+(pass) Usage waits for its health, accepts busy cache reads, and explicit refresh supersedes a late snapshot [50.22ms]
+(pass) Usage re-entry waits for a fresh health result before requesting the snapshot [38.01ms]
+(pass) Usage applies returned interruption snapshots and preserves rows and time on missing data or errors [45.33ms]
+(pass) R13: UsageView surfaces ListTools error metadata through ErrorCard [39.28ms]
+
+frontend/src/docs-sync-client.test.ts:
+(pass) Sanho uses the four worktree Invoke bodies and the JSON Limit field [1.59ms]
+(pass) Sanho validates worktree ownership, opaque refs and uniqueness [0.16ms]
+(pass) Sanho keeps its cause-free empty result, requires a UTC observation time and preserves HTTP errors [0.16ms]
+
+frontend/src/reviews-source-guard.test.ts:
+(pass) every Reviews source passes the guard [4.40ms]
+(pass) each rule fires on its negative fixture [0.19ms]
+(pass) the allowed attribute forms pass [0.05ms]
+
+frontend/src/read-write.test.tsx:
+(pass) late acceptance applies an empty authoritative draft only when local edits are saved [0.12ms]
+(pass) accepted lookup racing a delayed save acknowledgment preserves B and requires explicit CAS reconciliation [0.08ms]
+(pass) initial draft load cannot overwrite edits made before the response [0.03ms]
+(pass) old Controller scope keeps the unknown record without unusable recovery controls [0.20ms]
+(pass) recovery controls fail closed on unknown enums and keep manual rows separate [0.07ms]
+
+frontend/src/platform/pwa.test.ts:
+(pass) unsupported vendor subscriptions have a distinct recoverable category [0.08ms]
+(pass) failed worker activation cannot leave notification controls waiting forever [10016.07ms]
+
+frontend/src/platform/library-transport.test.ts:
+(pass) MulgaeReads keys exactly the admitted Mulgae reads [0.09ms]
+
+frontend/src/platform/library-download.test.ts:
+(pass) the Blob path saves a complete verified attachment with its UTF-8 filename [0.84ms]
+(pass) Blob limits reject a known large file before POST and cancel an oversized stream [7.44ms]
+(pass) R18: JSON download rejection preserves LibraryAttachmentError metadata without locked-stream TypeError [0.64ms]
+
+frontend/src/library/panels.test.ts:
+(pass) HTTP 200 cancelling is an acknowledged job and remains pending until an SSE refresh [74.20ms]
+(pass) replacing the Reader panel aborts previews and disables prior confirmations [45.81ms]
+(pass) protected purge shows removal and reloads Trash immediately [35.19ms]
+(pass) explicit Note retry after confirmed non-delivery sends the original key and draft [34.59ms]
+(pass) impact text preserves producer key order, integer tokens, and escapes [0.13ms]
+(pass) bootstrap and step-up use the Gul panel surface [0.26ms]
+
+frontend/src/library/library-native.test.tsx:
+(pass) libraryConsoleRoute and libraryConsoleSection handle ?status=unpublished|all, /drafts/{id}, and /wiki [0.27ms]
+(pass) mergeCatalogEntries preserves 발행됨/미발행 filters, DraftView title/default_page, revisit flag, and deduplication [0.11ms]
+(pass) resolveDraftPublish separates versionDetail lookup retry from publish completion when document_id is null [0.18ms]
+(pass) prepareLibraryBlob downloads draft files via get-drafts-id-file with revision query [0.12ms]
+(pass) LibraryViewerChannel in draft mode accepts draft_id/opaque binding with origin null and session_proof [0.09ms]
+(pass) findActiveDraftForDocument follows next_cursor past page 1 [0.12ms]
+(pass) pending draft state helpers and isAcceptedOperationReply persist in-memory + history.state for 202 payloads [0.15ms]
+(pass) DraftReaderView clears confirmation on SSE revision change, scopes /jobs, and handles 202 + persisted uncertain actions [38.70ms]
+(pass) LibraryViewerShell candidate switch invalidates in-flight Open, closes stale session, and opens new candidate [37.71ms]
+(pass) DraftReaderView does not lock on 429, clears lock when /operations 404 + ready, and triggers NativeReplaceDraft [39.75ms]
+(pass) PublishedReaderView reconciles 202 Review/Revisit and resolves Context references/backlinks including 410 TARGET_GONE [40.31ms]
+(pass) R3 remediations: ReadBootstrap resolves omitted published_version_id, 409 OUTCOME_UNKNOWN manual unlock, confirm focus return, openNativeLibrary draft_id, gul-library-navigate preserves lease, and PublishedReaderView clears stale state [42.57ms]
+(pass) R4 remediations: createLibraryAuth grant rotation, draft revision passed to native opener, no latest_version_id guess, pre-dispatch pending persist, and catalog trailing latest filters [245.28ms]
+(pass) R6 remediations: preserve gulLibraryDraftPending, clear draft download on sync rev change, reset shell saving across rev switch, clear note on drawer exit, and allow paginated/direct HTML drafts [55.46ms]
+(pass) R7 remediations: discard draft state on 403 loss, auto-open desktop preview without hiding main window, re-bootstrap HTML page after files state, and stamp pending key on popstate [48.20ms]
+(pass) R8 remediations: concurrent 403 invalidates delayed reconcile/load snapshot, native navigate re-bootstraps from files state, and embedded location sync calls onReplacePath [45.49ms]
+(pass) R9 remediations: fence 202/409 commitDraftDecision after 403 loss, clear loading on clearDraftState, guard catalog pagination on filter reload, and refresh active revision banner on SSE [46.01ms]
+(pass) R10 remediations: skip onChanged after post-patch 403 loss, invalidate stale in-flight catalog load on filter change, and unify PublishedReaderView revisionDraft sequence [53.66ms]
+(pass) R11 remediations: settled sub-request 403 clears draft and skips onChanged, revision bump clears stale ?page= for files-only/default_page fallback, and patch form preserves edits on same-revision refresh while resetting upload_id across revisions [37.71ms]
+(pass) R12 remediations: 403 draft download clears draft state, stale paginated 410 ignores newer revision, openDesktopViewer fences stale Grant, and in-flight Open honors latest selected page [58.91ms]
+(pass) R13 remediations: embedded shell 403 clears parent draft, pre-handshake page swap updates expected firstPage, PublishedReaderView fences stale Grant, and ReadBootstrap/moreFiles reject mismatched draft revision [50.26ms]
+(pass) R14 remediations: retired Renew 403 ignores onAccessLoss, desktop __GUL_LIBRARY_DRAFT_REVISION__ pins ReadBootstrap, unmount invalidates loadDraft, and published lookup 403 clears draft state [85.83ms]
+(pass) R15-05: POST /publish 200 followed by 403 post-publish lookup clears draft state and distinguishes post-publish lookup error [39.65ms]
+
+frontend/src/library/client.test.ts:
+(pass) explicit resume prefers matching coordinates and keeps the saved anchor as fallback [1.37ms]
+(pass) private Search sends term, filters and cursor only in the POST body [0.08ms]
+(pass) K2's automatic null-page PUT reads and returns the authoritative saved position [0.33ms]
+(pass) only the two fixed wire codes acquire K2-specific local details [0.10ms]
+(pass) failed job refresh holds the old cursor on both frame types and reconnect can deliver the terminal frame [0.29ms]
+(pass) a position conflict refreshes CAS and waits for a deliberate repeat [0.24ms]
+(pass) R23: SaveReadingPosition failure and ReadPagePosition 429 preserve ObservedErrorMetadata [1501.99ms]
+
+frontend/src/components/error-card.test.tsx:
+(pass) ErrorCard & 1:1 request_id correlation > renders observed fields cleanly without fabricating missing metadata [0.57ms]
+(pass) ErrorCard & 1:1 request_id correlation > preserves 1:1 request_id correlation across 401/403/404/409/410/429/503 HTTP rejections and drops unsafe upstream text [0.65ms]
+(pass) ErrorCard & 1:1 request_id correlation > extracts ConnectError request_id and SettingsValidationError field/code [0.16ms]
+(pass) ErrorCard & 1:1 request_id correlation > does not synthesize unobserved HTTP status for HTTP 200 stream errors or unrejected Connect calls [0.29ms]
+
+frontend/src/components/app-shell.test.tsx:
+(pass) AppShell & CommandPalette > renders Gul v0.2 brand, direct tool names, grouped nav, WorkspacePicker, and unified health summary [3.34ms]
+(pass) AppShell & CommandPalette > hides Dolgorae session routes when showSessionLinks is false (D50) [0.83ms]
+(pass) AppShell & CommandPalette > summarizeToolHealth handles checking, error, ok, and degraded states [0.05ms]
+(pass) AppShell & CommandPalette > CommandPalette renders accessible dialog/combobox/listbox and filters & steps cleanly [0.34ms]
+(pass) AppShell & CommandPalette > Cmd+K -> Cmd+K toggles CommandPalette closed without overwriting opener and restores focus [46.82ms]
+(pass) AppShell & CommandPalette > trapModalTabKey wraps Tab/Shift+Tab and brings outside focus back inside dialog [0.19ms]
+Accessing element.ref was removed in React 19. ref is now a regular prop. It will be removed from the JSX Element type in a future release.
+Accessing element.ref was removed in React 19. ref is now a regular prop. It will be removed from the JSX Element type in a future release.
+(pass) AppShell & CommandPalette > Sheet/Drawer overlays trap Tab, mark background inert, and restore persistent opener from inner Cmd+K [39.60ms]
+Accessing element.ref was removed in React 19. ref is now a regular prop. It will be removed from the JSX Element type in a future release.
+Accessing element.ref was removed in React 19. ref is now a regular prop. It will be removed from the JSX Element type in a future release.
+(pass) AppShell & CommandPalette > CommandPalette ArrowDown/End calls scrollIntoView({block: 'nearest'}) on newly active option [34.37ms]
+(pass) AppShell & CommandPalette > H1 & M2 AppShell propagates active workspace to /roles and /new links and never leaks removed/hidden raw URL workspace [0.80ms]
+(pass) AppShell & CommandPalette > M3 resolveVisibleFocusFallback skips disconnected or display:none openers and picks first visible target [0.09ms]
+
+frontend/src/components/primitives.test.tsx:
+(pass) shared UI primitives > PageHeader renders kicker, title, subtitle, meta, and actions cleanly [0.11ms]
+(pass) shared UI primitives > SplitPane renders accessible sidebar region and main pane [0.04ms]
+(pass) shared UI primitives > WorkspacePicker excludes hidden workspaces and escapes untrusted names [0.07ms]
+(pass) shared UI primitives > WorktreePicker renders list mode with badges, status slot, and pagination, plus select mode [0.16ms]
+(pass) shared UI primitives > SubTabs implements WAI-ARIA roving tabindex and ArrowLeft/ArrowRight/Home/End navigation [0.21ms]
+(pass) shared UI primitives > EmptyCard renders standardized status region with optional title and action [0.03ms]
+(pass) shared UI primitives > Timestamp formats local, relative, UTC, protobuf seconds, and invalid fallbacks cleanly [3.00ms]
+
+frontend/src/hooks/hooks.test.tsx:
+(pass) useWideLayout > defines canonical breakpoints and defaults to false without window [0.19ms]
+(pass) useWideLayout > subscribes to >=1024px matchMedia, notifies on change, and cleans up [0.12ms]
+(pass) useDocumentFocus > reads hidden / visible / focused states cleanly with SSR fallback [0.05ms]
+(pass) useDocumentFocus > subscribes to visibilitychange, focus, and blur and removes all listeners cleanly [0.08ms]
+
+frontend/src/i18n/ko.test.ts:
+(pass) mode catalog covers every generated value with Korean copy [0.06ms]
+(pass) session catalog covers every generated value with Korean copy
+(pass) health catalog covers every generated value with Korean copy
+(pass) conversation catalog covers every generated value with Korean copy [0.01ms]
+(pass) delta catalog covers every generated value with Korean copy
+(pass) interaction catalog covers every generated value with Korean copy
+(pass) action and error copy remains useful Korean text [0.02ms]
+(pass) E34-T2 brand, UI version v0.2, and direct tool names are applied [0.01ms]
+
+ 550 pass
+ 0 fail
+ 13350 expect() calls
+Ran 550 tests across 77 files. [73.21s]
+?   	github.com/rootkernel/gul/api/generated/go/gul/v2	[no test files]
+?   	github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect	[no test files]
+# github.com/rootkernel/gul/cmd/gul.test
+ld: warning: ignoring duplicate libraries: '-lobjc'
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/go.o) was built for newer 'macOS' version (13.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000000.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000001.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000002.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000003.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000004.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000031.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000032.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000033.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000034.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000035.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000036.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000037.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000038.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000039.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000040.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000041.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000042.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000043.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000044.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000045.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000046.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000047.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-3412740873/000048.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+# github.com/rootkernel/gul/internal/desktop.test
+ld: warning: ignoring duplicate libraries: '-lobjc'
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/go.o) was built for newer 'macOS' version (13.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000000.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000001.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000002.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000003.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000004.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000031.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000032.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000033.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000034.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000035.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000036.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000037.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000038.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000039.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000040.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000041.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000042.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000043.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000044.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000045.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000046.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000047.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-703974569/000048.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ok  	github.com/rootkernel/gul/cmd/gul	17.025s
+ok  	github.com/rootkernel/gul/internal/app	(cached)
+ok  	github.com/rootkernel/gul/internal/archtest	32.194s
+ok  	github.com/rootkernel/gul/internal/auth	(cached)
+ok  	github.com/rootkernel/gul/internal/cockpit/anchors	(cached)
+ok  	github.com/rootkernel/gul/internal/cockpit/clirunner	(cached)
+ok  	github.com/rootkernel/gul/internal/cockpit/contracts	2.263s
+ok  	github.com/rootkernel/gul/internal/cockpit/fanin	(cached)
+ok  	github.com/rootkernel/gul/internal/cockpit/router	8.709s
+ok  	github.com/rootkernel/gul/internal/cockpit/serviceclient	(cached)
+ok  	github.com/rootkernel/gul/internal/config	(cached)
+ok  	github.com/rootkernel/gul/internal/delivery/api	149.929s
+ok  	github.com/rootkernel/gul/internal/delivery/web	1.581s
+ok  	github.com/rootkernel/gul/internal/deployment	(cached)
+ok  	github.com/rootkernel/gul/internal/desktop	1.869s
+ok  	github.com/rootkernel/gul/internal/dolgoraev2	(cached)
+ok  	github.com/rootkernel/gul/internal/domain	(cached)
+ok  	github.com/rootkernel/gul/internal/engine	(cached)
+ok  	github.com/rootkernel/gul/internal/files	(cached)
+ok  	github.com/rootkernel/gul/internal/host	523.706s
+ok  	github.com/rootkernel/gul/internal/logging	(cached)
+ok  	github.com/rootkernel/gul/internal/push	(cached)
+ok  	github.com/rootkernel/gul/internal/settings	(cached)
+ok  	github.com/rootkernel/gul/internal/storage	(cached)
+ok  	github.com/rootkernel/gul/internal/workspace	(cached)
+?   	github.com/rootkernel/gul/test/acceptance/checks	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/checks/cmd/gaori-fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/gaebokchifixture	[no test files]
+ok  	github.com/rootkernel/gul/test/acceptance/handoffs	(cached)
+?   	github.com/rootkernel/gul/test/acceptance/init01/cmd/demo-host	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/init03/cmd/fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/init04/cmd/fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/init05/cmd/fake-grok	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/init05/cmd/fake-hc	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/init05/cmd/fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/init06/cmd/fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/library/cmd/fixture-host	[no test files]
+ok  	github.com/rootkernel/gul/test/acceptance/library/cmd/init02-host	1.428s
+ok  	github.com/rootkernel/gul/test/acceptance/library/fixture-renderer	(cached)
+?   	github.com/rootkernel/gul/test/acceptance/podwayfixture	[no test files]
+ok  	github.com/rootkernel/gul/test/acceptance/resources	(cached)
+?   	github.com/rootkernel/gul/test/acceptance/resources/cmd/haepari-fixture	[no test files]
+ok  	github.com/rootkernel/gul/test/acceptance/reviews	(cached)
+?   	github.com/rootkernel/gul/test/acceptance/reviews/cmd/mulgae-fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/reviews/cmd/reviews-fixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/sanhofixture	[no test files]
+?   	github.com/rootkernel/gul/test/acceptance/v2	[no test files]
+ok  	github.com/rootkernel/gul/test/acceptance/v2/mockdolgorae	(cached)
+# github.com/rootkernel/gul/cmd/gul.test
+ld: warning: ignoring duplicate libraries: '-lobjc'
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/go.o) was built for newer 'macOS' version (13.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000000.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000001.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000002.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000003.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000004.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000031.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000032.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000033.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000034.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000035.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000036.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000037.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000038.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000039.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000040.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000041.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000042.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000043.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000044.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000045.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000046.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000047.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ld: warning: object file (/private/var/folders/r7/7nmfk6290z910nk80prf0w640000gn/T/go-link-4122544203/000048.o) was built for newer 'macOS' version (27.0) than being linked (11.0)
+ok  	github.com/rootkernel/gul/cmd/gul	13.997s
+OK   Go 1.27.1 (exact)
+OK   Bun 1.4.2 (>= 1.4.2)
+bun install v1.4.2 (744846f84)
+
+Checked 32 installs across 52 packages (no changes) [25.00ms]
+frontend bundle is reproducible
+START frontend/browser/verify-settings.py
+PASS Settings: S1, 5-tap desktop and 6-tap mobile remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile reads, no duplicate create, completed-edit history, logout failure/retry, CAS draft preservation, narrow/wide layout, tool status and registry CAS, D50 setup eligibility, desktop switches, local Workspace reads and open remote health/resync/reconnect
+Evidence class: mounted Mac Chrome typed auth/provider/native-bootstrap/picker fixture; real Go route guards and provisioning are separate. No actual Wails/dialog/provider/device qualification.
+COMPLETED frontend/browser/verify-settings.py (registered: S1)
+START frontend/browser/verify-operator.py
+PASS E16-T2 operator viewport 390x844
+PASS E16-T2 operator viewport 1440x900
+COMPLETED frontend/browser/verify-operator.py (registered: S3)
+START frontend/browser/verify-session-management.py
+PASS: local Chrome narrow/wide rename, native-selection fixture, single tokenless release, read-only outcome check, foreign holder, stable mode, stale/unverified access and remote boundary
+COMPLETED frontend/browser/verify-session-management.py (registered: S7)
+START frontend/browser/verify-v2-acceptance.py
+START chromium 390x844
+{"viewport": [390, 844], "checks": [{"scenario": "S2-cockpit-inbox", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "cockpit-mobile-navigation"}, {"scenario": "S3-multi-turn", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S5-inline-approval-queue", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S6-workspaces-diff-and-files", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S7-S9-session-tree", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S8-S10-roles-and-prefill", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}], "stats": {"closes": 0, "resolves": 1, "starts": 1, "submits": 2}}
+START chromium 1440x900
+{"viewport": [1440, 900], "checks": [{"scenario": "S2-cockpit-inbox", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S3-multi-turn", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S5-inline-approval-queue", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S6-workspaces-diff-and-files", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S7-S9-session-tree", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S8-S10-roles-and-prefill", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}], "stats": {"closes": 0, "resolves": 1, "starts": 1, "submits": 2}}
+COMPLETED frontend/browser/verify-v2-acceptance.py (registered: S2,S3,S5,S6,S7,S8,S9,S10)
+START frontend/browser/verify-push.py
+{"viewport": [390, 844], "checks": [{"scenario": "gesture-subscribe-encrypted-test-and-SW", "fixture": {"permission": "granted", "subscribed": true, "permissionCalls": 1, "subscribeCalls": 1, "unsubscribeCalls": 0, "badges": 0, "clears": 2, "permissionGesture": true, "subscribeGesture": true, "applicationKey": [4, 205, 106, 251, 224, 23, 37, 2, 135, 192, 233, 33, 192, 73, 45, 185, 139, 3, 122, 190, 172, 149, 104, 39, 168, 206, 168, 90, 162, 120, 90, 251, 223, 28, 159, 101, 213, 233, 73, 39, 168, 37, 153, 80, 6, 56, 116, 45, 48, 20, 11, 15, 185, 112, 114, 175, 240, 0, 169, 229, 40, 51, 240, 160, 72]}, "display": {"shown": [{"title": "Gul · 세션 알림", "options": {"body": "세션의 최신 상태를 확인해 주세요.", "icon": "/icons/gul-192.png", "tag": "gul:sess-v2-1", "renotify": true, "data": {"v": 1, "k": "done", "s": "sess-v2-1"}}}], "badge": 1}}, {"scenario": "notification-settings-layout", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S4-encrypted-approval-SW-click-current-card-explicit-answer"}, {"scenario": "viewed-session-suppressed", "outcomes": {"suppressed": 1, "vendor_accepted": 2}}, {"scenario": "410-prune-readback-explicit-browser-unsubscribe", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S8-mounted-and-cold-offline-reconnect-no-submit", "offline": {"status": 503, "headers": {"cache-control": "no-store", "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff"}, "body": "연결이 끊겼습니다\n\nMac과 네트워크 연결을 확인한 뒤 다시 열어 주세요. 작업을 자동으로 다시 보내지 않습니다.\n\nGul 다시 열기", "storage": {"local": 0, "session": 0, "caches": [], "databases": []}}}, {"scenario": "unsupported-vendor-missing-browser-subscription-live-permission-readback"}, {"scenario": "denied-HomeScreen-unsupported-guidance", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}], "limits": "Actual local Chrome/Go host/SW; Notification, PushManager, badge and vendor transport are explicit fixtures; no OS/vendor/device/latency qualification."}
+{"viewport": [1440, 900], "checks": [{"scenario": "gesture-subscribe-encrypted-test-and-SW", "fixture": {"permission": "granted", "subscribed": true, "permissionCalls": 1, "subscribeCalls": 1, "unsubscribeCalls": 0, "badges": 0, "clears": 2, "permissionGesture": true, "subscribeGesture": true, "applicationKey": [4, 216, 11, 74, 186, 11, 129, 211, 76, 86, 223, 160, 91, 82, 73, 185, 34, 137, 106, 21, 61, 114, 210, 181, 51, 223, 31, 145, 87, 66, 198, 230, 103, 252, 22, 117, 196, 88, 90, 72, 39, 254, 131, 126, 28, 248, 61, 78, 140, 79, 223, 114, 225, 5, 159, 212, 141, 235, 84, 145, 232, 35, 111, 250, 127]}, "display": {"shown": [{"title": "Gul · 세션 알림", "options": {"body": "세션의 최신 상태를 확인해 주세요.", "icon": "/icons/gul-192.png", "tag": "gul:sess-v2-1", "renotify": true, "data": {"v": 1, "k": "done", "s": "sess-v2-1"}}}], "badge": 1}}, {"scenario": "notification-settings-layout", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S4-encrypted-approval-SW-click-current-card-explicit-answer"}, {"scenario": "viewed-session-suppressed", "outcomes": {"suppressed": 1, "vendor_accepted": 2}}, {"scenario": "410-prune-readback-explicit-browser-unsubscribe", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}, {"scenario": "S8-mounted-and-cold-offline-reconnect-no-submit", "offline": {"status": 503, "headers": {"cache-control": "no-store", "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff"}, "body": "연결이 끊겼습니다\n\nMac과 네트워크 연결을 확인한 뒤 다시 열어 주세요. 작업을 자동으로 다시 보내지 않습니다.\n\nGul 다시 열기", "storage": {"local": 0, "session": 0, "caches": [], "databases": []}}}, {"scenario": "unsupported-vendor-missing-browser-subscription-live-permission-readback"}, {"scenario": "denied-HomeScreen-unsupported-guidance", "common": {"storage": 0, "caches": 0, "overflow": false, "timelineAccessible": true, "absolute": false, "enums": false, "targets": [], "smallInputs": [], "composer": true, "composerBlocked": false, "csp": [], "externalRequests": 0, "accessibility": []}}], "limits": "Actual local Chrome/Go host/SW; Notification, PushManager, badge and vendor transport are explicit fixtures; no OS/vendor/device/latency qualification."}
+COMPLETED frontend/browser/verify-push.py (registered: S4)

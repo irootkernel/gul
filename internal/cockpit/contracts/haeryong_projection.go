@@ -39,7 +39,7 @@ var haeryongLibraryProjections = map[string]readProjection{
 	"get-jobs":               libraryList("job_id", libraryJob),
 	"get-jobs-id":            libraryRecord("job_id", libraryJob),
 	"operation-outcome":      projectOperationOutcome,
-	"post-drafts-id-publish": libraryRecord("draft_id", libraryDraft),
+	"post-drafts-id-publish": libraryRecord("draft_id", libraryDraftPublish),
 	"post-drafts-id-reject":  libraryRecord("draft_id", libraryDraft),
 	"post-drafts-id-retry":   projectDraftRetry,
 }
@@ -350,6 +350,18 @@ func libraryDraft(doc object) object {
 	}
 	if _, has := doc["default_page"]; has {
 		libraryPageField(out, doc, "default_page")
+	}
+	return out
+}
+
+func libraryDraftPublish(doc object) object {
+	out := libraryDraft(doc)
+	if _, has := doc["published_version_id"]; has {
+		if verID, ok := doc["published_version_id"].(string); ok && ConsoleUUID(verID) {
+			out["published_version_id"] = verID
+		} else {
+			out["published_version_id"] = nil
+		}
 	}
 	return out
 }

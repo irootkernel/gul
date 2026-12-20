@@ -13,7 +13,7 @@ Haeryong EPIC-014 can reuse these paths in Gul.
 | --- | --- |
 | [`test/acceptance/library/fixture-renderer/`](fixture-renderer/) | Renderer HTML, page loader and verified fixture service. |
 | [`test/acceptance/library/cmd/fixture-host/main.go`](cmd/fixture-host/main.go) | Starts the real Gul host and checked bundle with the fixture service on a private Unix socket. Its stdin commands rotate published origins and inject invalidations or stream loss. |
-| [`frontend/browser/verify-library-shell.py`](../../../frontend/browser/verify-library-shell.py) | Runs headed Chrome against the HTTP Library and Tailnet HTTPS shells. |
+| [`frontend/browser/verify-library-shell.py`](../../../frontend/browser/verify-library-shell.py) | Runs headless Chrome (set `GUL_TEST_HEADED=1` for a visible window) against the HTTP Library and Tailnet HTTPS shells. |
 | [`internal/desktop/native_wails_test.go`](../../../internal/desktop/native_wails_test.go) | Exercises native main-frame grant delivery, reload, revocation and child-frame isolation with `GUL_RUN_NATIVE_WAILS_TEST=1`. |
 
 The browser fixture authorizes the HTTP main-frame navigation and injects the

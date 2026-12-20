@@ -31,7 +31,7 @@ async function bounded(label, operation, milliseconds = 30000) {
 
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chrome",
-  headless: false,
+  headless: process.env.GUL_TEST_HEADED !== "1",
   timeout: 30000,
   viewport: { width: 390, height: 844 },
   args: [`--ignore-certificate-errors-spki-list=${pin}`],

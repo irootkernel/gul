@@ -20,6 +20,10 @@ const transferID = /^[0-9a-f]{32}$/;
 const libraryTransfers = new Map();
 const usedLibraryTransfers = new Map();
 
+function isLibrarySavePath(pathname) {
+  return pathname === "/cockpit/library" || pathname.startsWith("/cockpit/library/");
+}
+
 function librarySaveError() {
   return new Response("Library save unavailable\n", {status: 404, headers: {
     "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -35,7 +39,7 @@ self.addEventListener("message", event => {
   for (const [id, expires] of usedLibraryTransfers) {
     if (expires <= now) usedLibraryTransfers.delete(id);
   }
-  if (url.origin !== self.location.origin || !url.hostname.endsWith(".ts.net") || url.pathname !== "/cockpit/library/view" ||
+  if (url.origin !== self.location.origin || !url.hostname.endsWith(".ts.net") || !isLibrarySavePath(url.pathname) ||
       libraryTransfers.size + usedLibraryTransfers.size >= 32 ||
       libraryTransfers.has(data.id) || usedLibraryTransfers.has(data.id)) return;
   const port = ports[0];
@@ -63,7 +67,7 @@ async function saveLibraryNavigation(event, url) {
   if (!transfer || transfer.expires <= Date.now() ||
       event.replacesClientId && event.replacesClientId !== transfer.client) return librarySaveError();
   const source = await self.clients.get(transfer.client);
-  if (!source || new URL(source.url).pathname !== "/cockpit/library/view" ||
+  if (!source || !isLibrarySavePath(new URL(source.url).pathname) ||
       transfer.expires <= Date.now() || libraryTransfers.get(id) !== transfer) return librarySaveError();
   libraryTransfers.delete(id);
   usedLibraryTransfers.set(id, transfer.expires);

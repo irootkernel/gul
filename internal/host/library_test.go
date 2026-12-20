@@ -729,3 +729,14 @@ func TestLibraryHostProxyUsesPrincipalOwnershipWithoutAuthCookie(t *testing.T) {
 		t.Fatalf("revoked session still authorized loader: status=%d", status)
 	}
 }
+
+func TestValidLibraryViewQueryAllowsDraftIDExclusive(t *testing.T) {
+	const id = "10000000-0000-0000-0000-000000000001"
+	const id2 = "10000000-0000-0000-0000-000000000002"
+	if !validLibraryViewQuery(url.Values{"draft_id": {id}, "page": {"index.html"}}) {
+		t.Fatal("valid draft_id query rejected")
+	}
+	if validLibraryViewQuery(url.Values{"draft_id": {id}, "version_id": {id2}, "document_id": {id}}) {
+		t.Fatal("mixed draft_id and version_id query accepted")
+	}
+}

@@ -7,7 +7,7 @@ import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptS
 import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
-import {formatRoute, librarySelection, librarySelectionHash, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
+import {formatRoute, librarySelection, librarySelectionHash, libraryViewPath, preservedHistoryState, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
 import {CockpitAreaView} from "./cockpit-area";
 import {AppShell} from "./components/app-shell";
 import {EmptyCard} from "./components/empty-card";
@@ -530,8 +530,8 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     const nextHref = targetUrl.pathname + targetUrl.search;
     const currentHref = window.location.pathname + window.location.search;
     if (nextHref !== currentHref) {
-      if (mode === "replace") window.history.replaceState(null, "", nextHref);
-      else window.history.pushState(null, "", nextHref);
+      if (mode === "replace") window.history.replaceState(window.history.state, "", nextHref);
+      else window.history.pushState(preservedHistoryState(), "", nextHref);
     }
     setRoute(next);
   }
@@ -545,7 +545,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
       openLibraryViewerEntry(url,openNativeLibrary);
       return;
     }
-    setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location)); window.scrollTo?.(0, 0);
+    setSetupDismissed(true); window.history.pushState(preservedHistoryState(), "", url.pathname + url.search); setRoute(readRoute(window.location)); window.scrollTo?.(0, 0);
   }
   useEffect(() => {
     if (!workspacesQuery.isSuccess || !selectedWorkspaceId) return;
@@ -615,7 +615,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
      route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onLockChange={setWorkspaceLocked} onSelect={(workspaceId, roleName) => {if (workspaceId) setSelectedWorkspaceId(workspaceId); updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace");}} /> :
      route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
      route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
-     route.kind === "new" ? <NewSessionView key="new-session" clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onLockChange={setWorkspaceLocked} onWorkspaceChange={workspaceId => {if (effectiveWorkspaceDisabled) return; setSelectedWorkspaceId(workspaceId); updateRoute({kind: "new", ...(workspaceId ? {workspaceId} : {}), ...(route.roleName ? {roleName: route.roleName} : {})}, "replace");}} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
+     route.kind === "new" ? <NewSessionView key="new-session" clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onLockChange={setWorkspaceLocked} onWorkspaceChange={workspaceId => {if (effectiveWorkspaceDisabled) return; setSelectedWorkspaceId(workspaceId); updateRoute({kind: "new", ...(workspaceId ? {workspaceId} : {}), ...(route.roleName ? {roleName: route.roleName} : {})}, "replace");}} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(preservedHistoryState(), "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
      route.kind === "settings" ? <SettingsPanel clients={clients} section={route.section} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
      <SessionList key={route.kind} inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}
   </AppShell>;
@@ -1088,7 +1088,7 @@ function SessionView({
     const url = new URL(window.location.href);
     if (url.searchParams.has("entry")) {
       url.searchParams.delete("entry");
-      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
     onRouteChange({kind: "session", id, entry: ""}, "replace", true);
     const node = scroll.current; if (node) node.scrollTop = node.scrollHeight;

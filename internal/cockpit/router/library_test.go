@@ -816,3 +816,50 @@ func TestVersionRenderNonDefaultPageMissingExpiryAndSameKeyRecovery(t *testing.T
 		t.Fatalf("close after result_metadata recovery failed: %+v", failure)
 	}
 }
+
+func TestReadBootstrapDraftReadyAndPreparing(t *testing.T) {
+	const draftID = "10000000-0000-0000-0000-000000000001"
+	const docID = "10000000-0000-0000-0000-000000000002"
+	draftState := "ready"
+	var gotFilesQuery string
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/drafts/" + draftID:
+			_, _ = io.WriteString(w, `{"request_id":"k10","data":{"draft_id":"`+draftID+`","project_id":"`+docID+`","document_id":null,"base_version_id":null,"job_id":"`+docID+`","state":"`+draftState+`","intent":"draft","revision":3,"etag":"\"draft-3\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:01:00Z","payload_sha256":null,"metadata_sha256":null,"published_version_id":null,"failure_reason":null,"default_page":"guide/intro.html","title":"Draft Title"}}`)
+		case "/api/v1/drafts/" + draftID + "/files":
+			gotFilesQuery = r.URL.RawQuery
+			_, _ = io.WriteString(w, `{"request_id":"k10","data":{"items":[{"path":"guide/intro.html","kind":"file","byte_size":128},{"path":"notes.txt","kind":"file","byte_size":32}],"next_cursor":null}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	localAccess := access(Remote, time.Time{})
+	localAccess.ShellOrigin = "https://gul.tail.ts.net"
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: binding.Tool, Service: client, Policies: HaeryongLibraryPolicies()}, nil
+	})
+	boot, failure := r.ReadBootstrap(t.Context(), localAccess, ReaderRequest{Draft: draftID}, nil)
+	if failure != nil {
+		t.Fatalf("draft ready ReadBootstrap: %+v", failure)
+	}
+	if boot.State != "ready" || boot.Page != "guide/intro.html" || boot.Revision != 3 || boot.ETag != `"draft-3"` || len(boot.Files) != 2 || gotFilesQuery != "revision=3" {
+		t.Fatalf("unexpected draft bootstrap: %+v query=%q", boot, gotFilesQuery)
+	}
+	if pinned, pinFail := r.ReadBootstrap(t.Context(), localAccess, ReaderRequest{Draft: draftID, Revision: 3}, nil); pinFail != nil || pinned.Revision != 3 {
+		t.Fatalf("matching pinned revision failed: %+v %+v", pinned, pinFail)
+	}
+	if _, mismatch := r.ReadBootstrap(t.Context(), localAccess, ReaderRequest{Draft: draftID, Revision: 2}, nil); mismatch == nil || mismatch.Status != http.StatusConflict || mismatch.Error.Code != "revision_mismatch" {
+		t.Fatalf("expected 409 revision_mismatch for stale pinned revision, got %+v", mismatch)
+	}
+	draftState = "preparing"
+	prep, failure := r.ReadBootstrap(t.Context(), localAccess, ReaderRequest{Draft: draftID}, nil)
+	if failure != nil || prep.State != "preparing" || prep.Revision != 3 {
+		t.Fatalf("draft preparing ReadBootstrap: %+v %+v", prep, failure)
+	}
+}

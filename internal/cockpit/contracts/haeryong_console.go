@@ -408,8 +408,11 @@ func ConsoleProject(operation, target, parent string, doc map[string]any) (json.
 		out, ok = consoleJobs(doc)
 	case "get-jobs-id", "post-jobs-id-cancel":
 		out, ok = consoleJob(doc), consoleJobValid(doc) && doc["job_id"] == target
-	case "get-drafts-id", "post-drafts-id-publish", "post-drafts-id-reject":
+	case "get-drafts-id", "patch-drafts-id", "post-drafts-id-reject":
 		out, ok = libraryRecord("draft_id", libraryDraft)(doc)
+		ok = ok && out["draft_id"] == target
+	case "post-drafts-id-publish":
+		out, ok = libraryRecord("draft_id", libraryDraftPublish)(doc)
 		ok = ok && out["draft_id"] == target
 	case "get-drafts", "get-drafts-id-files", "get-drafts-id-history":
 		if project := haeryongLibraryProjections[operation]; project != nil {
@@ -456,7 +459,7 @@ func consoleFields(value any) bool {
 			}
 			text, _ := value.(string)
 			switch key {
-			case "document_id", "latest_version_id", "version_id", "project_id", "base_version_id", "draft_id", "annotation_id", "job_id", "event_id", "edge_id", "purpose_version_id", "last_reviewed_version_id", "continue_review_version_id", "unfiled_project_id":
+			case "document_id", "latest_version_id", "version_id", "published_version_id", "project_id", "base_version_id", "draft_id", "annotation_id", "job_id", "event_id", "edge_id", "purpose_version_id", "last_reviewed_version_id", "continue_review_version_id", "unfiled_project_id":
 				if !ConsoleUUID(text) {
 					return false
 				}

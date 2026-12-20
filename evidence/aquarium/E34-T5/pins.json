@@ -1,0 +1,643 @@
+{
+  "git_head": "977295996e9be7fd9d3ed8f938b1c92204ff8dc4",
+  "gul_candidate_binary": {
+    "path": "/private/tmp/g34/bin/gul",
+    "sha256": "sha256:908c713ae0a74ea47f7f39d39a0a337df0cca0a3e57f8da4f94c7ac4d6f5df42"
+  },
+  "tools": {
+    "dolgorae": {
+      "handshake": {
+        "api_version": "v2",
+        "name": "dolgorae",
+        "version": "v0.2.0"
+      },
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/dolgorae/target/release/dolgorae",
+      "sha256": "sha256:b11095c2dc5e629448dff16e4d6a6696ed51f492320a8abd216f1215b0dd4912"
+    },
+    "gaebokchi": {
+      "handshake": {
+        "errors": [
+          {
+            "action_class": "operator_repair",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "empty",
+            "exit_code": 130,
+            "retryable": false
+          },
+          {
+            "action_class": "empty",
+            "exit_code": 143,
+            "retryable": false
+          }
+        ],
+        "name": "gaebokchi",
+        "read_schemas": [
+          {
+            "class": "read_with_effect",
+            "command": "",
+            "effects": [
+              "provider-network"
+            ],
+            "local_flags": [
+              "--codex-bin",
+              "--grok-bin",
+              "--claude-bin",
+              "--agy-bin",
+              "--cursor-bin",
+              "--zcode-bin"
+            ],
+            "remote": true,
+            "schema": "gaebokchi.usage-snapshot/v1",
+            "target": "none"
+          }
+        ],
+        "version": "v0.1.2-0.20261217163032-3c6b3f8dd48c"
+      },
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/gaebokchi/dist/gaebokchi",
+      "sha256": "sha256:c6906fb2687d4943a550303a4c20b71e649026154e99ed89abaf68e2cf1345b1"
+    },
+    "gaori": {
+      "handshake": {
+        "errors": [
+          {
+            "action_class": "operator_repair",
+            "code": "artifact_integrity_error",
+            "exit_code": 3,
+            "retryable": false
+          },
+          {
+            "action_class": "refresh",
+            "code": "attempt_mismatch",
+            "exit_code": 3,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "config_invalid",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "empty",
+            "code": "config_not_found",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "config_path_not_found",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "refresh",
+            "code": "cursor_invalid",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "target_incompatible",
+            "code": "excerpt_unverified_legacy",
+            "exit_code": 3,
+            "retryable": false
+          },
+          {
+            "action_class": "target_missing",
+            "code": "failure_not_found",
+            "exit_code": 3,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "input_unreadable",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "internal_error",
+            "exit_code": 4,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "invalid_arguments",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "retry",
+            "code": "publish_in_progress",
+            "exit_code": 3,
+            "retryable": true
+          },
+          {
+            "action_class": "unavailable",
+            "code": "run_not_finished",
+            "exit_code": 3,
+            "retryable": false
+          },
+          {
+            "action_class": "target_missing",
+            "code": "run_not_found",
+            "exit_code": 3,
+            "retryable": false
+          }
+        ],
+        "name": "gaori",
+        "read_schemas": [
+          {
+            "command": "config check",
+            "local_flags": [
+              "--config",
+              "--sample"
+            ],
+            "remote": true,
+            "schema": "gaori.config-check/v1",
+            "target": "repo"
+          },
+          {
+            "command": "excerpt",
+            "local_effects": [
+              "lock"
+            ],
+            "local_flags": [
+              "--summary"
+            ],
+            "remote": true,
+            "schema": "gaori.excerpt/v1",
+            "target": "repo"
+          },
+          {
+            "command": "parsers catalog",
+            "remote": true,
+            "schema": "gaori.parsers-catalog/v1",
+            "target": "none"
+          },
+          {
+            "command": "parsers detect",
+            "remote": false,
+            "schema": "gaori.parsers-detect/v1",
+            "target": "repo"
+          },
+          {
+            "command": "parsers list",
+            "remote": true,
+            "schema": "gaori.parsers-list/v1",
+            "target": "none"
+          },
+          {
+            "command": "runs estimate",
+            "local_flags": [
+              "--config"
+            ],
+            "remote": true,
+            "schema": "gaori.runs-estimate/v1",
+            "target": "repo"
+          },
+          {
+            "command": "runs list",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": true,
+            "schema": "gaori.runs-list/v1",
+            "target": "repo"
+          },
+          {
+            "command": "runs show",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": true,
+            "schema": "gaori.runs-show/v1",
+            "target": "repo"
+          },
+          {
+            "command": "runs stats",
+            "local_flags": [
+              "--config"
+            ],
+            "remote": true,
+            "schema": "gaori.runs-stats/v1",
+            "target": "repo"
+          }
+        ],
+        "version": "v0.1.20"
+      },
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/gaori/bin/gaori",
+      "sha256": "sha256:61e21263fc949e27dd4e392c70d38708cbb179729ca1a0e692163977aa5f50e3"
+    },
+    "haepari": {
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init05-bins/haepari-v0.1.2/haepari",
+      "sha256": "sha256:cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5"
+    },
+    "haeryong": {
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/k10-haeryong-epic018/haeryong",
+      "sha256": "sha256:e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209"
+    },
+    "mulgae": {
+      "handshake": {
+        "errors": [
+          {
+            "action_class": "fix_request",
+            "code": "invalid_command_usage",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "cursor_invalid",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "refresh",
+            "code": "cursor_mismatch",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "read_continuation_incomplete",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "refresh",
+            "code": "publication_receipt_mismatch",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "refresh",
+            "code": "content_digest_mismatch",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "refresh",
+            "code": "project_binding_mismatch",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "configuration_rejected",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "unavailable",
+            "code": "artifact_unavailable",
+            "exit_code": 7,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "retired_provider_artifact",
+            "exit_code": 7,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "unsafe_source",
+            "exit_code": 8,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "security_rejected",
+            "exit_code": 8,
+            "retryable": false
+          },
+          {
+            "action_class": "retry",
+            "code": "request_cancelled",
+            "exit_code": 9,
+            "retryable": true
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "internal_failure",
+            "exit_code": 10,
+            "retryable": false
+          }
+        ],
+        "name": "mulgae",
+        "read_schemas": [
+          {
+            "class": "read",
+            "command": "runs list",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": true,
+            "schema": "mulgae.runs-list/v1",
+            "target": "project"
+          },
+          {
+            "class": "read",
+            "command": "status",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": true,
+            "schema": "mulgae.run-status/v1",
+            "target": "project"
+          },
+          {
+            "class": "read",
+            "command": "inspect",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": true,
+            "schema": "mulgae.review-inspection/v1",
+            "target": "project"
+          },
+          {
+            "class": "read",
+            "command": "findings",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": true,
+            "schema": "mulgae.review-findings/v1",
+            "target": "project"
+          },
+          {
+            "class": "read",
+            "command": "read-finding",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": false,
+            "schema": "mulgae.finding-content/v1",
+            "target": "project"
+          },
+          {
+            "class": "read",
+            "command": "read-report",
+            "local_effects": [
+              "lock"
+            ],
+            "remote": false,
+            "schema": "mulgae.report-content/v1",
+            "target": "project"
+          },
+          {
+            "class": "read",
+            "command": "context",
+            "remote": true,
+            "schema": "mulgae.project-context/v1",
+            "target": "project"
+          }
+        ],
+        "version": "v0.1.29-0.20261216012435-f7032f490c7c"
+      },
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init05-bins/mulgae-epic022/mulgae",
+      "sha256": "sha256:b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0"
+    },
+    "podway": {
+      "handshake": {
+        "command": "version",
+        "generated_at": "2026-12-20T17:24:34.321Z",
+        "request_id": "c0bdeb81-6973-491c-a444-be8b86221a21",
+        "result": {
+          "build_identity": "sha256:58f8e2fe6d1d141f0e346493162b3c47ca8cb827088a00f4701a4bbfa0171d5d",
+          "contract_manifest_digest": "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804",
+          "contract_manifest_schema": "podway.contract-manifest/v2",
+          "product": "podway",
+          "schema": "podway.version-result/v2",
+          "source_commit": "b50b514ba4759605655df0fd1424a8322d604ec2",
+          "target": "aarch64-apple-darwin",
+          "version": "v0.2.20"
+        },
+        "schema": "podway.output/v4",
+        "warnings": []
+      },
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/podway/target/release/podway",
+      "sha256": "sha256:130cbcf1e7586e457cde07e7a2cf125b30cbf3b1b42bd60dd50e48b694be6043"
+    },
+    "sanho": {
+      "handshake": {
+        "errors": [
+          {
+            "action_class": "empty",
+            "code": "not_in_workspace",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "target_incompatible",
+            "code": "v1_workspace",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "retry",
+            "code": "registry_lock_timeout",
+            "exit_code": 1,
+            "retryable": true
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "clone_missing",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "config_corrupt",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "base_corrupt",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "too_large",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "unavailable",
+            "code": "canonical_unreachable",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "unavailable",
+            "code": "inspection_unavailable",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "invalid_arguments",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "fix_request",
+            "code": "unknown_target",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "internal",
+            "exit_code": 2,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "sync_in_progress",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "sync_required",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "docs_dirty",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "history_rewritten",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "markers_present",
+            "exit_code": 1,
+            "retryable": false
+          },
+          {
+            "action_class": "operator_repair",
+            "code": "base_not_corroborated",
+            "exit_code": 1,
+            "retryable": false
+          }
+        ],
+        "name": "sanho",
+        "observation_reads_hardened": true,
+        "read_schemas": [
+          {
+            "command": "status",
+            "local_effects": [
+              "cache",
+              "lock"
+            ],
+            "local_flags": [],
+            "network_flags": [
+              "--refresh"
+            ],
+            "remote": true,
+            "schema": "sanho.status/v1",
+            "target": "worktree"
+          },
+          {
+            "command": "log",
+            "local_effects": [],
+            "local_flags": [
+              "--path",
+              "--workspace"
+            ],
+            "network_flags": [
+              "--refresh"
+            ],
+            "remote": true,
+            "schema": "sanho.log/v1",
+            "target": "worktree"
+          },
+          {
+            "command": "preview",
+            "local_effects": [
+              "cache",
+              "lock"
+            ],
+            "local_flags": [],
+            "network_flags": [
+              "--refresh"
+            ],
+            "remote": true,
+            "schema": "sanho.preview/v1",
+            "target": "worktree"
+          },
+          {
+            "command": "sync --inspect",
+            "local_effects": [
+              "cache"
+            ],
+            "local_flags": [],
+            "network_flags": [],
+            "remote": true,
+            "schema": "sanho.sync-inspect/v1",
+            "target": "worktree"
+          },
+          {
+            "command": "version",
+            "local_effects": [],
+            "local_flags": [],
+            "network_flags": [],
+            "remote": true,
+            "schema": "sanho.version/v1",
+            "target": "none"
+          },
+          {
+            "command": "state --all",
+            "local_effects": [
+              "lock"
+            ],
+            "local_flags": [],
+            "network_flags": [],
+            "remote": false,
+            "schema": "sanho.state/v1",
+            "target": "none"
+          },
+          {
+            "command": "show",
+            "local_effects": [],
+            "local_flags": [
+              "--path"
+            ],
+            "network_flags": [
+              "--refresh"
+            ],
+            "remote": false,
+            "schema": "sanho.show/v1",
+            "target": "worktree"
+          }
+        ],
+        "version": "v0.2.10"
+      },
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/sanho/bin/sanho",
+      "sha256": "sha256:04e9edd96209bb5ce0ffc88ac09088743a95223a629c91abf242f3ebddc50fff"
+    },
+    "sorage": {
+      "path": "/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage",
+      "sha256": "sha256:1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1"
+    }
+  }
+}

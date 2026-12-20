@@ -30,6 +30,8 @@ import (
 const DocumentID = "10000000-0000-0000-0000-000000000001"
 const VersionID = "10000000-0000-0000-0000-000000000002"
 const MappedVersionID = "10000000-0000-0000-0000-000000000012"
+const DraftID = "10000000-0000-0000-0000-000000000021"
+const DraftRejectID = "10000000-0000-0000-0000-000000000014"
 const Lease = 20 * time.Second
 
 const unmappedVersionID = "10000000-0000-0000-0000-000000000008"
@@ -142,7 +144,7 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 		InstanceID: "gul-library-fixture", Manifest: manifestPath,
 		API:          []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
 		Events:       []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-		Capabilities: []string{"features.search", "features.annotations", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer", "features.references", "features.backlinks", "features.lifecycle", "features.purge", "features.resumable_uploads", "features.atomic_import"},
+		Capabilities: []string{"features.search", "features.annotations", "features.drafts", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer", "features.references", "features.backlinks", "features.lifecycle", "features.purge", "features.resumable_uploads", "features.atomic_import"},
 	}
 	socket, err := serviceclient.HaeryongSocketPath(root)
 	if err != nil {
@@ -266,12 +268,18 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 			localOrigins = append(localOrigins, local)
 		}
 		if local != "" && remote != "" {
-			desc.ContentOrigins = append(desc.ContentOrigins, remote)
+			if !slices.Contains(desc.ContentOrigins, remote) {
+				desc.ContentOrigins = append(desc.ContentOrigins, remote)
+			}
 			remoteBindings = append(remoteBindings, map[string]string{"version_id": VersionID, "origin": remote})
 			upstreamBindings = append(upstreamBindings, map[string]string{"version_id": VersionID, "origin": local})
 		}
 		if f.mapped[0] != "" && f.mapped[1] != "" {
-			desc.ContentOrigins = append(desc.ContentOrigins, f.mapped[:]...)
+			for _, origin := range f.mapped {
+				if origin != "" && !slices.Contains(desc.ContentOrigins, origin) {
+					desc.ContentOrigins = append(desc.ContentOrigins, origin)
+				}
+			}
 			remoteBindings = append(remoteBindings, map[string]string{"version_id": MappedVersionID, "origin": f.mapped[1]})
 			upstreamBindings = append(upstreamBindings, map[string]string{"version_id": MappedVersionID, "origin": f.mapped[0]})
 			if f.mappedLocal {
@@ -337,12 +345,23 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	version := VersionID
-	if strings.HasPrefix(r.URL.Path, "/api/v1/versions/"+MappedVersionID+"/") {
+	isDraft := false
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/api/v1/versions/"+MappedVersionID+"/"):
 		version = MappedVersionID
+	case strings.HasPrefix(r.URL.Path, "/api/v1/drafts/"+DraftID+"/render-sessions"):
+		version = DraftID
+		isDraft = true
+	case strings.HasPrefix(r.URL.Path, "/api/v1/drafts/"+DraftRejectID+"/render-sessions"):
+		version = DraftRejectID
+		isDraft = true
 	}
 	prefix := "/api/v1/versions/" + version + "/render-sessions"
+	if isDraft {
+		prefix = "/api/v1/drafts/" + version + "/render-sessions"
+	}
 	if r.URL.Path == prefix && r.Method == "POST" {
-		f.open(w, r, principal, shell, version)
+		f.openTarget(w, r, principal, shell, version, isDraft)
 		return
 	}
 	if r.URL.Path == "/api/v1/versions/"+unmappedVersionID+"/render-sessions" && r.Method == http.MethodPost {
@@ -350,7 +369,7 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := strings.Split(strings.TrimPrefix(r.URL.Path, prefix+"/"), "/")
-	if len(path) < 2 || !strings.HasPrefix(r.URL.Path, prefix+"/") {
+	if len(path) < 1 || !strings.HasPrefix(r.URL.Path, prefix+"/") {
 		http.NotFound(w, r)
 		return
 	}
@@ -361,7 +380,7 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		gone(w)
 		return
 	}
-	if path[1] == "close" && len(path) == 2 && r.Method == "POST" {
+	if (len(path) == 2 && path[1] == "close" && r.Method == "POST") || (isDraft && len(path) == 1 && r.Method == http.MethodDelete) {
 		if !delivery.closed {
 			f.counts.Closes++
 		}
@@ -375,7 +394,7 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case path[1] == "renew" && len(path) == 2 && r.Method == "POST":
+	case len(path) == 2 && path[1] == "renew" && r.Method == "POST":
 		f.counts.Renews++
 		delivery.lease = time.Now().Add(Lease)
 		reply(w, http.StatusOK, renderEnvelope(r, map[string]any{"session_id": path[0], "state": "active", "lease_expires_at": delivery.lease}))
@@ -384,24 +403,25 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (f *Fixture) open(w http.ResponseWriter, r *http.Request, principal, shell, version string) {
+func (f *Fixture) openTarget(w http.ResponseWriter, r *http.Request, principal, shell, version string, isDraft bool) {
 	f.mu.Lock()
 	origin := f.shells[shell][f.current]
 	if version == MappedVersionID {
 		switch r.Header.Get("Aquarium-Origin") {
 		case "remote":
-			origin = f.mapped[1]
-			f.mappedLocal = true
-			for sub := range f.subscribers {
-				select {
-				case sub <- "renderer_origin_binding":
-				default:
+			if f.mapped[1] == "" {
+				origin = ""
+			} else {
+				f.mappedLocal = true
+				for sub := range f.subscribers {
+					select {
+					case sub <- "renderer_origin_binding":
+					default:
+					}
 				}
 			}
 		case "local":
-			if f.mappedLocal {
-				origin = f.mapped[0]
-			} else {
+			if !f.mappedLocal || f.mapped[0] == "" {
 				origin = ""
 			}
 		}
@@ -419,12 +439,20 @@ func (f *Fixture) open(w http.ResponseWriter, r *http.Request, principal, shell,
 	f.tokens[d.tokenHash] = d
 	f.counts.Opens++
 	contentBase := "/r/" + token + "/"
+	if isDraft {
+		contentBase = "/rd/" + token + "/"
+	}
 	entryURL := contentBase + "index.html"
 	dto := router.RenderSession{
-		Version: version, Session: id, Delivery: "single_port_opaque_sandbox",
+		Session: id, Delivery: "single_port_opaque_sandbox",
 		ContentBaseURL: contentBase, EntryURL: entryURL,
 		SessionProof: sha256Hex("haeryong.viewer.session.v1:" + token),
 		LeaseExpires: d.lease,
+	}
+	if isDraft {
+		dto.Draft = version
+	} else {
+		dto.Version = version
 	}
 	beforeReply := f.BeforeOpenReply
 	f.mu.Unlock()
@@ -629,9 +657,9 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 	case "/api/v1/versions/" + VersionID + "/annotations":
 		data = list(map[string]any{"annotation_id": "fixture-note", "document_id": DocumentID, "body": "<strong>fixture note</strong>"})
 	case "/api/v1/versions/" + VersionID + "/review":
-		data = map[string]any{"version_id": VersionID, "exists": false, "value": map[string]any{"state": "unreviewed"}}
+		data = map[string]any{"version_id": VersionID, "exists": false, "value": map[string]any{"state": "unreviewed", "reviewed_at": nil}, "revision": nil, "etag": nil, "required_precondition": "if_none_match_star"}
 	case "/api/v1/documents/" + DocumentID + "/revisit":
-		data = map[string]any{"document_id": DocumentID, "exists": false, "value": map[string]any{"flag": false}}
+		data = map[string]any{"document_id": DocumentID, "exists": false, "value": map[string]any{"flag": false}, "revision": nil, "etag": nil, "required_precondition": "if_none_match_star"}
 	case "/api/v1/versions/" + VersionID + "/files", "/api/v1/versions/" + MappedVersionID + "/files":
 		data = list(nativeFixtureFile("index.html", fixtureDownload), nativeFixtureFile("card.svg", fixtureDownload))
 	case "/api/v1/versions/" + VersionID + "/file":

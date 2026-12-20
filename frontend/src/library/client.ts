@@ -1,19 +1,36 @@
 import {consoleFragment, consolePage, consolePageQuery, type LibraryLocation, type LibrarySelection} from "../read-router";
 import type {LibraryRequest} from "../platform/library-transport";
 import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
-import type {ConsoleCAS, ConsolePosition, LibraryFeatures} from "./types";
+import type {
+  ConsoleCAS, ConsolePage, ConsolePosition, LibraryDocument, LibraryDraft, LibraryDraftHistoryItem,
+  LibraryFeatures, LibraryFile, LibraryProject, LibraryReferenceItem, LibraryReviewValue, LibraryRevisitValue, LibraryVersion,
+} from "./types";
 import {scrollPosition, type LibraryViewerChannel, type ScrollPosition} from "../library-viewer";
 
 export type ReaderBootstrap = {
   page: string; policy_key: string; next_cursor?: string;
   other_host?: boolean;
-  state: "ready" | "files";
+  state: "ready" | "files" | "preparing" | "published" | "rejected" | "failed";
   files: {path: string; size_bytes?: number}[];
+  revision?: number;
+  etag?: string;
+  document_id?: string;
+  published_version_id?: string;
 };
 
-export async function readLibraryBootstrap(request: LibraryRequest, pick: LibrarySelection, signal: AbortSignal, cursor?: string) {
-  const response = await request("ReadBootstrap", {workspace: pick.workspace, document_id: pick.document,
-    version_id: pick.version, ...(pick.page ? {page: pick.page} : {}), ...(cursor ? {cursor} : {})}, {signal});
+export async function readLibraryBootstrap(
+  request: LibraryRequest,
+  pick: Pick<LibrarySelection, "workspace" | "page"> & ({document: string; version: string} | {draftId: string; revision?: number}),
+  signal: AbortSignal,
+  cursor?: string,
+) {
+  const target = "draftId" in pick
+    ? {draft_id: pick.draftId, ...(pick.revision ? {revision: pick.revision} : {})}
+    : {document_id: pick.document, version_id: pick.version};
+  const response = await request("ReadBootstrap", {
+    workspace: pick.workspace, ...target,
+    ...(pick.page ? {page: pick.page} : {}), ...(cursor ? {cursor} : {}),
+  }, {signal});
   if (!response.ok) {
     const body = await response.json().catch(() => undefined);
     const code = body?.code ?? "";
@@ -53,6 +70,53 @@ export function createHaeryongClient(request: LibraryRequest, workspace = "", si
   return {
     read, mutate,
     capabilities: () => read<{library_id: string; runtime_generation?: string; features: LibraryFeatures}>("/capabilities"),
+    projects: (cursor?: string | null) => read<ConsolePage<LibraryProject>>("/projects" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
+    documents: (query: Record<string, string>) => {
+      const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== ""));
+      return read<ConsolePage<LibraryDocument>>("/documents" + (qs.size ? "?" + qs : ""));
+    },
+    documentDetail: (documentId: string) => read<LibraryDocument>("/documents/" + encodeURIComponent(documentId)),
+    documentVersions: (documentId: string, cursor?: string | null) =>
+      read<ConsolePage<LibraryVersion>>("/documents/" + encodeURIComponent(documentId) + "/versions" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
+    versionDetail: (versionId: string) => read<LibraryVersion>("/versions/" + encodeURIComponent(versionId)),
+    versionFiles: (versionId: string, cursor?: string | null) =>
+      read<ConsolePage<LibraryFile>>("/versions/" + encodeURIComponent(versionId) + "/files" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
+    versionReferences: (versionId: string, cursor?: string | null) =>
+      read<ConsolePage<LibraryReferenceItem> & {counts?: Record<string, string>; materialization?: {state?: string}}>("/versions/" + encodeURIComponent(versionId) + "/references" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
+    versionBacklinks: (versionId: string, cursor?: string | null) =>
+      read<ConsolePage<LibraryReferenceItem> & {counts?: Record<string, string>}>("/versions/" + encodeURIComponent(versionId) + "/backlinks" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
+    resolveReference: (versionId: string, referenceId: string) =>
+      read<LibraryReferenceItem>("/versions/" + encodeURIComponent(versionId) + "/references/resolve?" + new URLSearchParams({reference_id: referenceId})),
+    review: (versionId: string) => read<ConsoleCAS<LibraryReviewValue>>("/versions/" + encodeURIComponent(versionId) + "/review"),
+    saveReview: (versionId: string, action: "start" | "complete" | "reopen" | "clear", state: "unreviewed" | "reviewing" | "reviewed", before: ConsoleCAS<LibraryReviewValue>, key: string) =>
+      console<ConsoleCAS<LibraryReviewValue>>("PUT", "/versions/" + encodeURIComponent(versionId) + "/review", {
+        body: {action, state},
+        headers: {"Content-Type": "application/json", "Idempotency-Key": key, ...(before.exists ? {"If-Match": before.etag} : {"If-None-Match": "*"})},
+      }),
+    revisit: (documentId: string) => read<ConsoleCAS<LibraryRevisitValue>>("/documents/" + encodeURIComponent(documentId) + "/revisit"),
+    saveRevisit: (documentId: string, flag: boolean, before: ConsoleCAS<LibraryRevisitValue>, key: string) =>
+      console<ConsoleCAS<LibraryRevisitValue>>("PUT", "/documents/" + encodeURIComponent(documentId) + "/revisit", {
+        body: {flag},
+        headers: {"Content-Type": "application/json", "Idempotency-Key": key, ...(before.exists ? {"If-Match": before.etag} : {"If-None-Match": "*"})},
+      }),
+    drafts: (query: Record<string, string>) => {
+      const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== ""));
+      return read<ConsolePage<LibraryDraft>>("/drafts" + (qs.size ? "?" + qs : ""));
+    },
+    draftDetail: (draftId: string) => read<LibraryDraft>("/drafts/" + encodeURIComponent(draftId)),
+    draftFiles: (draftId: string, revision: number, cursor?: string | null) => {
+      const qs = new URLSearchParams({revision: String(revision)});
+      if (cursor) qs.set("cursor", cursor);
+      return read<ConsolePage<LibraryFile>>("/drafts/" + encodeURIComponent(draftId) + "/files?" + qs);
+    },
+    draftHistory: (draftId: string, cursor?: string | null) =>
+      read<ConsolePage<LibraryDraftHistoryItem>>("/drafts/" + encodeURIComponent(draftId) + "/history" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
+    publishDraft: (draftId: string, etag: string, key: string) =>
+      mutate<LibraryDraft>("POST", "/drafts/" + encodeURIComponent(draftId) + "/publish", {}, key, etag),
+    rejectDraft: (draftId: string, etag: string, key: string) =>
+      mutate<LibraryDraft>("POST", "/drafts/" + encodeURIComponent(draftId) + "/reject", {}, key, etag),
+    patchDraft: (draftId: string, body: Record<string, unknown>, etag: string, key: string) =>
+      mutate<LibraryDraft>("PATCH", "/drafts/" + encodeURIComponent(draftId), body, key, etag),
     async search<T>(q: string, filters: Record<string,string>, cursor: string | null) {
       return (await console<T>("GET","/search",{search:{q,filters,cursor}})).data;
     },
@@ -269,6 +333,7 @@ type PanelMutationOutcome = {state: string; job?: {job_id: string; state: string
   result?: {stage: string; reason?: string; metadata_removed: boolean}}};
 type NativeRequests = {
   NativeImport: {project_id: string; title: string};
+  NativeReplaceDraft: {project_id: string; draft_id: string; if_match: string; title?: string; default_page?: string};
   NativeSave: {document_id: string; version_id: string; path: string};
 };
 
@@ -311,7 +376,7 @@ export function createLibraryPanelClient(request: LibraryRequest, workspace: str
       } finally {
         await reader.cancel().catch(() => {});
       }
-      if (!final || buffer !== "" || !["saved","imported","cancelled","cancel_requested","error"].includes(final.phase)) {
+      if (!final || buffer !== "" || !["saved","imported","replaced","cancelled","cancel_requested","error"].includes(final.phase)) {
         throw new LibraryReadError("unavailable", "TRANSFER_INTERRUPTED");
       }
       return final;

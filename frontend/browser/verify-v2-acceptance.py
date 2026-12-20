@@ -192,7 +192,7 @@ def campaign(binary, work, width, height, engine="chromium"):
                 "userDataDir": str(private / "browser"),
                 "launchOptions": {
                     "channel": "chrome",
-                    "headless": False,
+                    "headless": os.environ.get("GUL_TEST_HEADED") != "1",
                     "args": [f"--ignore-certificate-errors-spki-list={pin}"],
                 },
             }

@@ -15,6 +15,8 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
   const pending = useRef(new Map<string,{key: string; initial: Promise<void>}>());
   const refresh = useRef<Promise<void>>(undefined);
   const trailing = useRef(false);
+  const lastLoadedAt = useRef(0);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   function replace(job: ConsoleJob) {
     setRows(previous => previous.some(row => row.job_id===job.job_id) ?
       previous.map(row => row.job_id===job.job_id ? job : row) : [...previous,job]);
@@ -46,6 +48,10 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
   }
 
   function load() {
+    if (debounceTimer.current !== undefined) {
+      clearTimeout(debounceTimer.current);
+      debounceTimer.current = undefined;
+    }
     if (refresh.current) {
       trailing.current = true;
       return refresh.current;
@@ -53,7 +59,9 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
     refresh.current = (async () => {
       do {
         trailing.current = false;
+        lastLoadedAt.current = Date.now();
         const {items} = await client.read<{items:ConsoleJob[]}>("/jobs");
+        lastLoadedAt.current = Date.now();
         setRows(previous => [...items,...previous.filter(row => pending.current.has(row.job_id) && !items.some(item=>item.job_id===row.job_id))]);
         for (const [id, cancel] of pending.current) {
           await cancel.initial;
@@ -67,14 +75,31 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
 
   useEffect(() => {
     void load().catch(() => setError(copy.jobsFailed));
-    return register(async event => {
+    const unregister = register(async event => {
       if (event === "resync.required" || pending.current.size > 0) {
         try { await load(); }
         catch { setError(copy.jobsFailed); throw Error("Library jobs resync failed"); }
       } else {
+        const elapsed = Date.now() - lastLoadedAt.current;
+        if (elapsed < 150) {
+          if (debounceTimer.current === undefined) {
+            debounceTimer.current = setTimeout(() => {
+              debounceTimer.current = undefined;
+              void load().catch(() => setError(copy.jobsFailed));
+            }, 150 - elapsed);
+          }
+          return;
+        }
         void load().catch(() => setError(copy.jobsFailed));
       }
     });
+    return () => {
+      if (debounceTimer.current !== undefined) {
+        clearTimeout(debounceTimer.current);
+        debounceTimer.current = undefined;
+      }
+      unregister();
+    };
   }, [client, register]);
 
   function cancel(job: ConsoleJob) {

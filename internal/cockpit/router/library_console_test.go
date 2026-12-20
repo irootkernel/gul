@@ -112,8 +112,8 @@ func TestConsoleDraftReadsPublishRejectAndMacOnlyDenials(t *testing.T) {
 	route, _ := consoleTestRouter(t, func(w http.ResponseWriter, req *http.Request) {
 		dispatches.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		draft := fmt.Sprintf(`{"draft_id":%q,"project_id":%q,"document_id":%q,"base_version_id":null,"job_id":%q,"state":"ready","intent":"draft","revision":1,"etag":"\"draft-1\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z","candidate_origin":"local_authoring","title":"Draft Title","default_page":"index.html","failure_reason":"/Users/PRIVATE"}`,
-			consoleID, consoleID2, consoleID, consoleID2)
+		draft := fmt.Sprintf(`{"draft_id":%q,"project_id":%q,"document_id":%q,"base_version_id":null,"published_version_id":%q,"document_purpose":"plan","project_name_snapshot":"SecretProject","job_id":%q,"state":"ready","intent":"draft","revision":1,"etag":"\"draft-1\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z","candidate_origin":"local_authoring","title":"Draft Title","default_page":"index.html","failure_reason":"/Users/PRIVATE"}`,
+			consoleID, consoleID2, consoleID, consoleID2, consoleID2)
 		switch req.Method + " " + req.URL.Path {
 		case "GET /api/v1/drafts":
 			fmt.Fprintf(w, `{"request_id":"k10","data":{"items":[%s],"next_cursor":null}}`, draft)
@@ -133,6 +133,13 @@ func TestConsoleDraftReadsPublishRejectAndMacOnlyDenials(t *testing.T) {
 			}
 			w.Header().Set("ETag", `"draft-2"`)
 			fmt.Fprintf(w, `{"request_id":"k10","data":%s}`, strings.ReplaceAll(draft, `"state":"ready"`, `"state":"rejected"`))
+		case "PATCH /api/v1/drafts/" + consoleID:
+			if req.Header.Get("If-Match") != `"draft-1"` || req.Header.Get("Idempotency-Key") == "" {
+				t.Errorf("patch headers missing If-Match or Idempotency-Key: %v", req.Header)
+			}
+			w.Header().Set("ETag", `"draft-2"`)
+			patched := strings.ReplaceAll(draft, `"title":"Draft Title"`, `"title":"Updated Draft"`)
+			fmt.Fprintf(w, `{"request_id":"k10","data":%s}`, patched)
 		case "POST /api/v1/drafts/" + consoleID + "/publish":
 			w.Header().Set("ETag", `"draft-2"`)
 			fmt.Fprintf(w, `{"request_id":"k10","data":%s}`, strings.ReplaceAll(draft, `"state":"ready"`, `"state":"published"`))
@@ -157,8 +164,15 @@ func TestConsoleDraftReadsPublishRejectAndMacOnlyDenials(t *testing.T) {
 			if failure != nil {
 				t.Fatalf("%s %s %s failed: %+v", ingress, req.Method, req.Path, failure)
 			}
-			if strings.Contains(string(res.Data), "PRIVATE") || strings.Contains(string(res.Data), "failure_reason") {
-				t.Fatalf("%s %s leaked private fields: %s", ingress, req.Path, res.Data)
+			if strings.Contains(string(res.Data), "PRIVATE") || strings.Contains(string(res.Data), "failure_reason") ||
+				strings.Contains(string(res.Data), "document_purpose") || strings.Contains(string(res.Data), "project_name_snapshot") {
+				t.Fatalf("%s %s leaked non-allowlisted fields: %s", ingress, req.Path, res.Data)
+			}
+			if !strings.HasSuffix(req.Path, "/publish") && strings.Contains(string(res.Data), "published_version_id") {
+				t.Fatalf("%s %s unexpectedly exposed published_version_id outside publish: %s", ingress, req.Path, res.Data)
+			}
+			if strings.HasSuffix(req.Path, "/publish") && !strings.Contains(string(res.Data), consoleID2) {
+				t.Fatalf("%s %s missing published_version_id on publish: %s", ingress, req.Path, res.Data)
 			}
 		}
 		// Reject/Publish require closed {} body and If-Match (never If-None-Match: *).
@@ -172,6 +186,27 @@ func TestConsoleDraftReadsPublishRejectAndMacOnlyDenials(t *testing.T) {
 				t.Fatalf("invalid reject request accepted (%s): %+v", ingress, failure)
 			}
 		}
+	}
+	// Mac-local PATCH drafts/{id} succeeds on Desktop and Local ingress; unknown fields fail with 400.
+	for _, macIngress := range []Ingress{Desktop, Local} {
+		res, failure := runConsoleTest(t, route, access(macIngress, time.Time{}), ConsoleRequest{
+			Method: "PATCH", Path: "/api/v1/drafts/" + consoleID,
+			Body:    json.RawMessage(`{"title":"Updated Draft","default_page":"index.html"}`),
+			Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`},
+		})
+		if failure != nil {
+			t.Fatalf("%s PATCH drafts/{id} failed: %+v", macIngress, failure)
+		}
+		if !strings.Contains(string(res.Data), `"Updated Draft"`) || strings.Contains(string(res.Data), "PRIVATE") {
+			t.Fatalf("%s PATCH drafts/{id} unexpected response: %s", macIngress, res.Data)
+		}
+	}
+	if _, failure := ParseConsole(ConsoleRequest{
+		Method: "PATCH", Path: "/api/v1/drafts/" + consoleID,
+		Body:    json.RawMessage(`{"action":"reject"}`),
+		Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`},
+	}, Desktop); failure == nil || failure.Status != 400 {
+		t.Fatalf("invalid PATCH body field allowed on Desktop: %+v", failure)
 	}
 	// Mac-local-only routes stay 403 over Remote Console ingress.
 	before := dispatches.Load()
@@ -192,6 +227,64 @@ func TestConsoleDraftReadsPublishRejectAndMacOnlyDenials(t *testing.T) {
 	}
 	if dispatches.Load() != before {
 		t.Fatal("denied mac-only route dispatched upstream")
+	}
+	desktopPatchCall, failure := ParseConsole(ConsoleRequest{
+		Method: "PATCH", Path: "/api/v1/drafts/" + consoleID,
+		Body:    json.RawMessage(`{"title":"Updated Draft","default_page":"index.html"}`),
+		Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`},
+	}, Desktop)
+	if failure != nil {
+		t.Fatalf("Desktop ParseConsole for PATCH drafts/{id} failed: %+v", failure)
+	}
+	if _, failure := route.Console(t.Context(), access(Remote, time.Time{}), desktopPatchCall); failure == nil || failure.Status != 403 {
+		t.Fatalf("route.Console allowed Remote ingress for patch-drafts-id: %+v", failure)
+	}
+	if dispatches.Load() != before {
+		t.Fatal("Remote route.Console dispatched patch-drafts-id upstream")
+	}
+}
+
+func TestConsoleDraftOperationOutcomeNotFoundAndRestartUnknown(t *testing.T) {
+	missingKey := newKey()
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/drafts/" + consoleID + "/publish":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"error":{"code":"SERVICE_RECOVERING","details":{},"message":"busy","retryable":false},"request_id":"upstream"}`)
+		case "/api/v1/operations/" + missingKey:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"code":"NOT_FOUND","details":{},"message":"missing","retryable":false},"request_id":"upstream"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	route := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: binding.Tool, Service: client, Policies: HaeryongLibraryPolicies()}, nil
+	})
+	// Unknown operation key before any attempt (post-restart case) returns 409 OUTCOME_UNKNOWN.
+	if _, failure := runConsoleTest(t, route, access(Remote, time.Time{}), ConsoleRequest{
+		Method: "GET", Path: "/api/v1/operations/" + newKey(),
+	}); failure == nil || failure.Status != 409 || failure.Error.Code != "OUTCOME_UNKNOWN" {
+		t.Fatalf("post-restart outcome lookup: %+v", failure)
+	}
+	// Trigger failed publish to register attempt in router memory, then lookup upstream 404 -> returns 404 NOT_FOUND.
+	if _, failure := runConsoleTest(t, route, access(Remote, time.Time{}), ConsoleRequest{
+		Method: "POST", Path: "/api/v1/drafts/" + consoleID + "/publish",
+		Body:    json.RawMessage(`{}`),
+		Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": missingKey, "If-Match": `"draft-1"`},
+	}); failure == nil || failure.Status != 503 {
+		t.Fatalf("expected 503 from failed publish: %+v", failure)
+	}
+	if _, failure := runConsoleTest(t, route, access(Remote, time.Time{}), ConsoleRequest{
+		Method: "GET", Path: "/api/v1/operations/" + missingKey,
+	}); failure == nil || failure.Status != 404 || failure.Error.Code != "NOT_FOUND" {
+		t.Fatalf("expected 404 NOT_FOUND pass-through for draft publish outcome: %+v", failure)
 	}
 }
 
@@ -512,7 +605,7 @@ func consoleTestRouter(t *testing.T, handler http.HandlerFunc) (*Router, *Target
 
 func runConsoleTest(t *testing.T, route *Router, identity Access, request ConsoleRequest) (Result, *Failure) {
 	t.Helper()
-	call, failure := ParseConsole(request, Remote)
+	call, failure := ParseConsole(request, identity.Ingress)
 	if failure != nil {
 		t.Fatalf("test request: %+v", failure)
 	}

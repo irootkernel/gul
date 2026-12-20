@@ -52,9 +52,13 @@ func (f *Fixture) Renderer(origin, shell string) http.Handler {
 		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.Header.Get("X-Gul-Library-Grant") != "" {
 			f.counts.SharedCookie = true
 		}
+		activeShell := shell
+		if activeShell == "" {
+			activeShell = r.Header.Get("Aquarium-Shell-Origin")
+		}
 		d := f.tokens[sha256Hex(token)]
 		allowed := d != nil && d.active && !d.closed && time.Now().Before(d.lease) &&
-			(d.origin == "" || d.origin == origin) && (d.shell == "" || d.shell == shell)
+			(d.origin == "" || d.origin == origin) && (d.shell == "" || d.shell == activeShell)
 		sessionID := ""
 		version := VersionID
 		if d != nil {
@@ -90,7 +94,7 @@ func (f *Fixture) Renderer(origin, shell string) http.Handler {
 		}
 		var out bytes.Buffer
 		if pageTemplate.Execute(&out, map[string]string{
-			"Document": DocumentID, "Version": version, "Page": page, "Shell": shell, "Session": sessionID,
+			"Document": DocumentID, "Version": version, "Page": page, "Shell": activeShell, "Session": sessionID,
 		}) != nil {
 			http.Error(w, "fixture page unavailable", http.StatusInternalServerError)
 			return

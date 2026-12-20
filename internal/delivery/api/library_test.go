@@ -200,3 +200,81 @@ func TestLibraryGrantBindsOriginalLiveSession(t *testing.T) {
 		t.Fatal("revoked session retained Library grant or reissue authority")
 	}
 }
+
+func TestProtectLibraryDocumentAndDraftViewQueries(t *testing.T) {
+	const origin, library = "https://127.0.0.1:17423", "http://127.0.0.1:17425"
+	const draftID = "10000000-0000-0000-0000-000000000003"
+	const docID = "10000000-0000-0000-0000-000000000001"
+	const verID = "10000000-0000-0000-0000-000000000002"
+	ctx := t.Context()
+	now := time.Now()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.OpenWithClock(ctx, filepath.Join(dir, "fixture.sqlite"), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	accounts := auth.NewService(store.Auth())
+	setup, err := accounts.GrantLocalSetup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subject, err := accounts.FirstRunSetup(ctx, setup, []byte("library fixture password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := auth.NewSessionsWithClock(store.Auth(), func() time.Time { return now })
+	credentials, err := sessions.Issue(ctx, subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewBrowserBoundary(accounts, sessions, origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.now = func() time.Time { return now }
+	b.ConfigureLibrary(library)
+	grantHandler := b.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.issueScopedLibraryGrant(w, r, nil) }))
+	grantReq := httptest.NewRequest(http.MethodPost, origin+libraryGrantPath, strings.NewReader("{}"))
+	grantReq.RemoteAddr = "127.0.0.1:10400"
+	grantReq.Header.Set("Origin", origin)
+	grantReq.Header.Set("Content-Type", "application/json")
+	grantReq.Header.Set(BrowserHeader, "1")
+	browserFetchMetadata(grantReq.Header)
+	grantReq.Header.Set(DesktopHeader, b.GrantNativeDesktop())
+	grantReq.Header.Set(CSRFHeader, credentials.CSRF)
+	grantReq.AddCookie(&http.Cookie{Name: SessionCookie, Value: credentials.Token})
+	gw := httptest.NewRecorder()
+	grantHandler.ServeHTTP(gw, grantReq)
+	var grant struct{ Grant string }
+	if gw.Code != http.StatusOK || json.Unmarshal(gw.Body.Bytes(), &grant) != nil {
+		t.Fatalf("grant failed: %d %s", gw.Code, gw.Body.String())
+	}
+	doc := b.ProtectLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), true)
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  int
+	}{
+		{"valid draft_id", "?draft_id=" + draftID + "&page=index.html", http.StatusOK},
+		{"valid published doc+ver", "?document_id=" + docID + "&version_id=" + verID + "&page=index.html", http.StatusOK},
+		{"mixed draft_id and document_id", "?draft_id=" + draftID + "&document_id=" + docID, http.StatusNotFound},
+		{"mixed draft_id and version_id", "?draft_id=" + draftID + "&version_id=" + verID, http.StatusNotFound},
+		{"non-uuid draft_id", "?draft_id=not-a-uuid", http.StatusNotFound},
+		{"mismatched workspace", "?workspace=ws1&draft_id=" + draftID, http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, library+contracts.LibraryViewPath+tc.query, nil)
+			req.RemoteAddr = "127.0.0.1:20301"
+			req.Header.Set(LibraryGrantHeader, grant.Grant)
+			w := httptest.NewRecorder()
+			doc.ServeHTTP(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("query %s: status %d, want %d", tc.query, w.Code, tc.want)
+			}
+		})
+	}
+}

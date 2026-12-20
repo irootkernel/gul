@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"os"
 	"strconv"
 	"time"
 
@@ -46,7 +47,8 @@ func (h WailsHost) run(ctx context.Context, onShutdown func(), timeout time.Dura
 	if ctx.Err() != nil {
 		return nil
 	}
-	app := application.New(wailsOptions())
+	headlessTest := onShown != nil && os.Getenv("GUL_TEST_HEADED") != "1"
+	app := application.New(wailsOptions(headlessTest))
 	if onShutdown != nil {
 		defer onShutdown()
 	}
@@ -112,7 +114,9 @@ func (h WailsHost) run(ctx context.Context, onShutdown func(), timeout time.Dura
 						return
 					}
 					shown = true
-					window.Show()
+					if !headlessTest {
+						window.Show()
+					}
 					close(ready)
 					if onShown != nil {
 						onShown()
@@ -187,13 +191,18 @@ func hasLoopbackIP(ips []net.IP) bool {
 	return false
 }
 
-func wailsOptions() application.Options {
+func wailsOptions(headlessTest bool) application.Options {
+	activationPolicy := application.ActivationPolicyRegular
+	if headlessTest {
+		activationPolicy = application.ActivationPolicyProhibited
+	}
 	return application.Options{
 		Name: "Gul",
 		// AppKit termination bypasses Go defers. Stop its event loop and let
 		// Run return through the caller's owned-core cleanup instead.
 		ShouldQuit: func() bool { stopNativeApplication(); return false },
 		Mac: application.MacOptions{
+			ActivationPolicy: activationPolicy,
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	}

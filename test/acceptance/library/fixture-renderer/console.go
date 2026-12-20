@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 const projectID = "10000000-0000-0000-0000-000000000003"
@@ -23,6 +24,7 @@ type consoleState struct {
 	positions, preferences                                         map[string]fixtureRecord
 	scroll, scrollReplies                                          map[string]fixtureRecord
 	notes                                                          map[string]fixtureRecord
+	drafts                                                         map[string]fixtureRecord
 	noteHistory                                                    map[string][]fixtureRecord
 	jobs, outcomes                                                 map[string]fixtureRecord
 	failedSearch, failJobs, busy, loseNote, hideOutcome, failNotes bool
@@ -49,6 +51,22 @@ func (f *Fixture) initConsole() {
 		jobAccepted: {"job_id": jobAccepted, "kind": "derived_index", "state": "running", "revision": 1, "cancel_requested": false},
 	}
 	s.jobs[jobFailure] = fixtureRecord{"job_id": jobFailure, "kind": "maintenance", "state": "running", "revision": 1, "cancel_requested": false}
+	s.drafts = map[string]fixtureRecord{
+		DraftID: {
+			"draft_id": DraftID, "project_id": projectID, "document_id": DocumentID, "base_version_id": VersionID,
+			"job_id": jobOK, "state": "ready", "intent": "draft", "revision": 1, "created_at": fixtureTime,
+			"updated_at": fixtureTime, "payload_sha256": strings.Repeat("a", 64), "metadata_sha256": strings.Repeat("b", 64),
+			"published_version_id": nil, "failure_reason": nil, "etag": `"draft-1"`, "candidate_origin": "local_authoring",
+			"title": "Fixture Draft", "default_page": "index.html",
+		},
+		DraftRejectID: {
+			"draft_id": DraftRejectID, "project_id": projectID, "document_id": nil, "base_version_id": nil,
+			"job_id": jobOK, "state": "ready", "intent": "draft", "revision": 1, "created_at": fixtureTime,
+			"updated_at": fixtureTime, "payload_sha256": strings.Repeat("a", 64), "metadata_sha256": strings.Repeat("b", 64),
+			"published_version_id": nil, "failure_reason": nil, "etag": `"draft-rej-1"`, "candidate_origin": "local_authoring",
+			"title": "Rejectable Draft", "default_page": "index.html",
+		},
+	}
 	s.outcomes = make(map[string]fixtureRecord)
 	s.cancelKeys = make(map[string]string)
 }
@@ -61,6 +79,13 @@ func (f *Fixture) ConsoleChange(action string) {
 	switch action {
 	case "console-busy", "console-ready":
 		s.busy = action == "console-busy"
+		return
+	case "draft-bump":
+		if draft := s.drafts[DraftID]; draft != nil && draft["state"] == "ready" {
+			rev := draft["revision"].(int) + 1
+			draft["revision"] = rev
+			draft["etag"] = fmt.Sprintf(`"draft-%d"`, rev)
+		}
 		return
 	case "console-lose-note":
 		s.loseNote, s.hideOutcome = true, true
@@ -221,7 +246,7 @@ func (f *Fixture) consoleControl(w http.ResponseWriter, r *http.Request) bool {
 				selected = path
 			}
 			reply(w, 200, renderEnvelope(r, fixtureRecord{"version_id": version, "viewer_profile": "html_js_v1", "default_page": page,
-				"selected_page": selected, "requested_page": selected, "navigation_path": selected, "renderer_available": true, "private_path": fixturePrivate}))
+				"selected_page": selected, "requested_page": selected, "navigation_path": selected, "renderer_available": version != unmappedVersionID, "private_path": fixturePrivate}))
 			return true
 		case "annotations":
 			if method == "POST" {
@@ -288,6 +313,117 @@ func (f *Fixture) consoleControl(w http.ResponseWriter, r *http.Request) bool {
 	if len(parts) == 3 && parts[0] == "documents" && parts[1] == DocumentID && parts[2] == "revisit" {
 		return fixtureCAS(w, r, &s.revisit, fixtureRecord{"flag": false}, fixtureRecord{"document_id": DocumentID})
 	}
+	if len(parts) >= 1 && parts[0] == "drafts" {
+		if len(parts) == 1 && method == http.MethodGet {
+			reply(w, 200, renderEnvelope(r, fixtureList(s.drafts[DraftID], s.drafts[DraftRejectID])))
+			return true
+		}
+		draftID := ""
+		if len(parts) >= 2 {
+			draftID = parts[1]
+		}
+		draft := s.drafts[draftID]
+		if draft == nil {
+			return false
+		}
+		if len(parts) == 2 && method == http.MethodGet {
+			w.Header().Set("ETag", draft["etag"].(string))
+			reply(w, 200, renderEnvelope(r, draft))
+			return true
+		}
+		if len(parts) == 2 && method == http.MethodPatch {
+			if r.Header.Get("If-Match") != draft["etag"] {
+				consoleFixtureError(w, 412, "PRECONDITION_FAILED", "cas")
+				return true
+			}
+			var in struct {
+				Title           *string `json:"title"`
+				DefaultPage     *string `json:"default_page"`
+				UploadID        *string `json:"upload_id"`
+				DocumentPurpose *string `json:"document_purpose"`
+			}
+			if json.NewDecoder(r.Body).Decode(&in) != nil {
+				consoleFixtureError(w, 400, "INVALID_REQUEST", "json")
+				return true
+			}
+			if in.Title != nil {
+				draft["title"] = *in.Title
+			}
+			if in.DefaultPage != nil {
+				draft["default_page"] = *in.DefaultPage
+			}
+			if in.DocumentPurpose != nil {
+				draft["document_purpose"] = *in.DocumentPurpose
+			}
+			if in.UploadID != nil && *in.UploadID != "" {
+				if u := f.panel.uploads[*in.UploadID]; u == nil || u.state != "sealed" {
+					consoleFixtureError(w, 409, "UPLOAD_NOT_SEALED", "upload")
+					return true
+				}
+			}
+			rev := draft["revision"].(int) + 1
+			draft["revision"] = rev
+			if draftID == DraftRejectID {
+				draft["etag"] = fmt.Sprintf(`"draft-rej-%d"`, rev)
+			} else {
+				draft["etag"] = fmt.Sprintf(`"draft-%d"`, rev)
+			}
+			draft["updated_at"] = "2026-12-20T00:00:02Z"
+			w.Header().Set("ETag", draft["etag"].(string))
+			reply(w, 200, renderEnvelope(r, draft))
+			return true
+		}
+		if len(parts) == 3 {
+			switch parts[2] {
+			case "files":
+				reply(w, 200, renderEnvelope(r, fixtureList(nativeFixtureFile("index.html", fixtureDownload), nativeFixtureFile("card.svg", fixtureDownload))))
+				return true
+			case "history":
+				reply(w, 200, renderEnvelope(r, fixtureList(fixtureRecord{
+					"draft_id": draftID, "revision": draft["revision"], "state": draft["state"], "created_at": fixtureTime,
+					"candidate_origin": "local_authoring", "title": draft["title"], "default_page": "index.html",
+				})))
+				return true
+			case "file":
+				if r.URL.Query().Get("path") != "index.html" {
+					w.WriteHeader(http.StatusNotFound)
+					return true
+				}
+				w.Header().Set("ETag", nativeFixtureFile("index.html", fixtureDownload)["etag"].(string))
+				http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader(fixtureDownload))
+				return true
+			case "publish", "reject":
+				if method != http.MethodPost {
+					return false
+				}
+				if r.Header.Get("If-Match") != draft["etag"] {
+					consoleFixtureError(w, 412, "PRECONDITION_FAILED", "cas")
+					return true
+				}
+				if draft["state"] != "ready" {
+					consoleFixtureError(w, 409, "OPERATION_CONFLICT", "draft_not_ready")
+					return true
+				}
+				rev := draft["revision"].(int) + 1
+				draft["revision"] = rev
+				if draftID == DraftRejectID {
+					draft["etag"] = fmt.Sprintf(`"draft-rej-%d"`, rev)
+				} else {
+					draft["etag"] = fmt.Sprintf(`"draft-%d"`, rev)
+				}
+				draft["updated_at"] = "2026-12-20T00:00:01Z"
+				if parts[2] == "publish" {
+					draft["state"] = "published"
+					draft["published_version_id"] = VersionID
+				} else {
+					draft["state"] = "rejected"
+				}
+				w.Header().Set("ETag", draft["etag"].(string))
+				reply(w, 200, renderEnvelope(r, draft))
+				return true
+			}
+		}
+	}
 	if len(parts) >= 2 && parts[0] == "annotations" {
 		id := parts[1]
 		row := s.notes[id]
@@ -327,6 +463,10 @@ func (f *Fixture) consoleControl(w http.ResponseWriter, r *http.Request) bool {
 		if s.failJobs {
 			s.failJobs = false
 			consoleFixtureError(w, 503, "UNAVAILABLE", "fixture")
+			return true
+		}
+		if strings.HasPrefix(r.URL.Query().Get("context_ref"), "aq:haeryong:draft:") {
+			reply(w, 200, renderEnvelope(r, fixtureList(s.jobs[jobOK])))
 			return true
 		}
 		reply(w, 200, renderEnvelope(r, fixtureList(s.jobs[jobOK], s.jobs[jobAccepted], s.jobs[jobFailure])))

@@ -352,6 +352,66 @@ func (u *NativeUpload) PublishOutcome(ctx context.Context) (string, *Failure) {
 	return panelString(receipt.data, "job_id"), nil
 }
 
+func (u *NativeUpload) ReplaceDraft(ctx context.Context, draftID, ifMatch, title, defaultPage string) (string, *Failure) {
+	sealed, failure := u.Sealed(ctx)
+	if failure != nil {
+		return "", failure
+	}
+	if !sealed || !contracts.ConsoleUUID(draftID) || !contracts.ConsoleETag(ifMatch) {
+		return "", invalid()
+	}
+	payload := map[string]any{"upload_id": u.ID}
+	if strings.TrimSpace(title) != "" {
+		if len(title) > 256 || !contracts.ConsoleText(title) {
+			return "", invalid()
+		}
+		payload["title"] = strings.TrimSpace(title)
+	}
+	if strings.TrimSpace(defaultPage) != "" {
+		if !contracts.ConsolePage(strings.TrimSpace(defaultPage)) {
+			return "", invalid()
+		}
+		payload["default_page"] = strings.TrimSpace(defaultPage)
+	}
+	c := u.library.call
+	c.target.Policies = map[string]Policy{
+		"patch-drafts-id": {BodyFields: []string{"title", "default_page", "upload_id", "document_purpose"}},
+	}
+	op, policy, failure := c.operation("patch-drafts-id")
+	if failure != nil {
+		return "", failure
+	}
+	wire, failure := c.wire(op, policy, Input{
+		Request: Request{Arguments: panelArgs(draftID, payload)},
+		Header:  http.Header{"If-Match": {ifMatch}},
+	}, make(http.Header))
+	if failure != nil {
+		return "", failure
+	}
+	if failure := c.panelHandoff(ctx, u.library.identity, op, &wire, u.publishKey, false, nil); failure != nil {
+		return "", failure
+	}
+	receipt, failure := c.panelSend(ctx, op, wire, true)
+	if failure != nil && failure.Error.Code == "OUTCOME_UNKNOWN" && ctx.Err() == nil {
+		return u.ReplaceDraftOutcome(ctx)
+	}
+	if failure != nil {
+		return "", failure
+	}
+	if receipt.status == http.StatusAccepted {
+		return panelString(receipt.data, "job_id"), nil
+	}
+	return "", nil
+}
+
+func (u *NativeUpload) ReplaceDraftOutcome(ctx context.Context) (string, *Failure) {
+	receipt, failure := u.library.nativeOutcome(ctx, u.publishKey)
+	if failure != nil {
+		return "", failure
+	}
+	return panelString(receipt.data, "job_id"), nil
+}
+
 func (n *NativeLibrary) nativeOutcome(ctx context.Context, key string) (panelNative, *Failure) {
 	outcome, _, failure := n.call.panelRead(ctx, n.identity, "operation-outcome",
 		Arguments{Params: map[string]string{"operation_id": key}}, "")

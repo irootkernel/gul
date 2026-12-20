@@ -127,15 +127,17 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 		}
 		ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
 		defer cancel()
-		in := router.ReaderRequest{Document: query.Get("document_id"), Version: query.Get("version_id"), Workspace: query.Get("workspace")}
-		if !desktop && !query.Has("workspace") && in.Version != "" {
+		in := router.ReaderRequest{Document: query.Get("document_id"), Version: query.Get("version_id"), Draft: query.Get("draft_id"), Workspace: query.Get("workspace")}
+		if !desktop && !query.Has("workspace") && (in.Version != "" || in.Draft != "") {
 			scopes := r.libraryDocumentScopes(ctx)
 			switch len(scopes) {
 			case 0:
 			case 1:
 				in.Workspace = scopes[0]
 				query.Set("workspace", in.Workspace)
-				logical = true
+				if in.Version != "" {
+					logical = true
+				}
 			default:
 				if logical {
 					http.Redirect(w, req, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
@@ -146,7 +148,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 			}
 		}
 		var policy contracts.LibraryPolicy
-		if in.Version != "" {
+		if in.Version != "" || in.Draft != "" {
 			var failure *router.Failure
 			policy, failure = routes.LibraryDocumentPolicy(ctx, access, in, boundary.LibraryReservedOrigins())
 			if logical && failure != nil {
@@ -196,15 +198,23 @@ func (r *cockpitRegistry) libraryDocumentScopes(ctx context.Context) []string {
 
 func validLibraryViewQuery(query url.Values) bool {
 	for name, values := range query {
-		if len(values) != 1 || !slices.Contains([]string{"workspace", "document_id", "version_id", "page", "page_query", "page_fragment"}, name) {
+		if len(values) != 1 || !slices.Contains([]string{"workspace", "document_id", "version_id", "draft_id", "page", "page_query", "page_fragment"}, name) {
 			return false
 		}
 	}
-	return len(query) == 0 ||
-		(contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id")) &&
-			(query.Get("workspace") == "" || contracts.LibraryID(query.Get("workspace"))) &&
-			(!query.Has("page") || contracts.ConsolePage(query.Get("page"))) &&
-			contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment")))
+	if len(query) == 0 {
+		return true
+	}
+	common := (query.Get("workspace") == "" || contracts.LibraryID(query.Get("workspace"))) &&
+		(!query.Has("page") || contracts.ConsolePage(query.Get("page"))) &&
+		contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
+	if !common {
+		return false
+	}
+	if query.Has("draft_id") {
+		return contracts.ConsoleUUID(query.Get("draft_id")) && !query.Has("document_id") && !query.Has("version_id")
+	}
+	return contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id"))
 }
 
 func libraryLogicalSelection(r *http.Request, grantWorkspace string) (url.Values, error) {

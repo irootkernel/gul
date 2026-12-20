@@ -81,7 +81,8 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
-		if observerRead {
+		libraryObserverDownload := libraryDownload && status == 0
+		if observerRead || libraryObserverDownload {
 			release, err := b.reserveObserverRead(ctx, input.Tool)
 			if err != nil {
 				observeConnectError(ctx, b, err)
@@ -95,7 +96,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
-		} else if !usageRead && !observerRead {
+		} else if !usageRead && !observerRead && !libraryObserverDownload {
 			release, err := b.reserveStream(ctx)
 			if err != nil {
 				observeConnectError(ctx, b, err)

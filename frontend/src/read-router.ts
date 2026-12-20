@@ -13,6 +13,7 @@ export function libraryPage(value: unknown): value is string {
 
 export type LibraryLocation = {page: string; query: string; fragment: string; region?: string};
 export type LibrarySelection = LibraryLocation & {document: string; version: string; workspace: string; resume?: true};
+export type LibraryDraftSelection = LibraryLocation & {draftId: string; workspace: string};
 
 export function librarySelectionHash(selection?: Pick<LibrarySelection, "region" | "resume">) {
   if (selection?.resume) return libraryResumeHash;
@@ -34,13 +35,40 @@ export function librarySelection(search: string, hash = ""): LibrarySelection | 
   return {document, version, page: page ?? "", query, fragment, workspace, ...(region ? {region} : {}), ...(resume ? {resume: true} : {})};
 }
 
-export function libraryViewURL(selection: LibrarySelection) {
-  const p = new URLSearchParams({document_id: selection.document, version_id: selection.version});
+export function libraryDraftSelection(search: string, hash = ""): LibraryDraftSelection | undefined {
+  const p = new URLSearchParams(search);
+  for (const key of ["draft_id", "page", "page_query", "page_fragment", "workspace"]) {
+    if (p.getAll(key).length > 1) return undefined;
+  }
+  const draftId = p.get("draft_id"), page = p.get("page");
+  const region = consoleRegion(hash);
+  const query = p.get("page_query") ?? "", fragment = p.get("page_fragment") ?? (region ? "" : hash.slice(1)), workspace = p.get("workspace") ?? "";
+  if ([...p.keys()].some(key => !["draft_id","page","page_query","page_fragment","workspace"].includes(key)) ||
+      !k2Id(draftId) || page !== null && !consolePage(page) || !consolePageQuery(query) || !consoleFragment(fragment) ||
+      workspace !== "" && !libraryId(workspace)) return undefined;
+  return {draftId, page: page ?? "", query, fragment, workspace, ...(region ? {region} : {})};
+}
+
+export function libraryViewURL(selection: LibrarySelection | LibraryDraftSelection) {
+  const p = "draftId" in selection
+    ? new URLSearchParams({draft_id: selection.draftId})
+    : new URLSearchParams({document_id: selection.document, version_id: selection.version});
   if (selection.page) p.set("page", selection.page);
   if (selection.workspace || typeof location !== "undefined" && location.protocol === "https:") p.set("workspace", selection.workspace);
   if (selection.query) p.set("page_query", selection.query);
   if (selection.fragment) p.set("page_fragment", selection.fragment);
-  return libraryViewPath + "?" + p.toString() + librarySelectionHash(selection);
+  return libraryViewPath + "?" + p.toString() + ("resume" in selection ? librarySelectionHash(selection) : librarySelectionHash(selection.region ? {region: selection.region} : undefined));
+}
+
+export function preservedHistoryState(): Record<string, unknown> | null {
+  if (typeof history === "undefined") return null;
+  try {
+    const state = history.state;
+    if (state && typeof state === "object" && "gulLibraryDraftPending" in state) {
+      return {gulLibraryDraftPending: (state as {gulLibraryDraftPending?: unknown}).gulLibraryDraftPending};
+    }
+  } catch {}
+  return null;
 }
 
 export function k2Id(value: unknown): value is string {
@@ -82,7 +110,8 @@ export const libraryConsoleBase = (workspace = "") => "/cockpit/library" + (work
 export const libraryLogicalRoute = (pick: LibrarySelection) => libraryLogicalPrefix +
   (pick.workspace ? "w/" + pick.workspace + "/" : "") + pick.document + "/" + pick.version;
 
-type ConsoleRoute = {scope: string; url: string; reader?: Omit<LibrarySelection,"page"> & {page?: string}};
+type ConsoleDraftRoute = {workspace: string; draftId: string; page?: string};
+type ConsoleRoute = {scope: string; url: string; reader?: Omit<LibrarySelection,"page"> & {page?: string}; draft?: ConsoleDraftRoute};
 export function libraryConsoleRoute(input: {pathname: string; search: string; hash?: string}): ConsoleRoute | undefined {
   const match = /^\/cockpit\/library(?:\/w\/([a-zA-Z0-9_-]{1,128}))?(\/.*)?$/.exec(input.pathname);
   if (!match || match[2] === "/view" || match[2]?.startsWith("/route/")) return undefined;
@@ -97,6 +126,15 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
   const root = {scope, url: base};
   const get = (key: string) => raw.getAll(key).length === 1 ? raw.get(key) : null;
   const parts = path.split("/");
+  if (parts.length === 3 && parts[1] === "drafts" && k2Id(parts[2])) {
+    const draftId = parts[2];
+    const page = get("page");
+    if (page !== null && !consolePage(page)) return root;
+    const p = new URLSearchParams();
+    if (page) p.set("page", page);
+    const qs = p.size ? "?" + p.toString() : "";
+    return {scope, url: base + "/drafts/" + draftId + qs, draft: {workspace: scope, draftId, ...(page ? {page} : {})}};
+  }
   if (path === "/reader" || parts.length === 5 && parts[1] === "documents" && parts[3] === "versions") {
     const document = path === "/reader" ? get("document_id") : parts[2];
     const version = path === "/reader" ? get("version_id") : parts[4];
@@ -114,7 +152,7 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
     return {scope,url:base+"/reader?"+p+librarySelectionHash(reader),reader};
   }
   const versions = parts.length === 4 && parts[1] === "documents" && k2Id(parts[2]) && parts[3] === "versions";
-  if (versions || path === "/library") {
+  if (versions || path === "/library" || path === "") {
     const query = new URLSearchParams();
     if (versions) {
       for (const key of ["from_version","to_version"]) {
@@ -122,6 +160,8 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
         if (k2Id(value)) query.set(key,value);
       }
     } else {
+      const status = get("status");
+      if (status === "unpublished" || status === "all") query.set("status", status);
       const project = get("project_id");
       if (k2Id(project)) query.set("project_id",project);
       for (const [key, allowed] of Object.entries({
@@ -134,11 +174,27 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
     }
     return {scope,url:base+path+(query.size?"?"+query:"")};
   }
-  if (["", "/projects", "/settings", "/maintenance", "/trash"].includes(path) ||
+  if (["/projects", "/settings", "/maintenance", "/trash", "/wiki"].includes(path) ||
       parts[1] === "projects" && k2Id(parts[2]) && (parts.length === 3 || parts.length === 4 && parts[3] === "sources") ||
       parts.length === 4 && parts[1] === "maintenance" && parts[2] === "jobs" && k2Id(parts[3]) ||
       /^\/settings\/(general|connection|projects|ai|maintenance|storage|retention|backup|about)$/.test(path)) return {scope,url:base+path};
   return root;
+}
+
+export type LibraryCatalogStatus = "published" | "unpublished" | "all";
+export type LibraryConsoleSection = "catalog" | "projects" | "maintenance" | "trash" | "wiki" | "reader" | "draft" | "versions" | "settings";
+
+export function libraryConsoleSection(route: ConsoleRoute, base: string): LibraryConsoleSection {
+  if (route.draft) return "draft";
+  if (route.reader) return "reader";
+  const path = (route.url.split("?")[0] ?? "").slice(base.length);
+  if (path.startsWith("/projects")) return "projects";
+  if (path.startsWith("/maintenance")) return "maintenance";
+  if (path.startsWith("/trash")) return "trash";
+  if (path.startsWith("/wiki")) return "wiki";
+  if (path.startsWith("/settings")) return "settings";
+  if (/^\/documents\/[^/]+\/versions$/.test(path)) return "versions";
+  return "catalog";
 }
 
 export type SessionRouteTab = "conversation" | "changes" | "files" | "history" | "results";

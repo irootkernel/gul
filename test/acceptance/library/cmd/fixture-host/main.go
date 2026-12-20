@@ -121,20 +121,15 @@ func run() error {
 	}
 
 	var origins [3][2]string
-	var remotePorts []int
+	remotePorts := []int{}
 	for i := range origins {
-		local := httptest.NewUnstartedServer(nil)
-		origins[i][0] = "http://" + local.Listener.Addr().String()
-		local.Config.Handler = fixture.Renderer(origins[i][0], h.LibraryOrigin())
-		local.Start()
-		defer local.Close()
-		remote := httptest.NewUnstartedServer(nil)
-		renderPort := remote.Listener.Addr().(*net.TCPAddr).Port
-		remotePorts = append(remotePorts, renderPort)
-		origins[i][1] = "https://" + net.JoinHostPort(tailnetName, strconv.Itoa(renderPort))
-		remote.Config.Handler = fixture.Renderer(origins[i][1], tailnet)
-		remote.StartTLS()
-		defer remote.Close()
+		srv := httptest.NewUnstartedServer(nil)
+		addr := "http://" + srv.Listener.Addr().String()
+		origins[i][0] = addr
+		origins[i][1] = addr
+		srv.Config.Handler = fixture.Renderer(addr, "")
+		srv.Start()
+		defer srv.Close()
 	}
 	fixture.Wire(h.LibraryOrigin(), tailnet, origins[0], origins[1])
 	fixture.MapVersion(origins[2])
@@ -154,7 +149,7 @@ func run() error {
 			fixture.RotateOrigins()
 		case "document.lifecycle_changed", "library.invalidated", "resource.invalidated", "restore", "drop", "resync.required":
 			fixture.Change(action)
-		case "console-terminal-fail", "console-resync-fail", "console-replay", "console-busy", "console-ready", "console-lose-note", "console-show-outcome", "console-notes-fail", "console-cancel-failure":
+		case "console-terminal-fail", "console-resync-fail", "console-replay", "console-busy", "console-ready", "console-lose-note", "console-show-outcome", "console-notes-fail", "console-cancel-failure", "draft-bump":
 			fixture.ConsoleChange(action)
 		case "counts":
 		case "native-cancel", "native-select":

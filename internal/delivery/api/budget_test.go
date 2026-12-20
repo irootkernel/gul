@@ -3,7 +3,11 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +16,8 @@ import (
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 func budgetContext(t *testing.T, f *authFixture, token string) context.Context {
@@ -253,5 +259,47 @@ func TestQueuedLoginCancellationDoesNotConsumeFailureBudget(t *testing.T) {
 	_, err := (&AuthHandler{Boundary: f.boundary}).Login(ctx, connect.NewRequest(&gulv2.LoginRequest{Password: []byte("incorrect password")}))
 	if connect.CodeOf(err) != connect.CodeCanceled || f.boundary.loginWindow.count != 0 {
 		t.Fatal("canceled queue consumed failure budget", err)
+	}
+}
+
+func TestSaveReadingPositionUsesReadBudgetWhileConsoleMutationUsesMutationBudget(t *testing.T) {
+	f := newAuthFixture(t, true)
+	token, csrf := loginFixture(t, f, "")
+	now := time.Now()
+	f.boundary.now = func() time.Time { return now }
+	resolver := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {
+		return router.Target{}, errors.New("tool unavailable")
+	})
+	handler := f.boundary.Protect(f.boundary.LibraryConsole(resolver, nil))
+	send := func(path, body string) int {
+		r := httptest.NewRequest(http.MethodPost, "https://gul.example.ts.net"+path, strings.NewReader(body))
+		r = r.WithContext(context.WithValue(r.Context(), verifiedServeKey{}, true))
+		r.Header.Set("Origin", "https://gul.example.ts.net")
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(BrowserHeader, "1")
+		r.Header.Set(CSRFHeader, csrf)
+		browserFetchMetadata(r.Header)
+		r.AddCookie(&http.Cookie{Name: SessionCookie, Value: token})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	for i := 0; i < 5; i++ {
+		key := fmt.Sprintf("10000000-0000-0000-0000-00000000010%d", i)
+		body := fmt.Sprintf(`{"workspace":"","version_id":"10000000-0000-0000-0000-000000000001","page_path":"index.html","page_query":"","page_fragment":"","key":%q,"if_none_match":"*"}`, key)
+		if code := send(LibrarySavePositionPath, body); code == http.StatusTooManyRequests || code == http.StatusBadRequest {
+			t.Fatalf("SaveReadingPosition %d failed or consumed mutation budget: status=%d", i, code)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		key := fmt.Sprintf("10000000-0000-0000-0000-00000000020%d", i)
+		body := fmt.Sprintf(`{"workspace":"","method":"POST","path":"/api/v1/drafts/10000000-0000-0000-0000-000000000001/publish","body":{},"headers":{"Content-Type":"application/json","Idempotency-Key":%q,"If-Match":"\"draft-1\""},"passive":false}`, key)
+		if code := send(LibraryConsolePath, body); code == http.StatusTooManyRequests || code == http.StatusBadRequest {
+			t.Fatalf("Console mutation %d failed unexpectedly or blocked by SaveReadingPosition: status=%d", i, code)
+		}
+	}
+	body := `{"workspace":"","method":"POST","path":"/api/v1/drafts/10000000-0000-0000-0000-000000000001/publish","body":{},"headers":{"Content-Type":"application/json","Idempotency-Key":"10000000-0000-0000-0000-000000000202","If-Match":"\"draft-1\""},"passive":false}`
+	if code := send(LibraryConsolePath, body); code != http.StatusTooManyRequests {
+		t.Fatalf("3rd rapid Console mutation expected 429, got %d", code)
 	}
 }

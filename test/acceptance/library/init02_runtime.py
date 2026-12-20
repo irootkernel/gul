@@ -137,7 +137,7 @@ class Chrome:
         self.config.write_text(json.dumps({"browser": {
             "browserName": "chromium", "isolated": False, "userDataDir": str(self.root / "profile"),
             "contextOptions": {"serviceWorkers": "allow", "acceptDownloads": True},
-            "launchOptions": {"channel": "chrome", "headless": False, "args": [
+            "launchOptions": {"channel": "chrome", "headless": os.environ.get("GUL_TEST_HEADED") != "1", "args": [
                 f"--ignore-certificate-errors-spki-list={pins}", "--no-proxy-server",
                 f"--host-resolver-rules=MAP {HOST} 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND",
                 "--disable-background-networking", "--disable-sync",

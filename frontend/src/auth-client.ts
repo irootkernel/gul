@@ -1,7 +1,7 @@
 import {Code, ConnectError, createClient, type Interceptor, type Transport} from "@connectrpc/connect";
 import {createConnectTransport} from "@connectrpc/connect-web";
 import {AuthService, type BrowserSession} from "../../api/generated/ts/gul/v2/gul_pb";
-import {librarySelection, libraryViewURL} from "./read-router";
+import {libraryDraftSelection, librarySelection, libraryViewURL} from "./read-router";
 import {libraryNativeOpener, requestCockpit, requestLibrary, type CockpitRequest, type LibraryRequest} from "./platform/library-transport";
 import {LocalSetupFailure, validSetupPassword} from "./first-run-setup";
 import {extractConnectErrorMetadata, extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
@@ -131,13 +131,37 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
   async function getSession() {
     try { return accept((await client.getSession({}, authCall)).session); } catch (error) { throw error instanceof AuthFailure ? error : failure(error, "gul.v2.AuthService/GetSession"); }
   }
+  let grantTail: Promise<void> = Promise.resolve();
+  let openNativeSeq = 0;
+  let openNativeAbort: AbortController | undefined;
   const productHeaders = () => ({
     "X-Gul-Request": "1", "X-Gul-CSRF": csrf, ...(nativeDesktopSecret ? {"X-Gul-Desktop": nativeDesktopSecret} : {}),
   });
   const library: LibraryRequest = async (operation, input, init) => {
     const signal = init?.signal ? AbortSignal.any([active.signal, init.signal]) : active.signal;
     const captured = generation;
-    const response = await requestLibrary(operation, input, productHeaders(), "same-origin", {...init, signal});
+    const run = async () => {
+      signal.throwIfAborted();
+      return await requestLibrary(operation, input, productHeaders(), "same-origin", {...init, signal});
+    };
+    let response: Response;
+    if (operation === "Grant") {
+      const prev = grantTail;
+      let release!: () => void;
+      grantTail = new Promise<void>(resolve => { release = resolve; });
+      try {
+        await prev.catch(() => {});
+        response = await run();
+      } finally {
+        release();
+      }
+    } else {
+      response = await run();
+    }
+    if (operation === "Grant" && response.ok && captured === generation &&
+        input && typeof input === "object" && "workspace" in input && typeof input.workspace === "string") {
+      viewerWorkspace = input.workspace;
+    }
     if (response.status === 401 && captured === generation) {
       publishRejection(extractResponseErrorMetadata(response, `library.${operation}`));
       clear();
@@ -181,18 +205,25 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     }
     const parsed = path ? new URL(path, location.origin) : undefined;
     const pick = parsed && parsed.origin === location.origin && parsed.pathname === "/cockpit/library/view" ?
-      librarySelection(parsed.search, parsed.hash) : undefined;
+      (librarySelection(parsed.search, parsed.hash) ?? libraryDraftSelection(parsed.search, parsed.hash)) : undefined;
     if (path && !pick) {
       window.dispatchEvent(new Event("gul-library-unavailable"));
       return true;
     }
+    const seq = ++openNativeSeq;
+    openNativeAbort?.abort();
+    const grantAc = new AbortController();
+    openNativeAbort = grantAc;
     if (pick) viewerWorkspace = pick.workspace;
-    void library("Grant", {workspace: viewerWorkspace}).then(async response => {
+    void library("Grant", {workspace: viewerWorkspace}, {signal: grantAc.signal}).then(async response => {
+      if (grantAc.signal.aborted || seq !== openNativeSeq) return;
       if (!response.ok) throw new AuthFailure("unavailable");
       const data = await response.json();
+      if (grantAc.signal.aborted || seq !== openNativeSeq) return;
       if (typeof data.origin !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.grant ?? "")) throw new AuthFailure("unavailable");
       native({origin: data.origin, grant: data.grant, ...(pick ? {path:libraryViewURL(pick)} : {})});
     }).catch(() => {
+      if (grantAc.signal.aborted || seq !== openNativeSeq) return;
       native({unavailable: true});
       if (path) window.dispatchEvent(new Event("gul-library-unavailable"));
     });
@@ -245,5 +276,14 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
 }
 
 export function createLibraryAuth(grant: string): LibraryRequest {
-  return (operation, input, init) => requestLibrary(operation, input, {"X-Gul-Library-Grant": grant}, "omit", init);
+  let currentGrant = grant;
+  if (typeof window !== "undefined") {
+    window.addEventListener("gul-library-grant", (event: Event) => {
+      const next = (event as CustomEvent<{grant?: unknown}>).detail?.grant;
+      if (typeof next === "string" && /^[A-Za-z0-9_-]{43}$/.test(next)) {
+        currentGrant = next;
+      }
+    });
+  }
+  return (operation, input, init) => requestLibrary(operation, input, {"X-Gul-Library-Grant": currentGrant}, "omit", init);
 }

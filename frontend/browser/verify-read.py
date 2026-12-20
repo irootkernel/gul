@@ -40,7 +40,10 @@ with tempfile.TemporaryDirectory(prefix="gul-t4-read-", dir=temporary_root()) as
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}"
     try:
-        cli(directory, "open", url + "/")
+        open_args = ["open", url + "/"]
+        if os.environ.get("GUL_TEST_HEADED") == "1":
+            open_args.append("--headed")
+        cli(directory, *open_args)
         cli(directory, "snapshot")
         for width, height in ((390, 844), (1440, 900)):
             cli(directory, "run-code", f"async page => {{await page.setViewportSize({{width:{width},height:{height}}});}}")

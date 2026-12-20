@@ -524,4 +524,66 @@ describe("same-origin browser authentication transport", () => {
     await new Promise(resolve => setTimeout(resolve, 10));
     expect(client.getLastRejection!()?.operation).toBe("gul.v2.AuthService/GetSession");
   });
+
+  test("R8-04: direct Grant call updates viewerWorkspace so subsequent refresh keeps workspace scope", async () => {
+    Object.defineProperty(globalThis, "location", {configurable: true, value: {protocol: "https:", origin: "https://127.0.0.1:4443", hostname: "127.0.0.1"}});
+    const grantPayloads: unknown[] = [];
+    const openedPayloads: unknown[] = [];
+    const origWindow = globalThis.window;
+    (globalThis as unknown as {window: unknown}).window = {
+      ...(origWindow ?? {}),
+      webkit: {messageHandlers: {gulLibraryOpen: {postMessage: (v: unknown) => openedPayloads.push(v)}}},
+      dispatchEvent: () => true,
+    };
+    globalThis.fetch = (async (url, init) => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/gul.v2.Library/Grant")) {
+        grantPayloads.push(JSON.parse(String(init?.body ?? "{}")));
+        return Response.json({origin: "http://127.0.0.1:17425", grant: "g".repeat(43)});
+      }
+      return Response.json({});
+    }) as typeof globalThis.fetch;
+    try {
+      const client = createBrowserAuth(undefined, "d".repeat(43));
+      await client.login(" exact 한글 😀 password ");
+      const res = await client.library("Grant", {workspace: "ws-scoped"});
+      expect(res.ok).toBe(true);
+      expect(client.openNativeLibrary()).toBe(true);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(grantPayloads).toEqual([{workspace: "ws-scoped"}, {workspace: "ws-scoped"}]);
+      expect(openedPayloads).toEqual([{origin: "http://127.0.0.1:17425", grant: "g".repeat(43)}]);
+    } finally {
+      (globalThis as unknown as {window: unknown}).window = origWindow;
+    }
+  });
+
+  test("R14-04: concurrent library Grant calls serialize so the newer target always runs last", async () => {
+    Object.defineProperty(globalThis, "location", {configurable: true, value: {protocol: "https:", origin: "https://127.0.0.1:4443", hostname: "127.0.0.1"}});
+    const events: string[] = [];
+    let releaseFirst!: (r: Response) => void;
+    const firstGate = new Promise<Response>(r => { releaseFirst = r; });
+    globalThis.fetch = (async (url, init) => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/gul.v2.Library/Grant")) {
+        const ws = (JSON.parse(String(init?.body ?? "{}")) as {workspace: string}).workspace;
+        events.push("fetch:" + ws);
+        if (ws === "ws-a") return await firstGate;
+        return Response.json({origin: "http://127.0.0.1:17425", grant: "b".repeat(43)});
+      }
+      return Response.json({});
+    }) as typeof globalThis.fetch;
+
+    const client = createBrowserAuth(undefined, "d".repeat(43));
+    await client.login(" exact 한글 😀 password ");
+    const pA = client.library("Grant", {workspace: "ws-a"});
+    const pB = client.library("Grant", {workspace: "ws-b"});
+    await new Promise(resolve => setTimeout(resolve, 10));
+    // Grant B must wait until Grant A finishes before dispatching to fetch!
+    expect(events).toEqual(["fetch:ws-a"]);
+    releaseFirst(Response.json({origin: "http://127.0.0.1:17425", grant: "a".repeat(43)}));
+    const [resA, resB] = await Promise.all([pA, pB]);
+    expect(resA.ok).toBe(true);
+    expect(resB.ok).toBe(true);
+    expect(events).toEqual(["fetch:ws-a", "fetch:ws-b"]);
+  });
 });

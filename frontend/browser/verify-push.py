@@ -93,7 +93,7 @@ def campaign(binary, work, width, height):
         origin = v2.receive(process)["origin"]
         pin = v2.certificate_spki_pin(port)
         config.write_text(json.dumps({"browser":{"browserName":"chromium","isolated":False,"userDataDir":str(private/"browser"),
-            "launchOptions":{"channel":"chrome","headless":False,"args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
+            "launchOptions":{"channel":"chrome","headless":os.environ.get("GUL_TEST_HEADED") != "1","args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
         v2.control(process,"initialize")
         v2.control(process,"push-receiver",PrivateKey="q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94=".replace("-","+").replace("_","/"),
                    Auth="BTBZMqHH6r4Tts7J/aSIgg==")

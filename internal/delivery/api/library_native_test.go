@@ -129,6 +129,27 @@ func TestLibraryPanelNativeTransferWithFixture(t *testing.T) {
 			t.Fatalf("abandon=%d import Job reads=%d", counts.NativeAbandons, counts.NativeImportJobReads)
 		}
 	})
+	t.Run("NativeReplaceDraft succeeds on Desktop and rejects Remote with 403", func(t *testing.T) {
+		time.Sleep(600 * time.Millisecond)
+		replaceInput := `{"project_id":"10000000-0000-0000-0000-000000000003","draft_id":"` + fixturerenderer.DraftID + `","if_match":"\"draft-1\"","title":"Replaced Draft","default_page":"index.html"}`
+		check(t, handler, "NativeReplaceDraft", replaceInput, "replaced", "")
+
+		r := httptest.NewRequest(http.MethodPost, origin+api.LibraryPanelPrefix+"NativeReplaceDraft", strings.NewReader(replaceInput))
+		r.RemoteAddr = "100.64.0.2:12345"
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(api.BrowserHeader, "1")
+		r.Header.Set(api.CSRFHeader, csrf)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Sec-Fetch-Mode", "cors")
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+		r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: token})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("remote NativeReplaceDraft: status %d, want 403 (%s)", w.Code, w.Body.String())
+		}
+	})
 	const save = `{"document_id":"10000000-0000-0000-0000-000000000001","version_id":"10000000-0000-0000-0000-000000000002","path":"index.html"}`
 	check(t, handler, "NativeSave", save, "saved", "")
 	check(t, handler, "NativeSave", save, "error", "FILE_EXISTS")

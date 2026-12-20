@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix="gul-t2-ui-", dir="/tmp") as scratch:
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}"
     pathlib.Path(directory, "playwright.json").write_text(json.dumps({
-        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": False}},
+        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": os.environ.get("GUL_TEST_HEADED") != "1"}},
     }))
     opened = False
     try:

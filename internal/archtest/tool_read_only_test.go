@@ -582,7 +582,7 @@ func (p readOnlyPolicy) frontendViolations(name string, src []byte) []string {
 		}
 		if scoped && value == "operation" && next == ":" && (prev == "{" || prev == ",") &&
 			!p.read(frontendValue(arg)) && !(closedType == "" && name == "frontend/src/platform/library-transport.ts" &&
-			(arg == "K" || frontendValue(arg) == "library-file")) {
+			(arg == "K" || frontendValue(arg) == "library-file" || frontendValue(arg) == "get-drafts-id-file")) {
 			reject("unapproved or dynamic Invoke operation " + arg)
 		}
 		if (tok == "requestCockpit" || scoped && tok == "request") && next == "(" &&

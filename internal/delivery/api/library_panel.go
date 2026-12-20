@@ -34,6 +34,7 @@ var libraryPanelRoutes = map[string]libraryPanelRoute{
 	"ConfigurationCommit":     {"workspace reference confirmed", false, true, false},
 	"GetConfigurationOutcome": {"workspace reference", true, true, false},
 	"NativeImport":            {"workspace project_id title", false, true, true},
+	"NativeReplaceDraft":      {"workspace project_id draft_id if_match title default_page", false, true, true},
 	"NativeSave":              {"workspace document_id version_id path", true, true, true},
 	"CancelNativeTransfer":    {"workspace reference", false, true, false},
 }

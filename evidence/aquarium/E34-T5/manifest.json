@@ -1,0 +1,98 @@
+{
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E34-T5/pins.json",
+      "sha256": "sha256:8977ecfb6626a140945dc98e678ab906813b4f5636fb1a546d8038f7477a948d"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E34-T5/checks.json",
+      "sha256": "sha256:998d731d65247bba327f0610abcd5727c24facbcd8e20e009710f1ae8bbc4d76"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E34-T5/scenarios.json",
+      "sha256": "sha256:2680b3d64435ce91cd18728c3d5b34fba25819b91dc02ce8872e6fdbe8a39dce"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E34-T5/captures.json",
+      "sha256": "sha256:807f7d599ff77be5f8b825a9dd6f70309589684769edafaafee481e284c9e259"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E34-T5/redacted-logs.txt",
+      "sha256": "sha256:8e157f8a1c4ae252bb883bd5b268885f842fb27c1d0f035faa04eb7e24986cbd"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E34-T5/make-test.log",
+      "sha256": "sha256:dafab256d6ed7f0c2297799fa2d90eb3cc01204af2ed20712effbe1b4de24320"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E34-T5/make-test-library-shell.log",
+      "sha256": "sha256:925df8bdf4042704198d773809924aad9875d1236bce236f313da7b53f05af13"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E34-T5/test-verification-summary.txt",
+      "sha256": "sha256:3c7ef1332366a52b29a7167c6ab9d6f174ad8d0a22fb2f2d24a4137bd5ae3de0"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/desktop-1440-light-library.png",
+      "sha256": "sha256:d3414087c8f38dda573bd7b7e36c5ceae8d14bfb67af16584e2695772f64d5be"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/desktop-1440-dark-sessions.png",
+      "sha256": "sha256:59ed5191e66f3eab4291943804208408f34d20993121709784ef5c9e0796eef3"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/desktop-1280-light-settings-tools.png",
+      "sha256": "sha256:c68f8700e25cc41eecc608a184f6aa4a463bb36a39e179f4c745cc449f07bbce"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/desktop-1280-dark-handoffs.png",
+      "sha256": "sha256:f1676fd12eabc98e9b3d788e51d44dc25aff5945d849065212ed3726f721870a"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/tablet-834-light-workflows.png",
+      "sha256": "sha256:83a65e92e6b22fb963a5b8862f5437b8840ce584f9b07efb5e006efa65d41de6"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/tablet-834-dark-reviews.png",
+      "sha256": "sha256:cd793b3bbe67d85b1dbdc138d292d8bf6cdebb13d02d903f4967976bebfb99f5"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/mobile-390-light-resources.png",
+      "sha256": "sha256:e167e83a6a2066e121315df09125b67fd852a20f59350b2abf290b18628ecb79"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E34-T5/screenshots/mobile-390-dark-checks.png",
+      "sha256": "sha256:b7c55e8c66682acbb8b30cbd8f9e439df39ac8056e8696a696ef207addab6dda"
+    }
+  ],
+  "purpose": "epic-acceptance",
+  "schema": "aquarium.promoted-evidence/v1",
+  "source": {
+    "tool": "gul-e34-t5-acceptance"
+  },
+  "target": {
+    "capture_kind": "gul-binary",
+    "content_sha256": "sha256:908c713ae0a74ea47f7f39d39a0a337df0cca0a3e57f8da4f94c7ac4d6f5df42",
+    "git_head": "977295996e9be7fd9d3ed8f938b1c92204ff8dc4"
+  },
+  "work_unit": {
+    "id": "E34-T5",
+    "kind": "task"
+  }
+}

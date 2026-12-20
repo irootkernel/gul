@@ -39,7 +39,8 @@ export function useLibraryPanel(request: LibraryRequest, workspace: string, read
     return () => controller.abort();
   },[request,workspace]);
   return {panel, note: note?.readerKey === readerKey ? note : undefined,
-    deleteNote: (id:string) => setNote({id,readerKey})};
+    deleteNote: (id:string) => setNote({id,readerKey}),
+    clearNote: () => setNote(undefined)};
 }
 
 function errorCopy(error: unknown, intent?: Intent) {
@@ -59,10 +60,11 @@ function errorCopy(error: unknown, intent?: Intent) {
   }
 }
 
-export function LibraryPanels({panel, client, reader, note, desktop, register, stepUp, changed}: {
+export function LibraryPanels({panel, client, reader, note, desktop, register, stepUp, changed, onNoteCleared}: {
   panel: {client: LibraryPanelClient; caps: LibraryPanelCapabilities}; client: ConsoleClient;
   reader?: {document: string; version: string} | undefined; note?: {id:string} | undefined; desktop: boolean;
   register: LibraryRefresh; stepUp?: ((password: string) => Promise<void>) | undefined; changed: (intent?: Intent) => void;
+  onNoteCleared?: (() => void) | undefined;
 }) {
   const {client: api,caps} = panel;
   const [intent,setIntent] = useState<Intent>();
@@ -93,6 +95,7 @@ export function LibraryPanels({panel, client, reader, note, desktop, register, s
   }, []);
 
   function select(next: Intent | undefined) {
+    if (!next && intent?.kind === "note") onNoteCleared?.();
     setIntent(next); setPreview(undefined); setOutcome(false); setGrant(undefined); setError(""); setStatus("");
   }
   useEffect(() => {

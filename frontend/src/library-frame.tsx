@@ -1,21 +1,51 @@
 import {useCallback, useEffect, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {mountHaeryongScreens} from "../vendor/haeryong-k2/index.mjs";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {PageHeader} from "./components/page-header";
 import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
+import {UnifiedLibraryCatalog, type CatalogFilters} from "./library/catalog";
 import {createHaeryongClient, createPositionSaver, readLibraryBootstrap, resumeLibrarySelection, LibraryReadError, type ConsoleClient} from "./library/client";
+import {DraftReaderView, ensurePendingHistorySync, syncPendingHistoryState} from "./library/draft-reader";
 import {LibraryJobs} from "./library/jobs";
-import {LibraryNotes} from "./library/notes";
 import {LibraryPanels, useLibraryPanel} from "./library/panels";
+import {PublishedReaderView} from "./library/published-reader";
 import {LibrarySearch} from "./library/search";
-import type {LibraryFeatures} from "./library/types";
+import type {LibraryFeatures, LibraryProject, LibraryVersion} from "./library/types";
 import {createLibraryTransport, type LibraryRequest} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
-import {consolePage, libraryConsoleBase, libraryConsoleRoute, librarySelectionHash, libraryViewURL} from "./read-router";
+import {
+  consolePage, libraryConsoleBase, libraryConsoleRoute, libraryConsoleSection,
+  librarySelectionHash, libraryViewURL, preservedHistoryState, type LibraryCatalogStatus,
+} from "./read-router";
 import {useToolHealth} from "./tool-health";
 
 type Navigate = (event: MouseEvent<HTMLAnchorElement>) => void;
 type Reader = NonNullable<NonNullable<ReturnType<typeof libraryConsoleRoute>>["reader"]>;
+
+function catalogFiltersFromLocation(routeUrl: string): CatalogFilters {
+  const qs = new URLSearchParams(routeUrl.split("?")[1] ?? "");
+  const rawStatus = qs.get("status");
+  const status: LibraryCatalogStatus = rawStatus === "unpublished" || rawStatus === "all" ? rawStatus : "published";
+  return {
+    status,
+    project_id: qs.get("project_id") ?? "",
+    lifecycle: qs.get("lifecycle") ?? "",
+    review: qs.get("review") ?? "",
+    revisit: qs.get("revisit") ?? "",
+    document_purpose: qs.get("document_purpose") ?? "",
+  };
+}
+
+function catalogSubpathFromFilters(filters: CatalogFilters) {
+  const qs = new URLSearchParams();
+  if (filters.status !== "published") qs.set("status", filters.status);
+  if (filters.project_id) qs.set("project_id", filters.project_id);
+  if (filters.lifecycle) qs.set("lifecycle", filters.lifecycle);
+  if (filters.review) qs.set("review", filters.review);
+  if (filters.revisit) qs.set("revisit", filters.revisit);
+  if (filters.document_purpose) qs.set("document_purpose", filters.document_purpose);
+  return qs.size ? "?" + qs.toString() : "";
+}
 
 export function LibraryFrame({clients, request, workspace, navigate, libraryUnavailable, desktop}: {
   clients: ReadClients; request: LibraryRequest; workspace?: string | undefined; navigate: Navigate; libraryUnavailable: boolean; desktop?: boolean;
@@ -55,8 +85,16 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
     {libraryUnavailable && <p role="alert">{libraryCopy.desktopUnavailable}</p>}
     {connect && bootstrap.data && !bootstrap.isError ?
       <>{(health === "busy" || bootstrap.data.busy) && <p role="status" data-library-state="busy">{libraryCopy.busy}</p>}
-        <MountedLibrary key={bootstrap.data.library_id+":"+bootstrap.data.runtime_generation+":"+(workspace ?? "")} request={request} workspace={workspace ?? ""} clients={clients}
-          features={bootstrap.data.features} navigate={navigate} desktop={desktop === true} reset={() => void bootstrap.refetch()} /></> :
+        <GulNativeLibrary
+          key={bootstrap.data.library_id + ":" + bootstrap.data.runtime_generation + ":" + (workspace ?? "")}
+          request={request}
+          workspace={workspace ?? ""}
+          clients={clients}
+          features={bootstrap.data.features}
+          navigate={navigate}
+          desktop={desktop === true}
+          reset={() => void bootstrap.refetch()}
+        /></> :
       <><h1>{libraryCopy.title}</h1>
         {statusError
           ? <div data-library-state={state}><ErrorCard message={libraryCopy[state]} error={statusError} className="read-banner" /></div>
@@ -66,13 +104,13 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
   </section>;
 }
 
-function MountedLibrary({request,workspace,features,navigate,desktop,reset,clients}: {
+function GulNativeLibrary({request, workspace, features, navigate, desktop, reset, clients}: {
   request: LibraryRequest; workspace: string; features: LibraryFeatures; navigate: Navigate; desktop: boolean; reset(): void; clients: ReadClients;
 }) {
-  const host = useRef<HTMLDivElement>(null);
-  const mounted = useRef<ReturnType<typeof mountHaeryongScreens>>(undefined);
-  const [client,setClient] = useState<ConsoleClient>();
-  const [route,setRoute] = useState<ReturnType<typeof libraryConsoleRoute>>();
+  const [client, setClient] = useState<ConsoleClient>();
+  const [route, setRoute] = useState<ReturnType<typeof libraryConsoleRoute>>();
+  const [projects, setProjects] = useState<LibraryProject[]>();
+  const [docVersions, setDocVersions] = useState<{documentId: string; items: LibraryVersion[]}>();
   const refresh = useRef(new Set<(type: string) => Promise<void>>());
   const resetRef = useRef(reset);
   resetRef.current = reset;
@@ -85,69 +123,280 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset,clien
     return () => {refresh.current.delete(work);};
   }, []);
 
+  const openPath = useCallback((subpath: string) => {
+    const targetUrl = new URL(base + subpath, location.origin);
+    const next = libraryConsoleRoute(targetUrl);
+    if (!next || next.scope !== workspace) return;
+    if (next.url !== location.pathname + location.search + location.hash) {
+      history.pushState(preservedHistoryState(), "", next.url);
+    }
+    setRoute(next);
+  }, [base, workspace]);
+
+  const replacePath = useCallback((subpath: string) => {
+    const targetUrl = new URL(base + subpath, location.origin);
+    const next = libraryConsoleRoute(targetUrl);
+    if (!next || next.scope !== workspace) return;
+    if (next.url !== location.pathname + location.search + location.hash) {
+      history.replaceState(history.state, "", next.url);
+    }
+    setRoute(previous => previous?.url === next.url ? previous : next);
+  }, [base, workspace]);
+
   useEffect(() => {
-    const element = host.current;
-    if (!element) return;
     const controller = new AbortController();
-    const bound = createHaeryongClient(request,workspace,controller.signal);
+    ensurePendingHistorySync();
+    const bound = createHaeryongClient(request, workspace, controller.signal);
     const initial = libraryConsoleRoute(location);
     if (!initial || initial.scope !== workspace) return;
-    if (initial.url !== location.pathname+location.search+location.hash) history.replaceState(null,"",initial.url);
+    if (initial.url !== location.pathname + location.search + location.hash) {
+      history.replaceState(history.state, "", initial.url);
+    }
     setClient(() => bound);
     setRoute(initial);
 
-    const transport = createLibraryTransport(request,workspace,controller.signal, async event => {
+    let synced = false;
+    let backoffMs = 300;
+    const transport = createLibraryTransport(request, workspace, controller.signal, async event => {
       const callbacks = [...refresh.current];
       await Promise.all(callbacks.map(work => work(event)));
-      if (event === "resync.required") resetRef.current();
+      if (event === "resync.required" && synced) resetRef.current();
     });
-    const mount = mountHaeryongScreens(element, {
-      transport, shellOrigin: location.origin, routeBase: base,
-      readerRoute:"/reader?document_id={document_id}&version_id={version_id}",
-      readerPathAlias:"/documents/{document_id}/versions/{version_id}",
-    });
-    mounted.current = mount;
-    function update() {
+
+    // Pump Console SSE invalidation frames so active catalogs/readers stay synced.
+    let activeCursor: string | null = null;
+    void (async () => {
+      while (!controller.signal.aborted) {
+        try {
+          const streamResp = await transport.events({cursor: activeCursor, signal: controller.signal});
+          if (!streamResp.ok || !streamResp.body) {
+            if (streamResp.status === 401 || streamResp.status === 403) break;
+            await streamResp.body?.cancel().catch(() => {});
+          } else {
+            const sseReader = streamResp.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = "";
+            while (!controller.signal.aborted) {
+              const {done, value} = await sseReader.read();
+              if (done) break;
+              buf += decoder.decode(value, {stream: true});
+              let nl: number;
+              while ((nl = buf.indexOf("\n\n")) >= 0) {
+                const frame = buf.slice(0, nl);
+                buf = buf.slice(nl + 2);
+                const idMatch = /(?:^|\n)id: ([^\n]+)(?:\n|$)/.exec(frame);
+                const isResync = /(?:^|\n)event: resync\.required(?:\n|$)/.test(frame);
+                const isInvalidated = /(?:^|\n)event: library\.invalidated(?:\n|$)/.test(frame);
+                if (idMatch?.[1]) {
+                  activeCursor = idMatch[1];
+                } else if (isResync) {
+                  const dataLine = /(?:^|\n)data: ([^\n]+)(?:\n|$)/.exec(frame)?.[1];
+                  if (dataLine) {
+                    try {
+                      const parsed = JSON.parse(dataLine) as {resume_cursor?: unknown};
+                      if (typeof parsed.resume_cursor === "string" && parsed.resume_cursor) {
+                        activeCursor = parsed.resume_cursor;
+                      }
+                    } catch {}
+                  }
+                }
+                if (idMatch?.[1] || isResync || isInvalidated) {
+                  synced = true;
+                  backoffMs = 300;
+                }
+              }
+            }
+            await sseReader.cancel().catch(() => {});
+          }
+        } catch {
+          // Reconnect with backoff when stream closes.
+        }
+        if (!controller.signal.aborted) {
+          await new Promise(resolve => setTimeout(resolve, backoffMs));
+          backoffMs = Math.min(backoffMs * 2, 3000);
+        }
+      }
+    })();
+
+    function syncFromLocation() {
+      syncPendingHistoryState();
       const next = libraryConsoleRoute(location);
-      if (next?.scope === workspace) setRoute(previous => previous?.url === next.url ? previous : next);
+      if (next?.scope === workspace) {
+        setRoute(previous => previous?.url === next.url ? previous : next);
+      }
     }
-    const observer = new MutationObserver(update);
-    observer.observe(element,{childList:true,subtree:true});
-    window.addEventListener("popstate",update);
-    window.addEventListener("hashchange",update);
+    window.addEventListener("popstate", syncFromLocation);
+    window.addEventListener("hashchange", syncFromLocation);
     return () => {
       controller.abort();
-      observer.disconnect();
-      window.removeEventListener("popstate",update);
-      window.removeEventListener("hashchange",update);
-      mounted.current = undefined;
-      queueMicrotask(() => mount.unmount());
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("hashchange", syncFromLocation);
     };
-  }, [request,workspace,base]);
+  }, [request, workspace, base]);
 
-  const isCatalog = route?.url.startsWith(base+"/library");
+  const section = route ? libraryConsoleSection(route, base) : "catalog";
+  const pathParts = (route?.url.split("?")[0] ?? "").slice(base.length).split("/");
+  const versionsDocId = section === "versions" ? pathParts[2] : undefined;
+
+  useEffect(() => {
+    if (!client || section !== "projects") return;
+    let active = true;
+    void client.projects().then(res => { if (active) setProjects(res.items); }).catch(() => {});
+    return () => { active = false; };
+  }, [client, section]);
+
+  useEffect(() => {
+    if (!client || section !== "versions" || !versionsDocId) return;
+    let active = true;
+    void client.documentVersions(versionsDocId).then(res => {
+      if (active) setDocVersions({documentId: versionsDocId, items: res.items});
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [client, section, versionsDocId]);
+
+  const filters = catalogFiltersFromLocation(route?.url ?? base);
+  const triggerRefresh = useCallback(() => {
+    void Promise.all([...refresh.current].map(work => work("library.invalidated")));
+  }, []);
+
   return <>
-    <div ref={host} />
+    <PageHeader kicker="Gul v0.2" title={libraryCopy.title} />
+    <nav className="library-nav" aria-label="라이브러리 영역">
+      {([
+        ["catalog", "", "문서"],
+        ["projects", "/projects", "프로젝트"],
+        ["maintenance", "/maintenance", "작업"],
+        ["trash", "/trash", "휴지통"],
+        ["wiki", "/wiki", "Wiki Manager"],
+      ] as const).map(([key, sub, label]) => (
+        <a
+          key={key}
+          href={base + sub}
+          aria-current={section === key ? "page" : undefined}
+          onClick={e => {
+            if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            openPath(sub);
+          }}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+
     <p className="library-console-scope">{copy.scope}</p>
-    {client && isCatalog && features.search && <LibrarySearch client={client} base={base} open={path => {
-      const url = new URL(base+path,location.origin);
-      const next = libraryConsoleRoute(url);
-      if (next?.scope === workspace && next.reader) mounted.current?.navigate(path);
-    }}/>}
-    {client && reader && <ReaderControls key={"position:"+reader.version} request={request} client={client} reader={reader} navigate={navigate}
-      desktop={desktop} open={path => mounted.current?.navigate(path)}/>}
-    {client && reader && features.annotations && <LibraryNotes key={"notes:"+reader.version} client={client} version={reader.version}
-      document={reader.document} register={register} onDelete={panels.panel?.caps.note_delete ? panels.deleteNote : undefined}/>}
-    {client && panels.panel && <LibraryPanels key={readerKey} panel={panels.panel} client={client} reader={reader} note={panels.note}
-      desktop={desktop} register={register} stepUp={clients.stepUp} changed={intent => {
-        if (intent?.kind === "trash") mounted.current?.navigate("/library");
-        void Promise.all([...refresh.current].map(work => work("library.invalidated")));
-      }}/>}
-    {client && <LibraryJobs client={client} register={register}/>}
+
+    {client && section === "catalog" && <>
+      {features.search && <LibrarySearch client={client} base={base} open={openPath} />}
+      <UnifiedLibraryCatalog
+        client={client}
+        base={base}
+        features={features}
+        filters={filters}
+        onFiltersChange={next => openPath(catalogSubpathFromFilters(next))}
+        onOpenPath={openPath}
+        register={register}
+      />
+    </>}
+
+    {client && section === "projects" && <section aria-label="라이브러리 프로젝트">
+      <h2>프로젝트</h2>
+      {!projects ? <p role="status">프로젝트 목록을 불러오는 중입니다.</p> :
+        projects.length === 0 ? <p>등록된 프로젝트가 없습니다.</p> :
+        <ul>{projects.map(project => (
+          <li key={project.project_id}>
+            <button type="button" onClick={() => openPath("?" + new URLSearchParams({project_id: project.project_id}))}>
+              {project.name}
+            </button>
+          </li>
+        ))}</ul>}
+    </section>}
+
+    {client && section === "versions" && versionsDocId && <section aria-label="문서 버전 목록">
+      <button type="button" onClick={() => openPath("")}>목록으로</button>
+      <h2>버전 목록</h2>
+      {docVersions?.documentId !== versionsDocId ? <p role="status">버전 목록을 불러오는 중입니다.</p> :
+        <ul>{docVersions.items.map(ver => (
+          <li key={ver.version_id}>
+            <button type="button" onClick={() => openPath(`/reader?${new URLSearchParams({document_id: versionsDocId, version_id: ver.version_id})}`)}>
+              v{ver.sequence} · {ver.title_snapshot ?? ver.version_id}
+            </button>
+          </li>
+        ))}</ul>}
+    </section>}
+
+    {client && section === "reader" && reader && (
+      <PublishedReaderView
+        key={`${workspace}:${reader.document}:${reader.version}`}
+        request={request}
+        client={client}
+        workspace={workspace}
+        base={base}
+        documentId={reader.document}
+        versionId={reader.version}
+        page={reader.page ?? undefined}
+        query={reader.query}
+        fragment={reader.fragment}
+        region={reader.region ?? undefined}
+        resume={reader.resume ?? undefined}
+        features={features}
+        desktop={desktop}
+        panel={panels.panel}
+        note={panels.note}
+        deleteNote={panels.panel?.caps.note_delete ? panels.deleteNote : undefined}
+        clearNote={panels.clearNote}
+        stepUp={clients.stepUp}
+        navigate={navigate}
+        onOpenPath={openPath}
+        onReplacePath={replacePath}
+        register={register}
+        onChanged={intent => {
+          if (intent?.kind === "trash") openPath("");
+          triggerRefresh();
+        }}
+        readerControls={<ReaderControls key={"position:" + reader.version} request={request} client={client} reader={reader} navigate={navigate}
+          desktop={desktop} open={openPath} />}
+      />
+    )}
+
+    {client && section === "draft" && route?.draft && (
+      <DraftReaderView
+        key={`${workspace}:${route.draft.draftId}`}
+        request={request}
+        client={client}
+        workspace={workspace}
+        base={base}
+        draftId={route.draft.draftId}
+        page={route.draft.page ?? undefined}
+        desktop={desktop}
+        navigate={navigate}
+        onOpenPath={openPath}
+        onReplacePath={replacePath}
+        register={register}
+        onChanged={triggerRefresh}
+      />
+    )}
+
+    {section === "wiki" && (
+      <section className="library-panel" data-library-slot="epic-012-wiki-manager" aria-label="Wiki Manager 슬롯">
+        <h2>Wiki Manager (EPIC-012)</h2>
+        <p role="status">Gul 네이티브 Wiki Manager UI (INIT-08 E32-T1)를 위해 예약된 통합 슬롯입니다.</p>
+      </section>
+    )}
+
+    {client && (section === "catalog" || section === "trash" || section === "maintenance") && panels.panel && (
+      <LibraryPanels panel={panels.panel} client={client} reader={reader} note={panels.note}
+        desktop={desktop} register={register} stepUp={clients.stepUp} changed={intent => {
+          if (intent?.kind === "trash") openPath("");
+          triggerRefresh();
+        }} />
+    )}
+
+    {client && (section === "maintenance" || section === "catalog") && <LibraryJobs client={client} register={register} />}
   </>;
 }
 
-export function ReaderControls({request,client,reader,navigate,desktop,open}: {
+export function ReaderControls({request, client, reader, navigate, desktop, open}: {
   request: LibraryRequest; client: ConsoleClient; reader: Reader; navigate: Navigate; desktop: boolean; open(path: string): void;
 }) {
   const [notice,setNotice] = useState<"saved" | "conflict" | "uncertain">();
@@ -177,9 +426,13 @@ export function ReaderControls({request,client,reader,navigate,desktop,open}: {
   },[request,reader.document,reader.version,reader.workspace,reader.page]);
 
   function selection(pick: Reader | undefined) {
-    const page = selectedPage?.urlPage === pick?.page ? selectedPage?.page : undefined;
-    if (!pick || version?.document_id !== pick.document || version.version_id !== pick.version || !consolePage(page)) return undefined;
-    return {...pick,page};
+    if (!pick || version?.document_id !== pick.document || version.version_id !== pick.version) return undefined;
+    const page = selectedPage?.urlPage === pick.page
+      ? selectedPage?.page
+      : consolePage(pick.page) ? pick.page
+      : consolePage(selectedPage?.page) ? selectedPage?.page : undefined;
+    if (!consolePage(page)) return undefined;
+    return {...pick, page};
   }
   const pick = selection(reader);
   const current = () => {
@@ -210,10 +463,6 @@ export function ReaderControls({request,client,reader,navigate,desktop,open}: {
   return <section className="library-panel library-reader-controls">
     {pick && <button type="button" onClick={() => {const next=current();if(next) void saver.current?.(next,true);}}>{copy.savePosition}</button>}
     <button type="button" onClick={() => void resume()}>{copy.resume}</button>
-    {version?.document_id === reader.document && version.version_id === reader.version &&
-      <a href={libraryViewURL({...reader, page: reader.page ?? ""})} onClick={desktop ? navigate : undefined}>
-        {desktop ? copy.openViewer : libraryCopy.viewerEntry}
-      </a>}
     {notice && (noticeError
       ? <ErrorCard message={copy[notice]} error={noticeError} />
       : <p role="status">{copy[notice]}</p>)}

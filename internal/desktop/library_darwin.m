@@ -39,6 +39,37 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         security.port == origin.port.integerValue;
 }
 
+static NSDictionary<NSString *, NSString *> *libraryQueryMap(NSURLComponents *parts) {
+    NSMutableDictionary<NSString *, NSString *> *map = [NSMutableDictionary dictionary];
+    for (NSURLQueryItem *item in parts.queryItems) {
+        if (item.name && item.value) map[item.name] = item.value;
+    }
+    return map;
+}
+
+static BOOL sameLibraryTarget(NSURL *a, NSURL *b) {
+    if (!a || !b) return NO;
+    NSURLComponents *ca = [NSURLComponents componentsWithURL:a resolvingAgainstBaseURL:NO];
+    NSURLComponents *cb = [NSURLComponents componentsWithURL:b resolvingAgainstBaseURL:NO];
+    if (!ca || !cb) return NO;
+    NSDictionary<NSString *, NSString *> *qa = libraryQueryMap(ca);
+    NSDictionary<NSString *, NSString *> *qb = libraryQueryMap(cb);
+    NSString *wa = qa[@"workspace"] ?: @"";
+    NSString *wb = qb[@"workspace"] ?: @"";
+    if (![wa isEqualToString:wb]) return NO;
+    NSString *da = qa[@"draft_id"] ?: @"";
+    NSString *db = qb[@"draft_id"] ?: @"";
+    if (da.length > 0 || db.length > 0) {
+        return da.length > 0 && [da isEqualToString:db] &&
+            !(qa[@"document_id"] || qa[@"version_id"] || qb[@"document_id"] || qb[@"version_id"]);
+    }
+    NSString *docA = qa[@"document_id"] ?: @"";
+    NSString *docB = qb[@"document_id"] ?: @"";
+    NSString *verA = qa[@"version_id"] ?: @"";
+    NSString *verB = qb[@"version_id"] ?: @"";
+    return docA.length > 0 && verA.length > 0 && [docA isEqualToString:docB] && [verA isEqualToString:verB];
+}
+
 @interface GulLibraryWindow : NSObject <WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate>
 @property (nonatomic, assign) NSWindow *main;
 @property (nonatomic, assign) WKWebView *appView;
@@ -47,6 +78,7 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) WKWebView *view;
 @property (nonatomic, copy) NSString *grant;
+@property (nonatomic, strong) NSNumber *draftRevision;
 @property (nonatomic, strong) NSURL *refreshURL;
 @property (nonatomic, strong) NSURL *authorizedRequestURL;
 @end
@@ -60,12 +92,13 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
     [_appOrigin release];
     [_origin release];
     [_grant release];
+    [_draftRevision release];
     [_refreshURL release];
     [_authorizedRequestURL release];
     [super dealloc];
 }
 
-- (void)present:(NSURL *)url grant:(NSString *)grant {
+- (void)present:(NSURL *)url grant:(NSString *)grant draftRevision:(NSNumber *)draftRevision forceReload:(BOOL)forceReload {
     if (!self.view) {
         WKWebViewConfiguration *config = [[[WKWebViewConfiguration alloc] init] autorelease];
         config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
@@ -85,16 +118,48 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         self.window.contentView = self.view;
         [self.window center];
     }
+    NSURLComponents *nextParts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+    NSDictionary<NSString *, NSString *> *q = nextParts ? libraryQueryMap(nextParts) : @{};
+    BOOL isDraftTarget = (q[@"draft_id"] ?: @"").length > 0;
+    BOOL revisionMatches = !isDraftTarget || (self.draftRevision != nil && draftRevision != nil && [self.draftRevision isEqualToNumber:draftRevision]);
+    BOOL sameTarget = !forceReload && self.view.URL && sameOrigin(self.view.URL, url) &&
+        [self.view.URL.path isEqual:GulLibraryView] && [url.path isEqual:GulLibraryView] &&
+        sameLibraryTarget(self.view.URL, url) && revisionMatches;
     self.grant = grant;
+    if (draftRevision != nil || !isDraftTarget) {
+        self.draftRevision = draftRevision;
+    }
     WKUserContentController *scripts = self.view.configuration.userContentController;
     [scripts removeAllUserScripts];
+    NSString *revJS = (isDraftTarget && self.draftRevision != nil)
+        ? [NSString stringWithFormat:@"Object.defineProperty(window,'__GUL_LIBRARY_DRAFT_REVISION__',{value:%lld,configurable:true});", self.draftRevision.longLongValue]
+        : @"";
     NSString *source = [NSString stringWithFormat:
-        @"if(location.origin==='%@'&&location.pathname==='%@')Object.defineProperty(window,'__GUL_LIBRARY_BOOTSTRAP__',{value:'%@',configurable:true});",
-        self.origin.absoluteString, GulLibraryView, grant];
+        @"if(location.origin==='%@'&&location.pathname==='%@'){Object.defineProperty(window,'__GUL_LIBRARY_BOOTSTRAP__',{value:'%@',configurable:true});%@}",
+        self.origin.absoluteString, GulLibraryView, grant, revJS];
     [scripts addUserScript:[[[WKUserScript alloc] initWithSource:source injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES] autorelease]];
 #ifdef GUL_TEST_PROBE
     gulAddLibraryProbeScript(scripts);
 #endif
+    if (sameTarget) {
+        NSDictionary *grantDetail = @{@"grant": grant};
+        NSData *grantData = [NSJSONSerialization dataWithJSONObject:grantDetail options:0 error:nil];
+        NSString *grantJSON = grantData ? [[[NSString alloc] initWithData:grantData encoding:NSUTF8StringEncoding] autorelease] : @"{}";
+        NSDictionary *detail = @{
+            @"page": q[@"page"] ?: @"",
+            @"query": q[@"page_query"] ?: @"",
+            @"fragment": q[@"page_fragment"] ?: @"",
+        };
+        NSData *jsonData = [NSJSONSerialization dataWithJSONObject:detail options:0 error:nil];
+        NSString *json = jsonData ? [[[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding] autorelease] : @"{}";
+        NSString *js = [NSString stringWithFormat:
+            @"window.dispatchEvent(new CustomEvent('gul-library-grant',{detail:%@}));window.dispatchEvent(new CustomEvent('gul-library-navigate',{detail:%@}));",
+            grantJSON, json];
+        self.authorizedRequestURL = url;
+        [self.window makeKeyAndOrderFront:nil];
+        [self.view evaluateJavaScript:js completionHandler:nil];
+        return;
+    }
     [self load:url];
 }
 
@@ -120,6 +185,7 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
     self.view = nil;
     self.window = nil;
     self.grant = nil;
+    self.draftRevision = nil;
     self.refreshURL = nil;
     self.authorizedRequestURL = nil;
     [self.main makeKeyAndOrderFront:nil];
@@ -147,12 +213,14 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         [grant rangeOfString:@"^[A-Za-z0-9_-]{43}$" options:NSRegularExpressionSearch].location == NSNotFound ||
         ![self.origin.absoluteString isEqual:data[@"origin"]]) return;
     NSURL *url = self.refreshURL;
+    BOOL fromRefresh = url != nil;
     self.refreshURL = nil;
     if (!url && [data[@"path"] isKindOfClass:[NSString class]]) {
         url = [[NSURL URLWithString:data[@"path"] relativeToURL:self.origin] absoluteURL];
     }
     if (!sameOrigin(url, self.origin) || !libraryPath(url)) return;
-    [self present:url grant:grant];
+    NSNumber *revision = [data[@"revision"] isKindOfClass:[NSNumber class]] ? data[@"revision"] : nil;
+    [self present:url grant:grant draftRevision:revision forceReload:fromRefresh];
 }
 
 - (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action
@@ -217,7 +285,6 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
     if (view == self.view && sameOrigin(view.URL, self.origin) && libraryPath(view.URL)) {
         [self.window makeKeyAndOrderFront:nil];
-        [self.main orderOut:nil];
     }
 }
 

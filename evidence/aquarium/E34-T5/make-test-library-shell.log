@@ -1,0 +1,9 @@
+R1-01 shared Tailnet cookie header observed=False
+Library viewer revalidation on document.lifecycle_changed
+Library viewer revalidation on library.invalidated
+Library viewer revalidation on resource.invalidated
+Library viewer revalidation on resync.required
+Library viewer revalidation on drop
+Library save unknown replacing-client API=False path=navigation stream, including 17 MiB
+Library scenarios 6–8 browser Chrome/159.0.8154.110
+Gul Library shell fixture passed

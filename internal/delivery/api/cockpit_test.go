@@ -1194,3 +1194,88 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestLibraryDownloadUsesObserverReadBudget(t *testing.T) {
+	started := make(chan struct{}, 4)
+	releaseDownloads := make(chan struct{})
+	finishDownloads := sync.OnceFunc(func() { close(releaseDownloads) })
+	defer finishDownloads()
+	f := newHaeryongProxyFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		select {
+		case <-releaseDownloads:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = io.WriteString(w, "ok")
+	})
+
+	boundCtx, unbind, err := f.boundary.Sessions.Bind(t.Context(), f.creds.Token, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unbind)
+	streamCtx := context.WithValue(boundCtx, authRequestKey{}, &authRequest{owner: f.boundary, token: f.creds.Token})
+	for range 3 {
+		release, err := f.boundary.reserveStream(streamCtx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+	}
+
+	type result struct {
+		status int
+		body   string
+		err    error
+	}
+	startDownload := func() <-chan result {
+		ch := make(chan result, 1)
+		go func() {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			req := f.request(t, ctx, cockpitDownloadPath, haeryongFileMeta("dir/a.txt"), nil)
+			admitFixtureTailnet(req)
+			resp, err := f.server.Client().Do(req)
+			if err != nil {
+				ch <- result{err: err}
+				return
+			}
+			defer resp.Body.Close()
+			raw, readErr := io.ReadAll(resp.Body)
+			if readErr != nil {
+				ch <- result{err: readErr}
+				return
+			}
+			ch <- result{status: resp.StatusCode, body: string(raw)}
+		}()
+		return ch
+	}
+
+	first := startDownload()
+	second := startDownload()
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("library download did not bypass saturated stream slots")
+		}
+	}
+
+	third := <-startDownload()
+	if third.err != nil || third.status != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on 3rd concurrent library download, got %+v", third)
+	}
+
+	finishDownloads()
+	for _, ch := range []<-chan result{first, second} {
+		got := <-ch
+		if got.err != nil || got.status != http.StatusOK || got.body != "ok" {
+			t.Fatalf("in-flight library download failed: %+v", got)
+		}
+	}
+	if got := <-startDownload(); got.err != nil || got.status != http.StatusOK || got.body != "ok" {
+		t.Fatalf("subsequent library download after release failed: %+v", got)
+	}
+}

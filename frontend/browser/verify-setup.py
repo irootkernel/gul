@@ -2,6 +2,7 @@
 import functools
 import http.server
 import json
+import os
 import pathlib
 import subprocess
 import tempfile
@@ -30,7 +31,10 @@ with tempfile.TemporaryDirectory(prefix="gul-e8-setup-") as directory:
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/"
     try:
-        cli(directory, "open", url + "?case=remote")
+        open_args = ["open", url + "?case=remote"]
+        if os.environ.get("GUL_TEST_HEADED") == "1":
+            open_args.append("--headed")
+        cli(directory, *open_args)
         cli(directory, "snapshot")
         cli(directory, "run-code", """async page => {
           await page.getByText('Open Gul on this Mac').waitFor();

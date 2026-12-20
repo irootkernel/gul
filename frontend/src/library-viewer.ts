@@ -152,6 +152,7 @@ type ChannelHost = {
   generation?: number;
   document: string;
   version: string;
+  draft?: boolean;
   firstPage: string;
   logicalRoute: string;
   contexts?: ((binding: RenderBinding, signal: AbortSignal) => Contexts) | undefined;
@@ -168,23 +169,38 @@ export class LibraryViewerChannel {
   #announcements = new Set<string>();
   #instances = new Set<string>();
   #disposed = false;
+  #expectedFirstPage: string;
   #position?: {id: string; type: string; finish(value?: Payload): void} | undefined;
 
-  constructor(private readonly host: ChannelHost) {}
+  constructor(private readonly host: ChannelHost) {
+    this.#expectedFirstPage = host.firstPage;
+  }
+
+  expectFirstPage(page: string): void {
+    if (!this.#announcements.size && libraryPage(page)) {
+      this.#expectedFirstPage = page;
+    }
+  }
 
   accept(event: Pick<MessageEvent, "source" | "origin" | "data">): boolean {
     const value: unknown = event.data;
     if (this.#disposed || event.source !== this.host.frame || event.origin !== "null" || !object(value) ||
         value.type !== "viewer.loaded" || !uuid(value.announcement_id) || !uuid(value.render_instance_id) ||
-        value.document_id !== this.host.document || value.version_id !== this.host.version ||
+        !(this.host.draft
+          ? (value.document_id === this.host.document || value.document_id === this.host.version)
+          : value.document_id === this.host.document) ||
+        !(this.host.draft
+          ? typeof value.version_id === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(value.version_id) &&
+            (value.version_id === this.host.version || value.version_id === this.host.document)
+          : value.version_id === this.host.version) ||
         value.session_id !== this.host.sessionId || !sha256(value.session_proof) || value.session_proof !== this.host.sessionProof ||
         !libraryPage(value.page_path) || this.#announcements.has(value.announcement_id) || this.#instances.has(value.render_instance_id)) return false;
     const location = viewerLocation(value.location, this.host.sessionToken);
-    if (!location || location.page !== value.page_path || !this.#announcements.size && value.page_path !== this.host.firstPage) return false;
+    if (!location || location.page !== value.page_path || !this.#announcements.size && value.page_path !== this.#expectedFirstPage) return false;
     this.#closePort();
     this.#announcements.add(value.announcement_id);
     this.#instances.add(value.render_instance_id);
-    const binding = {document_id: this.host.document, version_id: this.host.version, page_path: value.page_path, render_instance_id: value.render_instance_id};
+    const binding = {document_id: this.host.document, version_id: String(value.version_id), page_path: value.page_path, render_instance_id: value.render_instance_id};
     const {port1, port2} = new MessageChannel();
     const abort = new AbortController();
     this.#active = {binding, port: port1, abort, incoming: 0, outgoing: 0, ready: false, displaySequence: 0, focus: undefined,

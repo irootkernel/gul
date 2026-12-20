@@ -1,53 +1,43 @@
 package contracts
 
 import (
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestHaeryongConsumablePins(t *testing.T) {
-	root := "../../../frontend/vendor/haeryong-k2/consumable"
-	names := []string{"index.d.ts", "index.mjs", "manifest.json", "screens.css", "screens.json"}
-	expected := []string{
-		"3290fd084e869ff19dfd7843b3ddbd830de1a249957c45783c6bab9ad676a736",
-		"3dfbddb502964bcd8f0f706fb2d073b00cda522213fa66d0502945736c931ba0",
-		"44fb005c74122a7a1534c641bf6aeb454fbf0bb58b6efb63f3a91c2114a4621a",
-		"16caa5c1917673f81189eb8ae1c8caf7978e6f0420ad5520129985cfeaffdd8f",
-		"35958aa974920790aedd98598262a24bd27c04527a90228083ca0fab626232bf",
-	}
-	files, err := os.ReadDir(root)
-	if err != nil || len(files) != len(names) {
-		t.Fatalf("K2 inventory: %v", err)
-	}
-	sum := sha256.New()
-	var manifest map[string]any
-	for i, name := range names {
-		if files[i].Name() != name || !files[i].Type().IsRegular() {
-			t.Fatalf("K2 file %s differs", name)
+func TestHaeryongK2VendorRetired(t *testing.T) {
+	for _, retired := range []string{
+		"../../../frontend/vendor/haeryong-k2",
+		"../../../frontend/scripts/check-haeryong-consumable.mjs",
+	} {
+		if _, err := os.Stat(retired); !os.IsNotExist(err) {
+			t.Fatalf("legacy Haeryong K2 vendor artifact must be retired (%s): %v", retired, err)
 		}
-		raw, err := os.ReadFile(filepath.Join(root, name))
-		digest := fmt.Sprintf("%x", sha256.Sum256(raw))
-		if err != nil || digest != expected[i] {
-			t.Fatalf("K2 input pin %s: %v", name, err)
+	}
+	err := filepath.WalkDir("../../../frontend/src", func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() {
+			return walkErr
 		}
-		if name == "manifest.json" {
-			manifest, err = RequestObject(raw)
-			if err != nil {
-				t.Fatal(err)
+		if ext := filepath.Ext(path); ext != ".ts" && ext != ".tsx" && ext != ".css" && ext != ".mjs" {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		text := string(raw)
+		for _, forbidden := range []string{"vendor/haeryong-k2", "mountHaeryongScreens", "consumable/screens.css"} {
+			if strings.Contains(text, forbidden) {
+				t.Errorf("%s still references retired K2 vendor symbol %q", path, forbidden)
 			}
-		} else {
-			fmt.Fprintf(sum, "%s\x00%s\n", name, digest)
 		}
-	}
-	build := fmt.Sprintf("sha256:%x", sum.Sum(nil))
-	if build != "sha256:c299906fed2f448ed40a9fbd5bdfc72de2d1f58e35a22b815caf55327fca5a03" ||
-		manifest["build_sha256"] != build || manifest["interface_sha256"] != "sha256:"+expected[0] ||
-		manifest["inputs_digest"] != "b6ee80c0d489325b7eec8df63028f6754bda903023d4117202d8403dc35b9998" {
-		t.Fatal("K2 aggregate, interface or input pin drift")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -1,0 +1,422 @@
+{
+  "scenario_1_diagnose_and_settings": {
+    "diagnose_five_states": {
+      "local_only": {
+        "exit_code": 0,
+        "report": {
+          "bound": {
+            "origin": "https://127.0.0.1:63171",
+            "port": 63171,
+            "status": "bound"
+          },
+          "configured": {
+            "effective_port": 63171,
+            "effective_state": "observed",
+            "effective_tailnet_host": "",
+            "flag_overrides": [
+              "port",
+              "dolgorae-socket"
+            ],
+            "remote_enabled": false,
+            "restart_required": false,
+            "saved_port": 63171,
+            "saved_tailnet_host": "",
+            "status": "configured"
+          },
+          "local_delivery": {
+            "status": "verified"
+          },
+          "not_tested": [
+            "remote_verified"
+          ],
+          "ok": true,
+          "remote_verified": {
+            "reason": "disabled_clean",
+            "status": "not_tested",
+            "tailscale_version": "1.104.2"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      },
+      "not_running": {
+        "exit_code": 1,
+        "report": {
+          "bound": {
+            "reason": "owner_not_running",
+            "status": "not_bound"
+          },
+          "configured": {
+            "effective_state": "unknown",
+            "effective_tailnet_host": "",
+            "flag_overrides": [],
+            "remote_enabled": false,
+            "restart_required": false,
+            "saved_tailnet_host": "",
+            "status": "unconfigured"
+          },
+          "local_delivery": {
+            "status": "not_tested"
+          },
+          "not_tested": [
+            "local_delivery",
+            "remote_verified"
+          ],
+          "ok": false,
+          "remote_verified": {
+            "status": "not_tested"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      },
+      "ready": {
+        "exit_code": 0,
+        "report": {
+          "bound": {
+            "origin": "https://127.0.0.1:63177",
+            "port": 63177,
+            "status": "bound"
+          },
+          "configured": {
+            "effective_port": 63177,
+            "effective_state": "observed",
+            "effective_tailnet_host": "gul.tail123.ts.net:63177",
+            "flag_overrides": [
+              "port",
+              "tailnet-host",
+              "dolgorae-socket"
+            ],
+            "remote_enabled": true,
+            "restart_required": false,
+            "saved_port": 63177,
+            "saved_tailnet_host": "gul.tail123.ts.net:63177",
+            "status": "configured"
+          },
+          "local_delivery": {
+            "status": "verified"
+          },
+          "not_tested": [],
+          "ok": true,
+          "remote_verified": {
+            "reason": "verified",
+            "status": "verified",
+            "tailscale_version": "1.104.2"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      },
+      "serve_stale": {
+        "exit_code": 1,
+        "report": {
+          "bound": {
+            "origin": "https://127.0.0.1:63171",
+            "port": 63171,
+            "status": "bound"
+          },
+          "configured": {
+            "effective_port": 63171,
+            "effective_state": "observed",
+            "effective_tailnet_host": "",
+            "flag_overrides": [
+              "port",
+              "dolgorae-socket"
+            ],
+            "remote_enabled": false,
+            "restart_required": false,
+            "saved_port": 63171,
+            "saved_tailnet_host": "",
+            "status": "configured"
+          },
+          "local_delivery": {
+            "status": "verified"
+          },
+          "not_tested": [],
+          "ok": false,
+          "remote_verified": {
+            "reason": "stale_serve_when_disabled",
+            "status": "failed",
+            "tailscale_version": "1.104.2"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      },
+      "serve_unreachable": {
+        "exit_code": 1,
+        "report": {
+          "bound": {
+            "origin": "https://127.0.0.1:63177",
+            "port": 63177,
+            "status": "bound"
+          },
+          "configured": {
+            "effective_port": 63177,
+            "effective_state": "observed",
+            "effective_tailnet_host": "gul.tail123.ts.net:63177",
+            "flag_overrides": [
+              "port",
+              "tailnet-host",
+              "dolgorae-socket"
+            ],
+            "remote_enabled": true,
+            "restart_required": false,
+            "saved_port": 63177,
+            "saved_tailnet_host": "gul.tail123.ts.net:63177",
+            "status": "configured"
+          },
+          "local_delivery": {
+            "status": "verified"
+          },
+          "not_tested": [],
+          "ok": false,
+          "remote_verified": {
+            "reason": "wrong_upstream",
+            "status": "failed",
+            "tailscale_version": "1.104.2"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      }
+    },
+    "settings_validation_and_toggle": {
+      "e29_fb_001_socket_path_400": {
+        "code": "invalid_argument",
+        "details": [
+          {
+            "debug": {
+              "code": "haeryong_socket_path_too_long",
+              "field": "locator.path"
+            },
+            "type": "gul.v2.SettingsValidationError",
+            "value": "Cgxsb2NhdG9yLnBhdGgSHWhhZXJ5b25nX3NvY2tldF9wYXRoX3Rvb19sb25n"
+          }
+        ],
+        "message": "Haeryong cockpit socket path exceeds 103 bytes"
+      },
+      "invalid_port_400": {
+        "code": "invalid_argument",
+        "details": [
+          {
+            "debug": {
+              "code": "invalid_port",
+              "field": "port"
+            },
+            "type": "gul.v2.SettingsValidationError",
+            "value": "CgRwb3J0EgxpbnZhbGlkX3BvcnQ"
+          }
+        ],
+        "message": "invalid settings (port: invalid_port)"
+      },
+      "library_port_conflict_400": {
+        "code": "invalid_argument",
+        "details": [
+          {
+            "debug": {
+              "code": "library_port_conflict",
+              "field": "port"
+            },
+            "type": "gul.v2.SettingsValidationError",
+            "value": "CgRwb3J0EhVsaWJyYXJ5X3BvcnRfY29uZmxpY3Q"
+          }
+        ],
+        "message": "invalid settings (port: library_port_conflict)"
+      },
+      "tailscale_toggle_back_on_host": "gul.tail123.ts.net:63187",
+      "tailscale_toggle_off_effective_host": "gul.tail123.ts.net:63187",
+      "tailscale_toggle_off_saved_host": ""
+    }
+  },
+  "scenario_2_error_card_and_http_rejected": {
+    "matched_desktop_library_rejected": {
+      "code": "permission_denied",
+      "correlation_id": "a45ba9fb692d04187a508da513cf9010",
+      "event": "http.rejected",
+      "gul": "gul",
+      "ingress_class": "desktop_library",
+      "provider": "dolgorae",
+      "reason": "library_boundary_denied",
+      "request_id": "24dfa084-1356-4441-9b44-32ea20757325",
+      "route_pattern": "/gul.v2.Library/ReadBootstrap",
+      "runtime_reference": "gul-process:16878",
+      "status": 403,
+      "timestamp": "2026-12-20T17:24:48.986426Z"
+    },
+    "matched_ui_410_http_rejected": {
+      "code": "TARGET_GONE",
+      "correlation_id": "a45ba9fb692d04187a508da513cf9010",
+      "event": "http.rejected",
+      "gul": "gul",
+      "ingress_class": "local",
+      "provider": "dolgorae",
+      "reason": "target_missing",
+      "request_id": "cd1b1005-b8bd-4041-b95b-92533a01c5c3",
+      "route_pattern": "/gul.v2.Library/Console",
+      "runtime_reference": "gul-process:16878",
+      "status": 410,
+      "timestamp": "2026-12-20T17:26:46.432977Z"
+    },
+    "matched_ui_http_rejected": {
+      "code": "NOT_FOUND",
+      "correlation_id": "a45ba9fb692d04187a508da513cf9010",
+      "event": "http.rejected",
+      "gul": "gul",
+      "ingress_class": "local",
+      "provider": "dolgorae",
+      "reason": "target_missing",
+      "request_id": "eda9369d-62e6-43d1-87ea-5a94f0400ba0",
+      "route_pattern": "/gul.v2.Library/Console",
+      "runtime_reference": "gul-process:16878",
+      "status": 404,
+      "timestamp": "2026-12-20T17:26:46.50421Z"
+    },
+    "observed_statuses": [
+      401,
+      403,
+      404,
+      409,
+      410,
+      429,
+      503
+    ],
+    "transient_401_signin_banner": {
+      "login_card_request_id": "16b8fce1-fe78-4ce6-9b4e-e5ef88b8fb4b",
+      "login_shown_after_cookie_clear": true
+    },
+    "triggered_checks": {
+      "post_close_render_proxy_status": 403,
+      "s401": 401,
+      "s401_login_card": 401,
+      "s403_desktop_library": 403,
+      "s403_funnel": 403,
+      "s409": 409,
+      "s410_live_ui": 410,
+      "s429": 429,
+      "s503": 503,
+      "unit_410_refs": [
+        "internal/delivery/api/request_id_test.go",
+        "internal/cockpit/router/library_test.go"
+      ]
+    },
+    "ui_410_error_card": {
+      "meta": {
+        "\uc0ac\uc720": "target_missing",
+        "\uc0c1\ud0dc": "410",
+        "\uc694\uccad ID": "cd1b1005-b8bd-4041-b95b-92533a01c5c3",
+        "\uc791\uc5c5": "/gul.v2.Library/Console:GET",
+        "\ucf54\ub4dc": "TARGET_GONE"
+      },
+      "request_id": "cd1b1005-b8bd-4041-b95b-92533a01c5c3",
+      "source": "api",
+      "status": 410
+    },
+    "ui_error_card": {
+      "meta": {
+        "\uc0ac\uc720": "target_missing",
+        "\uc0c1\ud0dc": "404",
+        "\uc694\uccad ID": "eda9369d-62e6-43d1-87ea-5a94f0400ba0",
+        "\uc791\uc5c5": "/gul.v2.Library/Console:GET",
+        "\ucf54\ub4dc": "NOT_FOUND"
+      },
+      "request_id": "eda9369d-62e6-43d1-87ea-5a94f0400ba0",
+      "source": "api",
+      "status": 404
+    }
+  },
+  "scenario_3_responsive_9tool_ui_and_keyboard": {
+    "all_zero_overflow": true,
+    "keyboard_and_fb2": {
+      "activeTabChanged": true,
+      "cmdEscapeOk": true,
+      "fb2Overflow": true,
+      "hasGaori": true,
+      "hasGulCockpit": false,
+      "hasGulV02": true,
+      "hasMulgae": true,
+      "hasPodway": true,
+      "mobileEscapeOk": true,
+      "pubReaderHasDoc": true
+    },
+    "screenshots": [
+      {
+        "bytes": 97788,
+        "height": 900,
+        "path": "evidence/aquarium/E34-T5/screenshots/desktop-1440-light-library.png",
+        "sha256": "sha256:d3414087c8f38dda573bd7b7e36c5ceae8d14bfb67af16584e2695772f64d5be",
+        "width": 1440
+      },
+      {
+        "bytes": 79670,
+        "height": 900,
+        "path": "evidence/aquarium/E34-T5/screenshots/desktop-1440-dark-sessions.png",
+        "sha256": "sha256:59ed5191e66f3eab4291943804208408f34d20993121709784ef5c9e0796eef3",
+        "width": 1440
+      },
+      {
+        "bytes": 75085,
+        "height": 900,
+        "path": "evidence/aquarium/E34-T5/screenshots/desktop-1280-light-settings-tools.png",
+        "sha256": "sha256:c68f8700e25cc41eecc608a184f6aa4a463bb36a39e179f4c745cc449f07bbce",
+        "width": 1280
+      },
+      {
+        "bytes": 64306,
+        "height": 900,
+        "path": "evidence/aquarium/E34-T5/screenshots/desktop-1280-dark-handoffs.png",
+        "sha256": "sha256:f1676fd12eabc98e9b3d788e51d44dc25aff5945d849065212ed3726f721870a",
+        "width": 1280
+      },
+      {
+        "bytes": 32661,
+        "height": 1194,
+        "path": "evidence/aquarium/E34-T5/screenshots/tablet-834-light-workflows.png",
+        "sha256": "sha256:83a65e92e6b22fb963a5b8862f5437b8840ce584f9b07efb5e006efa65d41de6",
+        "width": 834
+      },
+      {
+        "bytes": 32869,
+        "height": 1194,
+        "path": "evidence/aquarium/E34-T5/screenshots/tablet-834-dark-reviews.png",
+        "sha256": "sha256:cd793b3bbe67d85b1dbdc138d292d8bf6cdebb13d02d903f4967976bebfb99f5",
+        "width": 834
+      },
+      {
+        "bytes": 37278,
+        "height": 844,
+        "path": "evidence/aquarium/E34-T5/screenshots/mobile-390-light-resources.png",
+        "sha256": "sha256:e167e83a6a2066e121315df09125b67fd852a20f59350b2abf290b18628ecb79",
+        "width": 390
+      },
+      {
+        "bytes": 27750,
+        "height": 844,
+        "path": "evidence/aquarium/E34-T5/screenshots/mobile-390-dark-checks.png",
+        "sha256": "sha256:b7c55e8c66682acbb8b30cbd8f9e439df39ac8056e8696a696ef207addab6dda",
+        "width": 390
+      }
+    ],
+    "separate_device_tailscale_mobile": {
+      "automated_tailnet_mobile_https_390x844": true,
+      "reason": "Master physical mobile peers are offline/unattended; automated acceptance verified 390x844 light/dark mobile UI and ErrorCard correlation over isolated TLS ingress without mutating live Tailscale Serve ports.",
+      "separate_physical_device_status": "deferred_to_master_manual_acceptance_hardware_boundary"
+    },
+    "total_route_checks": 72,
+    "zero_gul_cockpit_string": true
+  },
+  "scenario_4_k10_haeryong_and_remote_guards": {
+    "draft_published_reader_fixture_suite": "PASS (make test-library-shell)",
+    "haeryong_network_remote_enabled": false,
+    "live_imported_document_id": "cd6c29f7-d7f4-487f-9e90-02b6a7fb9460",
+    "live_imported_version_id": "d7f527c5-172f-4714-ae14-e8bb664a17df",
+    "live_render_html_verified": true,
+    "live_render_proxy_path": "/r/<redacted-token>/index.html",
+    "published_reader_loaded_live_doc": true,
+    "purged_tombstoned_target_doc_id": "eea38a84-3532-4922-933f-7681558b96e1",
+    "remote_patch_denied_status": 403,
+    "wkwebview_branch_b_live_haeryong": "PASS (TestBranchBWKWebViewLiveHaeryong, draft ProtectLibrary 200, draft ReadBootstrap, VersionReady:true, NestedHydrated:true, DraftReady:true)"
+  },
+  "scenario_5_legacy_retirement": {
+    "gul_overhaul_md_retained": true,
+    "k2_handoff_route_retired": true,
+    "retired_paths_absent": true,
+    "screens_css_anywhere_absent": true
+  },
+  "schema": "gul.e34-t5-scenarios/v1"
+}

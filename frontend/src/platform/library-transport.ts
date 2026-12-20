@@ -1,4 +1,4 @@
-import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryong-k2/index.mjs";
+import type {HostIdentity, HostRequest, HostTransport} from "../library/types";
 import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
 
 export type CockpitFocus = "focused" | "visible" | "hidden";
@@ -181,7 +181,7 @@ export async function* readCockpitLines(body: ReadableStream<Uint8Array>, signal
 
 export type LibraryPanelMethod = "GetBootstrap" | "GetTrash" | "LifecyclePlan" | "GetLifecycleImpactPage" | "LifecycleCommit" |
   "NoteDeletePreview" | "DeleteNote" | "GetMutationOutcome" | "GetConfiguration" | "ConfigurationPlan" | "ConfigurationCommit" |
-  "GetConfigurationOutcome" | "NativeImport" | "NativeSave" | "CancelNativeTransfer";
+  "GetConfigurationOutcome" | "NativeImport" | "NativeReplaceDraft" | "NativeSave" | "CancelNativeTransfer";
 type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "ReadBootstrap" | "ReadPagePosition" | "SavePagePosition" | "Download" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage" | `Panel${LibraryPanelMethod}`;
 type LibraryInit = Pick<RequestInit, "signal" | "keepalive"> & {body?: Blob};
 export type LibraryRequest = (operation: LibraryOperation, input: object, init?: LibraryInit) => Promise<Response>;
@@ -202,7 +202,9 @@ export function requestLibrary(operation: LibraryOperation, input: object, heade
 const blobLimit = 16 * 1024 * 1024;
 
 type DownloadFile = {path: string; size_bytes?: number};
-type DownloadTarget = {workspace: string; version_id: string};
+type DownloadTarget =
+  | {workspace: string; version_id: string}
+  | {workspace: string; draft_id: string; revision: number};
 
 export class LibraryAttachmentError extends Error {
   constructor(message: string, readonly metadata?: ObservedErrorMetadata) {
@@ -211,8 +213,12 @@ export class LibraryAttachmentError extends Error {
 }
 
 async function libraryAttachment(request: LibraryRequest, target: DownloadTarget, file: DownloadFile, signal: AbortSignal) {
-  const response = await request("Download", {workspace: target.workspace, tool: "haeryong", operation: "library-file",
-    arguments: {params: {id: target.version_id}, query: {path: file.path}}}, {signal});
+  const payload = "draft_id" in target
+    ? {workspace: target.workspace, tool: "haeryong", operation: "get-drafts-id-file",
+        arguments: {params: {id: target.draft_id}, query: {revision: String(target.revision), path: file.path}}}
+    : {workspace: target.workspace, tool: "haeryong", operation: "library-file",
+        arguments: {params: {id: target.version_id}, query: {path: file.path}}};
+  const response = await request("Download", payload, {signal});
   const disposition = response.headers.get("Content-Disposition");
   const length = response.headers.get("Content-Length");
   const encoded = disposition && /^attachment; filename=.+; filename\*=UTF-8''([^\r\n]+)$/i.exec(disposition)?.[1];
@@ -322,7 +328,7 @@ declare global {
 export function libraryNativeOpener() {
   const handler = window.webkit?.messageHandlers?.gulLibraryOpen;
   if (!handler) return undefined;
-  return (value: {origin: string; grant: string; path?: string} | {unavailable: true}) => handler.postMessage(value);
+  return (value: {origin: string; grant: string; path?: string; revision?: number} | {unavailable: true}) => handler.postMessage(value);
 }
 
 export function libraryNativeAction(action: "refresh" | "logout") {
@@ -381,7 +387,9 @@ export function createLibraryTransport(request: LibraryRequest, workspace: strin
       if (!/^\/api\/v1\/[a-z0-9/-]+$/.test(path) || path.includes("//") ||
           /(?:^|\/)annotations(?:\/|$)/.test(path) || path === "/api/v1/search") return localError(403, "DENIED");
       const headers = [...input.headers.keys()];
-      const cas = /\/(?:review|revisit|reader-preference|reading-position)$/.test(path) && input.method === "PUT";
+      const cas = (/\/(?:review|revisit|reader-preference|reading-position)$/.test(path) && input.method === "PUT") ||
+        (/^\/api\/v1\/drafts\/[A-Za-z0-9_-]+\/(?:publish|reject)$/.test(path) && input.method === "POST") ||
+        (/^\/api\/v1\/drafts\/[A-Za-z0-9_-]+$/.test(path) && input.method === "PATCH");
       if (headers.some(header => input.method === "GET" ||
         header !== "content-type" && header !== "idempotency-key" &&
         !(cas && (header === "if-match" || header === "if-none-match")))) return localError(400);

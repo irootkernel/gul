@@ -22,9 +22,11 @@
         if (res.ok) {
           const text = await res.text();
           const base = `<base href="${target.href.replace(/"/g, "&quot;")}">`;
-          child.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
-          child.removeAttribute("src");
-          child.srcdoc = text.includes("<head>") ? text.replace("<head>", "<head>" + base) : base + text;
+          const fresh = document.createElement("iframe");
+          if (child.id) fresh.id = child.id;
+          fresh.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
+          fresh.srcdoc = text.includes("<head>") ? text.replace("<head>", "<head>" + base) : base + text;
+          child.replaceWith(fresh);
           fixture.nestedReady = true;
         }
       } catch {}

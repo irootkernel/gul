@@ -27,13 +27,16 @@ type LibrarySavePicker interface {
 }
 
 type libraryNativeRequest struct {
-	Workspace string `json:"workspace"`
-	Project   string `json:"project_id"`
-	Title     string `json:"title"`
-	Document  string `json:"document_id"`
-	Version   string `json:"version_id"`
-	Path      string `json:"path"`
-	Reference string `json:"reference"`
+	Workspace   string `json:"workspace"`
+	Project     string `json:"project_id"`
+	Title       string `json:"title"`
+	Draft       string `json:"draft_id"`
+	IfMatch     string `json:"if_match"`
+	DefaultPage string `json:"default_page"`
+	Document    string `json:"document_id"`
+	Version     string `json:"version_id"`
+	Path        string `json:"path"`
+	Reference   string `json:"reference"`
 }
 
 func (in libraryNativeRequest) valid(method string) bool {
@@ -43,6 +46,17 @@ func (in libraryNativeRequest) valid(method string) bool {
 	switch method {
 	case "NativeImport":
 		return contracts.ConsoleUUID(in.Project) && strings.TrimSpace(in.Title) != "" && len(in.Title) <= 256 && contracts.ConsoleText(in.Title)
+	case "NativeReplaceDraft":
+		if !contracts.ConsoleUUID(in.Project) || !contracts.ConsoleUUID(in.Draft) || !contracts.ConsoleETag(in.IfMatch) {
+			return false
+		}
+		if strings.TrimSpace(in.Title) != "" && (len(in.Title) > 256 || !contracts.ConsoleText(in.Title)) {
+			return false
+		}
+		if strings.TrimSpace(in.DefaultPage) != "" && !contracts.ConsolePage(strings.TrimSpace(in.DefaultPage)) {
+			return false
+		}
+		return true
 	case "NativeSave":
 		return contracts.ConsoleUUID(in.Document) && contracts.ConsoleUUID(in.Version) && contracts.ConsolePage(in.Path)
 	case "CancelNativeTransfer":
@@ -96,7 +110,7 @@ func (n *libraryNative) serve(w http.ResponseWriter, r *http.Request, access rou
 		writePanelFailure(w, r, consoleFailure(401, "UNAUTHENTICATED", contracts.ActionDenied))
 		return
 	}
-	importing := method == "NativeImport"
+	importing := method == "NativeImport" || method == "NativeReplaceDraft"
 	if access.Ingress != router.Desktop || importing && n.importPicker == nil || !importing && n.savePicker == nil {
 		writePanelFailure(w, r, consoleFailure(403, "NATIVE_PICKER_UNAVAILABLE", contracts.ActionDenied))
 		return
@@ -374,22 +388,38 @@ func (n *libraryNative) importDirectory(parent, ctx context.Context, entry *libr
 	if ctx.Err() != nil {
 		return nativeProgress{Phase: "error", Code: "TRANSFER_INTERRUPTED"}
 	}
-	if err := emit(nativeProgress{Phase: "importing", Files: count}); err != nil {
+	replacing := input.Draft != ""
+	nextPhase, donePhase := "importing", "imported"
+	if replacing {
+		nextPhase, donePhase = "replacing", "replaced"
+	}
+	if err := emit(nativeProgress{Phase: nextPhase, Files: count}); err != nil {
 		return nativeProgress{Phase: "error", Code: "TRANSFER_INTERRUPTED"}
 	}
-	job, failure := upload.Publish(ctx, input.Project, input.Title)
-	if failure != nil && failure.Error.Code == "OUTCOME_UNKNOWN" {
-		resolve, cancel := context.WithTimeout(parent, 4*time.Second)
-		job, failure = upload.PublishOutcome(resolve)
-		cancel()
+	var job string
+	var failure2 *router.Failure
+	if replacing {
+		job, failure2 = upload.ReplaceDraft(ctx, input.Draft, input.IfMatch, input.Title, input.DefaultPage)
+		if failure2 != nil && failure2.Error.Code == "OUTCOME_UNKNOWN" {
+			resolve, cancel := context.WithTimeout(parent, 4*time.Second)
+			job, failure2 = upload.ReplaceDraftOutcome(resolve)
+			cancel()
+		}
+	} else {
+		job, failure2 = upload.Publish(ctx, input.Project, input.Title)
+		if failure2 != nil && failure2.Error.Code == "OUTCOME_UNKNOWN" {
+			resolve, cancel := context.WithTimeout(parent, 4*time.Second)
+			job, failure2 = upload.PublishOutcome(resolve)
+			cancel()
+		}
 	}
-	if failure != nil {
-		return nativeError(failure)
+	if failure2 != nil {
+		return nativeError(failure2)
 	}
 	if job == "" {
-		return nativeProgress{Phase: "imported", Files: count}
+		return nativeProgress{Phase: donePhase, Files: count}
 	}
-	if err := emit(nativeProgress{Phase: "importing", Files: count, Job: job}); err != nil {
+	if err := emit(nativeProgress{Phase: nextPhase, Files: count, Job: job}); err != nil {
 		return nativeProgress{Phase: "error", Code: "TRANSFER_INTERRUPTED", Job: job}
 	}
 	for {
@@ -421,7 +451,7 @@ func (n *libraryNative) importDirectory(parent, ctx context.Context, entry *libr
 		}
 		switch state {
 		case "completed":
-			return nativeProgress{Phase: "imported", Job: job, Files: count}
+			return nativeProgress{Phase: donePhase, Job: job, Files: count}
 		case "cancelled":
 			return nativeProgress{Phase: "cancelled", Job: job}
 		case "failed":

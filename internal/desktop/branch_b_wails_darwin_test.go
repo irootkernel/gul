@@ -355,15 +355,16 @@ func runBranchBWKWebViewLiveHaeryongChild(t *testing.T, root string) {
 	sessions := auth.NewSessions(store.Auth())
 
 	var (
-		boundary     *api.BrowserBoundary
-		routes       *router.Router
-		libraryURL   string
-		doneCh       = make(chan branchBProbeReport, 1)
-		renderedCh   = make(chan struct{}, 1)
-		librarySrv   *httptest.Server
-		docID, verID string
-		draftID      string
-		draftETag    string
+		boundary      *api.BrowserBoundary
+		routes        *router.Router
+		libraryURL    string
+		doneCh        = make(chan branchBProbeReport, 1)
+		renderedCh    = make(chan struct{}, 1)
+		secondGrantCh = make(chan string, 1)
+		librarySrv    *httptest.Server
+		docID, verID  string
+		draftID       string
+		draftETag     string
 	)
 
 	var (
@@ -412,6 +413,15 @@ func runBranchBWKWebViewLiveHaeryongChild(t *testing.T, root string) {
 		}
 		if strings.HasPrefix(r.URL.Path, api.LibraryPrefix) {
 			boundary.ProtectLibrary(boundary.LibraryRoutes(routes), false).ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == "/branch-b-second-grant" && r.Method == http.MethodPost {
+			nextPath := contracts.LibraryViewPath + "?draft_id=" + url.QueryEscape(draftID) + "&page=second.html"
+			select {
+			case secondGrantCh <- nextPath:
+			default:
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if r.URL.Path == "/branch-b-done" && r.Method == http.MethodPost {
@@ -695,9 +705,24 @@ addEventListener("DOMContentLoaded", async () => {
   const grantRes = await fetch("/gul.v2.Library/Grant", {method:"POST", headers:h, body:JSON.stringify({workspace:""})});
   const grant = await grantRes.json();
   await fetch("/https-ready", {method:"POST"});
-  window.webkit.messageHandlers.gulLibraryOpen.postMessage({origin: grant.origin, grant: grant.grant, path: %q});
+  window.webkit.messageHandlers.gulLibraryOpen.postMessage({origin: grant.origin, grant: grant.grant, path: %q, revision: 1});
+  const nextRes = await fetch("/await-second-grant", {method:"POST"});
+  if (nextRes.ok) {
+    const {path: nextPath} = await nextRes.json();
+    const grant2Res = await fetch("/gul.v2.Library/Grant", {method:"POST", headers:h, body:JSON.stringify({workspace:""})});
+    const grant2 = await grant2Res.json();
+    window.webkit.messageHandlers.gulLibraryOpen.postMessage({origin: grant2.origin, grant: grant2.grant, path: nextPath, revision: 1});
+  }
 }, {once:true});
-</script>`, pw, contracts.LibraryViewPath)
+</script>`, pw, contracts.LibraryViewPath+"?draft_id="+url.QueryEscape(draftID)+"&page=index.html")
+		case "/await-second-grant":
+			select {
+			case nextPath := <-secondGrantCh:
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]string{"path": nextPath})
+			case <-r.Context().Done():
+				return
+			}
 		case "/https-ready":
 			select {
 			case renderedCh <- struct{}{}:
@@ -780,7 +805,7 @@ addEventListener("DOMContentLoaded", async () => {
 		!gotReport.NestedHydrated || gotReport.NestedOrigin != "null" || !gotReport.NestedHasMarker ||
 		!gotReport.DraftReady || gotReport.DraftOrigin != "null" ||
 		!strings.HasPrefix(gotReport.DraftEntryURL, "/rd/") ||
-		!gotReport.VersionClosed || !gotReport.DraftClosed {
+		!gotReport.VersionClosed || !gotReport.DraftRenewed || !gotReport.DraftClosed {
 		t.Fatalf("Branch B WKWebView verification failed: %+v", gotReport)
 	}
 }
@@ -797,6 +822,7 @@ type branchBProbeReport struct {
 	DraftEntryURL   string `json:"draft_entry_url"`
 	DraftOrigin     string `json:"draft_origin"`
 	DraftReady      bool   `json:"draft_ready"`
+	DraftRenewed    bool   `json:"draft_renewed"`
 	DraftClosed     bool   `json:"draft_closed"`
 }
 
@@ -804,8 +830,15 @@ func branchBShellHTML(docID, verID, draftID, draftETag string) string {
 	return fmt.Sprintf(`<!doctype html><html><head><meta charset="utf-8"><title>Branch B Probe</title></head><body>
 <div id="mount"></div>
 <script>
-const grant = window.__GUL_LIBRARY_BOOTSTRAP__;
+let grant = window.__GUL_LIBRARY_BOOTSTRAP__;
 delete window.__GUL_LIBRARY_BOOTSTRAP__;
+let grantRotated = false;
+window.addEventListener("gul-library-grant", ev => {
+  if (ev.detail?.grant && ev.detail.grant !== grant) {
+    grant = ev.detail.grant;
+    grantRotated = true;
+  }
+});
 const docId = %q;
 const verId = %q;
 const draftId = %q;
@@ -889,15 +922,30 @@ addEventListener("load", async () => {
   try {
     const boot = await libCall("ReadBootstrap", {workspace: "", document_id: docId, version_id: verId, page: "index.html"});
     const policyKey = boot.json.policy_key;
+    const draftBoot = await libCall("ReadBootstrap", {workspace: "", draft_id: draftId, page: "index.html"});
+    const draftPolicyKey = draftBoot.json.policy_key;
+    if (!draftPolicyKey) throw new Error("draft ReadBootstrap missing policy_key");
 
     const verOpen = await libCall("Open", {workspace: "", document_id: docId, version_id: verId, page: "index.html", content_origins_key: policyKey});
     if (verOpen.status !== 201) throw new Error("ver Open " + verOpen.status + " " + JSON.stringify(verOpen.json));
     const verRes = await runFrame(verOpen.json, true);
     const verClose = await libCall("Close", {workspace: "", version_id: verId, session_id: verOpen.json.session_id});
 
-    const draftOpen = await libCall("Open", {workspace: "", draft_id: draftId, if_match: draftEtag, page: "index.html", content_origins_key: policyKey});
+    const draftOpen = await libCall("Open", {workspace: "", draft_id: draftId, if_match: draftEtag, page: "index.html", content_origins_key: draftPolicyKey});
     if (draftOpen.status !== 201) throw new Error("draft Open " + draftOpen.status + " " + JSON.stringify(draftOpen.json));
     const draftRes = await runFrame(draftOpen.json, false);
+    const navDone = new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("same-target grant rotate timeout")), 10000);
+      window.addEventListener("gul-library-navigate", ev => {
+        clearTimeout(t);
+        resolve(ev.detail);
+      }, {once: true});
+    });
+    await fetch("/branch-b-second-grant", {method: "POST"});
+    const navDetail = await navDone;
+    if (!grantRotated || navDetail?.page !== "second.html") throw new Error("expected grant rotation & nav detail: " + JSON.stringify({grantRotated, navDetail}));
+    const draftRenew = await libCall("Renew", {workspace: "", draft_id: draftId, session_id: draftOpen.json.session_id});
+    if (draftRenew.status !== 200) throw new Error("draft Renew after second Grant failed: " + draftRenew.status);
     const draftClose = await libCall("Close", {workspace: "", draft_id: draftId, session_id: draftOpen.json.session_id});
 
     await fetch("/branch-b-done", {
@@ -914,6 +962,7 @@ addEventListener("load", async () => {
         draft_entry_url: draftOpen.json.entry_url,
         draft_origin: draftRes.origin,
         draft_ready: draftRes.ready,
+        draft_renewed: draftRenew.status === 200,
         draft_closed: draftClose.status === 204
       })
     });

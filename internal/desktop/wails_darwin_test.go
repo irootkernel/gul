@@ -115,11 +115,16 @@ func TestWailsHostRejectsInvalidLeafAndSecret(t *testing.T) {
 }
 
 func TestWailsHostHasNoEmbeddedAssetServer(t *testing.T) {
-	options := wailsOptions()
+	options := wailsOptions(false)
 	if options.Name != "Gul" || options.OnShutdown != nil || options.ShouldQuit == nil ||
+		options.Mac.ActivationPolicy != 0 ||
 		!options.Mac.ApplicationShouldTerminateAfterLastWindowClosed ||
 		len(options.Services) != 0 || options.Assets.Handler != nil {
 		t.Fatal("desktop shell must use the shared HTTPS host")
+	}
+	headlessOptions := wailsOptions(true)
+	if headlessOptions.Mac.ActivationPolicy == options.Mac.ActivationPolicy {
+		t.Fatal("headless test mode must avoid regular macOS app activation")
 	}
 }
 

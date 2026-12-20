@@ -224,7 +224,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 		}
 		if bootstrap {
 			var input router.ReaderRequest
-			if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "page", "cursor") ||
+			if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "draft_id", "revision", "page", "cursor") ||
 				access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
 				ObserveRejection(ctx, "invalid_request", "fix_request", string(state.ingress))
 				http.Error(w, "invalid Library request", http.StatusBadRequest)
@@ -510,14 +510,25 @@ func libraryDocumentMatches(r *http.Request, workspace string) bool {
 				return false
 			}
 			switch name {
-			case "workspace", "document_id", "version_id", "page", "page_query", "page_fragment":
+			case "workspace", "document_id", "version_id", "draft_id", "page", "page_query", "page_fragment":
 			default:
 				return false
 			}
 		}
-		return contracts.LibraryID(query.Get("document_id")) && contracts.LibraryID(query.Get("version_id")) &&
-			(workspace == "" || contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id"))) &&
-			(len(query["page"]) == 0 || contracts.ConsolePage(query.Get("page"))) && contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
+		hasDraft := len(query["draft_id"]) == 1
+		hasDocOrVer := len(query["document_id"]) > 0 || len(query["version_id"]) > 0
+		if hasDraft == hasDocOrVer {
+			return false
+		}
+		if hasDraft {
+			if !contracts.ConsoleUUID(query.Get("draft_id")) {
+				return false
+			}
+		} else if !contracts.LibraryID(query.Get("document_id")) || !contracts.LibraryID(query.Get("version_id")) ||
+			workspace != "" && (!contracts.ConsoleUUID(query.Get("document_id")) || !contracts.ConsoleUUID(query.Get("version_id"))) {
+			return false
+		}
+		return (len(query["page"]) == 0 || contracts.ConsolePage(query.Get("page"))) && contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, contracts.LibraryLogicalPrefix), "/")
 	return len(parts) == 2 || len(parts) == 4 && parts[0] == "w" && parts[1] == workspace

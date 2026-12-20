@@ -1,4 +1,3 @@
-@import "../vendor/haeryong-k2/consumable/screens.css";
 @layer reset, tokens, base, layout, components, utilities;
 
 @layer reset {
@@ -179,6 +178,92 @@
     overflow: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .library-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-end: 0.75rem;
+  }
+  .library-nav a[aria-current="page"],
+  .library-segment button[aria-pressed="true"] {
+    font-weight: 700;
+    border-color: var(--read-accent, #5eead4);
+  }
+  .library-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-block: 0.75rem;
+  }
+  .library-segment {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .library-catalog-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-block: 0.75rem;
+  }
+  .library-catalog-table :is(th, td) {
+    text-align: left;
+    padding: 0.5rem 0.65rem;
+    border-bottom: 1px solid var(--read-line, #343943);
+    overflow-wrap: anywhere;
+  }
+  .library-catalog-cards {
+    display: none;
+    gap: 0.75rem;
+    margin-block: 0.75rem;
+  }
+  .library-catalog-card {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--read-line, #343943);
+    min-width: 0;
+  }
+  .library-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    border: 1px solid currentColor;
+  }
+  .library-reader-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-block-end: 0.75rem;
+  }
+  .library-reader-drawer {
+    margin-block: 0.75rem;
+    padding: 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--read-line, #343943);
+  }
+  .library-revision-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.6rem 0.85rem;
+    margin-block: 0.5rem;
+    border-radius: 8px;
+    border: 1px solid var(--read-accent, #5eead4);
+  }
+  @media (max-width: 767px) {
+    .library-catalog-table { display: none; }
+    .library-catalog-cards { display: grid; }
   }
 
   .gul-error-card {

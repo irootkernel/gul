@@ -1,0 +1,600 @@
+{
+  "keyboard_and_fb2_checks": {
+    "activeTabChanged": true,
+    "cmdEscapeOk": true,
+    "fb2Overflow": true,
+    "hasGaori": true,
+    "hasGulCockpit": false,
+    "hasGulV02": true,
+    "hasMulgae": true,
+    "hasPodway": true,
+    "mobileEscapeOk": true,
+    "pubReaderHasDoc": true
+  },
+  "legacy_retirement": {
+    "gul_overhaul_md_retained": true,
+    "k2_handoff_route_retired": true,
+    "retired_paths_absent": true,
+    "screens_css_anywhere_absent": true
+  },
+  "observed_http_rejected_statuses": [
+    401,
+    403,
+    404,
+    409,
+    410,
+    429,
+    503
+  ],
+  "protected_directory_invariance": {
+    "dolgorae_home": {
+      "snapshot": {
+        "digest": "sha256:236dfa748c316f34131510fd1b097ba54e1004856410030714b417f442c73cc8",
+        "entry_count": 216,
+        "exists": true,
+        "type": "dir"
+      },
+      "unchanged": true
+    },
+    "gul_app_support": {
+      "snapshot": {
+        "digest": "sha256:de52ca2735a10892ecbd342ef0ecb6da113c84c7093be0083aa0cc55c854969e",
+        "entry_count": 4,
+        "exists": true,
+        "type": "dir"
+      },
+      "unchanged": true
+    },
+    "haepari_home": {
+      "snapshot": {
+        "exists": false
+      },
+      "unchanged": true
+    },
+    "haeryong_origin_state": {
+      "snapshot": {
+        "digest": "sha256:d5960f11b2db0484704ef5a3f1e4343429888a0bb21d9b9e900c551d6827b51a",
+        "entry_count": 2,
+        "exists": true,
+        "type": "dir"
+      },
+      "unchanged": true
+    },
+    "repo_mulgae": {
+      "snapshot": {
+        "digest": "sha256:246e34cd267363b5ea3e3b1cac4129e1247b3b9f154a60d6d91c8df50f682eff",
+        "entry_count": 2,
+        "exists": true,
+        "type": "dir"
+      },
+      "unchanged": true
+    },
+    "sorage_config": {
+      "snapshot": {
+        "exists": true,
+        "sha256": "sha256:856dfbc204c40ae48710e19278236d44b60bb9f10853274f88b0d32be96056ef",
+        "size": 971,
+        "type": "file"
+      },
+      "unchanged": true
+    }
+  },
+  "schema": "gul.e34-t5-checks/v1",
+  "tool_list_health": {
+    "dolgorae": "compatible",
+    "gaebokchi": "compatible",
+    "gaori": "compatible",
+    "haepari": "compatible",
+    "haeryong": "compatible",
+    "mulgae": "compatible",
+    "podway": "compatible",
+    "sanho": "compatible",
+    "sorage": "compatible"
+  },
+  "ui_viewport_theme_checks": [
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/docs-sync",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/usage",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library/wiki",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "light",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "dark",
+      "viewport": "desktop-1440"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "light",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "dark",
+      "viewport": "desktop-1280"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "light",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "dark",
+      "viewport": "tablet-834"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "light",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/sessions",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/workflows",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/checks",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/docs-sync",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/reviews",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/resources",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/usage",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/handoffs-memos",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/cockpit/library/wiki",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    },
+    {
+      "has_gul_cockpit": false,
+      "overflow": false,
+      "route": "/settings/tools",
+      "theme": "dark",
+      "viewport": "mobile-390"
+    }
+  ]
+}

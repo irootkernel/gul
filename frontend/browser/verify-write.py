@@ -52,7 +52,10 @@ with tempfile.TemporaryDirectory(prefix="gul-t1-ui-", dir="/tmp") as scratch:
     url = f"http://127.0.0.1:{server.server_port}"
     opened = False
     try:
-        cli(directory, "open", url + "/new?empty=1")
+        open_args = ["open", url + "/new?empty=1"]
+        if os.environ.get("GUL_TEST_HEADED") == "1":
+            open_args.append("--headed")
+        cli(directory, *open_args)
         opened = True
         cli(directory, "snapshot")
         for width, height in ((390, 844), (1440, 900)):

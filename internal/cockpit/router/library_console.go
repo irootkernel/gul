@@ -59,6 +59,7 @@ var consoleRows = []consoleRow{
 	{id: "get-versions-id-page-position", method: "GET", path: "versions/{id}/page-position", query: "page"},
 	{id: "get-drafts", method: "GET", path: "drafts", query: "project_id cursor scan_job_id"},
 	{id: "get-drafts-id", method: "GET", path: "drafts/{id}"},
+	{id: "patch-drafts-id", method: "PATCH", path: "drafts/{id}", fields: "title default_page upload_id document_purpose", cas: true},
 	{id: "get-drafts-id-files", method: "GET", path: "drafts/{id}/files", query: "revision cursor"},
 	{id: "get-drafts-id-history", method: "GET", path: "drafts/{id}/history", query: "cursor"},
 	{id: "post-drafts-id-publish", method: "POST", path: "drafts/{id}/publish", cas: true},
@@ -156,7 +157,8 @@ func parseConsole(in ConsoleRequest, ingress Ingress, save bool) (ConsoleCall, *
 		}
 	}
 	if row.id == "" || (row.id == "put-versions-id-reading-position") != save ||
-		ingress == DesktopLibrary && row.id != "get-versions-id-reading-position" && !save {
+		ingress == DesktopLibrary && row.id != "get-versions-id-reading-position" && !save ||
+		row.id == "patch-drafts-id" && ingress == Remote {
 		return ConsoleCall{}, denied()
 	}
 	if row.method != "GET" && in.Passive {
@@ -305,6 +307,9 @@ func consoleString(fields map[string]any, key string) string {
 }
 
 func validConsoleWrite(row consoleRow, body map[string]any) bool {
+	if row.id == "patch-drafts-id" {
+		return validDraftPatch(body)
+	}
 	fields := strings.Fields(row.fields)
 	if len(fields) != len(body) {
 		return false
@@ -334,6 +339,41 @@ func validConsoleWrite(row consoleRow, body map[string]any) bool {
 	default:
 		return row.id == "post-jobs-id-cancel" || row.id == "post-drafts-id-publish" || row.id == "post-drafts-id-reject"
 	}
+}
+
+func validDraftPatch(body map[string]any) bool {
+	if len(body) == 0 {
+		return false
+	}
+	for key, val := range body {
+		switch key {
+		case "title":
+			text, ok := val.(string)
+			if !ok || strings.TrimSpace(text) == "" || len(text) > 256 || !contracts.ConsoleText(text) {
+				return false
+			}
+		case "default_page":
+			if val != nil {
+				page, ok := val.(string)
+				if !ok || !contracts.ConsolePage(page) {
+					return false
+				}
+			}
+		case "upload_id":
+			id, ok := val.(string)
+			if !ok || !contracts.ConsoleUUID(id) {
+				return false
+			}
+		case "document_purpose":
+			purpose, ok := val.(string)
+			if !ok || !slices.Contains([]string{"plan", "result_report", "decision_request", "investigation", "explanation"}, purpose) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func validConsoleLocation(body map[string]any, nullable bool) bool {
@@ -458,7 +498,8 @@ func (r *Router) Console(ctx context.Context, access Access, call ConsoleCall) (
 		return Result{}, failure
 	}
 	row, input := call.row, call.input
-	if row.id == "" || access.Ingress == DesktopLibrary && row.id != "get-versions-id-reading-position" && row.id != "put-versions-id-reading-position" {
+	if row.id == "" || access.Ingress == DesktopLibrary && row.id != "get-versions-id-reading-position" && row.id != "put-versions-id-reading-position" ||
+		row.id == "patch-drafts-id" && access.Ingress == Remote {
 		return Result{}, denied()
 	}
 	var attempt *consoleAttempt
@@ -586,7 +627,8 @@ func (c invocation) consoleWire(ctx context.Context, identity Identity, row cons
 	op, ok := c.target.Service.Operation(row.id)
 	if !ok || op.Method != row.method || op.Path != "/api/v1/"+row.path || op.Cost != "" || op.Blocking || op.PrincipalBound ||
 		op.Confirm != nil || op.Requires != "" && !c.target.Service.HasCapability(op.Requires) || len(op.Effects) != 0 ||
-		op.Remote == nil || !*op.Remote || (op.Method == "GET" && op.Class != "read") || (op.Method != "GET" && op.Class != "action") ||
+		op.Remote == nil || (!*op.Remote && !(row.id == "patch-drafts-id" && (c.access.Ingress == Desktop || c.access.Ingress == Local))) ||
+		(op.Method == "GET" && op.Class != "read") || (op.Method != "GET" && op.Class != "action") ||
 		op.Response != "json" && row.id != "get-versions-id-metadata" {
 		return op, serviceclient.Request{}, denied()
 	}
@@ -793,10 +835,15 @@ func noteOutcomeNotFound(operation string, failure *Failure) bool {
 	return operation == "post-versions-id-annotations" && failure.Status == http.StatusNotFound && failure.Error.Code == "NOT_FOUND"
 }
 
+func operationOutcomeNotFound(operation string, failure *Failure) bool {
+	return failure.Status == http.StatusNotFound && failure.Error.Code == "NOT_FOUND" &&
+		(operation == "post-versions-id-annotations" || operation == "post-drafts-id-publish" || operation == "post-drafts-id-reject")
+}
+
 func (c invocation) consoleOutcome(ctx context.Context, identity Identity, key string, attempt *consoleAttempt) (Result, *Failure) {
 	doc, _, failure := c.consoleNativeRead(ctx, identity, "operation-outcome", key)
 	if failure != nil {
-		if noteOutcomeNotFound(attempt.intent.op, failure) {
+		if operationOutcomeNotFound(attempt.intent.op, failure) {
 			return Result{}, failure
 		}
 		return Result{}, outcomeUnknown()

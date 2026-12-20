@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix="gul-session-controls-", dir="/tmp") as 
     )
     config = directory / "playwright.json"
     config.write_text(json.dumps({
-        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": False}},
+        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": os.environ.get("GUL_TEST_HEADED") != "1"}},
         "outputDir": str(directory / "artifacts"),
     }))
     server = http.server.ThreadingHTTPServer(

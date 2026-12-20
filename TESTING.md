@@ -15,7 +15,9 @@ v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
   `bun run typecheck`, `bun run test`, `go test -race ./...`, and
   `go test -race -tags release ./cmd/gul`.
 - `make test-e2e` runs `e2e/run.py` (validated via `scripts/check-scenarios.mjs`
-  against `e2e/scenarios.json`) across all 5 headed Chrome browser campaigns:
+  against `e2e/scenarios.json`) across all 5 headless-by-default Chrome browser
+  campaigns (set `GUL_TEST_HEADED=1` to open a visible browser window or native
+  WKWebView during `GUL_RUN_NATIVE_WAILS_TEST=1`):
   `verify-settings.py`, `verify-operator.py`, `verify-session-management.py`,
   `verify-v2-acceptance.py` (4-Tab Cockpit over real Gul HTTPS host + Dolgorae v2
   UDS mock `./test/acceptance/v2`), and `verify-push.py` (real encrypted RFC 8291

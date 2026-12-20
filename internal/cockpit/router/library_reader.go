@@ -13,8 +13,10 @@ import (
 
 type ReaderRequest struct {
 	Workspace string `json:"workspace"`
-	Document  string `json:"document_id"`
-	Version   string `json:"version_id"`
+	Document  string `json:"document_id,omitempty"`
+	Version   string `json:"version_id,omitempty"`
+	Draft     string `json:"draft_id,omitempty"`
+	Revision  int64  `json:"revision,omitempty"`
 	Page      string `json:"page,omitempty"`
 	Cursor    string `json:"cursor,omitempty"`
 }
@@ -25,11 +27,15 @@ type ReaderFile struct {
 }
 
 type ReaderBootstrap struct {
-	Page   string       `json:"page"`
-	State  string       `json:"state"`
-	Files  []ReaderFile `json:"files"`
-	Cursor string       `json:"next_cursor,omitempty"`
-	Policy string       `json:"policy_key"`
+	Page             string       `json:"page"`
+	State            string       `json:"state"`
+	Files            []ReaderFile `json:"files"`
+	Cursor           string       `json:"next_cursor,omitempty"`
+	Policy           string       `json:"policy_key"`
+	Revision         int64        `json:"revision,omitempty"`
+	ETag             string       `json:"etag,omitempty"`
+	Document         string       `json:"document_id,omitempty"`
+	PublishedVersion string       `json:"published_version_id,omitempty"`
 }
 
 func readRegularFiles(raw json.RawMessage, out *ReaderBootstrap) bool {
@@ -73,22 +79,27 @@ func (c invocation) readerRead(ctx context.Context, identity Identity, id, versi
 }
 
 func (c invocation) readerPage(ctx context.Context, identity Identity, version, document, explicit string) (string, *Failure) {
+	selected, _, failure := c.readerBootstrapPage(ctx, identity, version, document, explicit)
+	return selected, failure
+}
+
+func (c invocation) readerBootstrapPage(ctx context.Context, identity Identity, version, document, explicit string) (string, bool, *Failure) {
 	row, _, failure := c.consoleNativeRead(ctx, identity, "library-version", version)
 	if failure != nil {
-		return "", failure
+		return "", false, failure
 	}
 	if row["version_id"] != version || row["document_id"] != document {
-		return "", denied()
+		return "", false, denied()
 	}
 	page := explicit
 	if page == "" {
 		record, _, failure := c.consoleNativeRead(ctx, identity, "get-versions-id-reader-preference", version)
 		if failure != nil {
-			return "", failure
+			return "", false, failure
 		}
 		value, ok := record["value"].(map[string]any)
 		if !ok || value["default_page"] != nil && !contracts.ConsolePage(consoleString(value, "default_page")) {
-			return "", invalidToolResponse()
+			return "", false, invalidToolResponse()
 		}
 		page = consoleString(value, "default_page")
 	}
@@ -98,23 +109,43 @@ func (c invocation) readerPage(ctx context.Context, identity Identity, version, 
 	}
 	bootstrap, failure := c.readerRead(ctx, identity, "get-versions-id-render-bootstrap", version, query)
 	if failure != nil {
-		return "", failure
+		return "", false, failure
 	}
 	selected := consoleString(bootstrap, "selected_page")
 	if bootstrap["version_id"] != version || bootstrap["selected_page"] != nil && !contracts.ConsolePage(selected) ||
 		page != "" && selected == "" {
-		return "", invalidToolResponse()
+		return "", false, invalidToolResponse()
 	}
-	return selected, nil
+	avail, ok := bootstrap["renderer_available"].(bool)
+	return selected, !ok || avail, nil
 }
 
 func (r *Router) LibraryDocumentPolicy(ctx context.Context, access Access, in ReaderRequest, reserved []string) (contracts.LibraryPolicy, *Failure) {
-	target, identity, failure := r.libraryTarget(ctx, access, RenderRequest{Workspace: in.Workspace, Version: in.Version}, false)
+	isDraft := in.Draft != ""
+	renderReq := RenderRequest{Workspace: in.Workspace, Version: in.Version, Draft: in.Draft}
+	if isDraft {
+		if in.Version != "" || in.Document != "" || !contracts.ConsoleUUID(in.Draft) {
+			return contracts.LibraryPolicy{}, invalid()
+		}
+	} else if !contracts.ConsoleUUID(in.Version) || !contracts.ConsoleUUID(in.Document) {
+		return contracts.LibraryPolicy{}, invalid()
+	}
+	target, identity, failure := r.libraryTarget(ctx, access, renderReq, false)
 	if failure != nil {
 		return contracts.LibraryPolicy{}, failure
 	}
 	defer target.Service.CloseIdleConnections()
 	call := invocation{router: r, access: access, target: target, purpose: invoke}
+	if isDraft {
+		draft, _, failure := call.consoleNativeRead(ctx, identity, "get-drafts-id", in.Draft)
+		if failure != nil {
+			return contracts.LibraryPolicy{}, failure
+		}
+		if draft["draft_id"] != in.Draft {
+			return contracts.LibraryPolicy{}, denied()
+		}
+		return readerPolicy(target.Service, access, reserved)
+	}
 	version, _, failure := call.consoleNativeRead(ctx, identity, "library-version", in.Version)
 	if failure != nil {
 		return contracts.LibraryPolicy{}, failure
@@ -133,9 +164,20 @@ func readerPolicy(service *serviceclient.Client, access Access, reserved []strin
 	return policy, nil
 }
 
+func isHTMLPagePath(p string) bool {
+	lower := strings.ToLower(p)
+	return strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm")
+}
+
 func (r *Router) ReadBootstrap(ctx context.Context, access Access, in ReaderRequest, reserved []string) (ReaderBootstrap, *Failure) {
 	out := ReaderBootstrap{Files: []ReaderFile{}}
-	if !contracts.ConsoleUUID(in.Version) || !contracts.ConsoleUUID(in.Document) ||
+	isDraft := in.Draft != ""
+	if isDraft {
+		if in.Version != "" || in.Document != "" || !contracts.ConsoleUUID(in.Draft) || in.Revision < 0 ||
+			in.Page != "" && !contracts.ConsolePage(in.Page) || in.Cursor != "" && !contracts.ConsoleCursor(in.Cursor) {
+			return out, invalid()
+		}
+	} else if in.Revision != 0 || !contracts.ConsoleUUID(in.Version) || !contracts.ConsoleUUID(in.Document) ||
 		in.Page != "" && !contracts.ConsolePage(in.Page) || in.Cursor != "" && !contracts.ConsoleCursor(in.Cursor) {
 		return out, invalid()
 	}
@@ -143,7 +185,7 @@ func (r *Router) ReadBootstrap(ctx context.Context, access Access, in ReaderRequ
 		// The native console uses the same prospective Library listener policy.
 		access.Ingress, access.ShellOrigin = DesktopLibrary, access.LibraryOrigin
 	}
-	target, identity, failure := r.libraryTarget(ctx, access, RenderRequest{Workspace: in.Workspace, Version: in.Version}, false)
+	target, identity, failure := r.libraryTarget(ctx, access, RenderRequest{Workspace: in.Workspace, Version: in.Version, Draft: in.Draft}, false)
 	if failure != nil {
 		return out, failure
 	}
@@ -153,12 +195,15 @@ func (r *Router) ReadBootstrap(ctx context.Context, access Access, in ReaderRequ
 		return out, failure
 	}
 	c := invocation{router: r, access: access, target: target, purpose: invoke}
-	page, failure := c.readerPage(ctx, identity, in.Version, in.Document, in.Page)
+	if isDraft {
+		return c.readDraftBootstrap(ctx, identity, in, policy)
+	}
+	page, renderable, failure := c.readerBootstrapPage(ctx, identity, in.Version, in.Document, in.Page)
 	if failure != nil {
 		return out, failure
 	}
 	out.Page, out.Policy = page, policy.Key
-	if page != "" && policy.Upstream != "" {
+	if page != "" && renderable && policy.Upstream != "" {
 		out.State = "ready"
 	} else {
 		out.State = "files"
@@ -180,6 +225,94 @@ func (r *Router) ReadBootstrap(ctx context.Context, access Access, in ReaderRequ
 	}
 	if !readRegularFiles(raw, &out) {
 		return out, invalidToolResponse()
+	}
+	return out, nil
+}
+
+func draftRevisionInt(raw any) (int64, bool) {
+	switch v := raw.(type) {
+	case json.Number:
+		n, err := v.Int64()
+		return n, err == nil && n >= 1
+	case float64:
+		n := int64(v)
+		return n, float64(n) == v && n >= 1
+	case int64:
+		return v, v >= 1
+	default:
+		return 0, false
+	}
+}
+
+func (c invocation) readDraftBootstrap(ctx context.Context, identity Identity, in ReaderRequest, policy contracts.LibraryPolicy) (ReaderBootstrap, *Failure) {
+	out := ReaderBootstrap{Files: []ReaderFile{}, Policy: policy.Key}
+	draft, _, failure := c.consoleNativeRead(ctx, identity, "get-drafts-id", in.Draft)
+	if failure != nil {
+		return out, failure
+	}
+	rev, revOK := draftRevisionInt(draft["revision"])
+	state := consoleString(draft, "state")
+	etag := consoleString(draft, "etag")
+	if draft["draft_id"] != in.Draft || !revOK || state == "" || etag == "" && state == "ready" {
+		return out, invalidToolResponse()
+	}
+	out.Revision = rev
+	out.ETag = etag
+	if in.Revision > 0 && rev != in.Revision {
+		return out, fail(http.StatusConflict, "revision_mismatch", contracts.ActionRefresh)
+	}
+	if docID := consoleString(draft, "document_id"); contracts.ConsoleUUID(docID) {
+		out.Document = docID
+	}
+	if pubVer := consoleString(draft, "published_version_id"); contracts.ConsoleUUID(pubVer) {
+		out.PublishedVersion = pubVer
+	}
+	if state != "ready" {
+		out.State = state
+		return out, nil
+	}
+	page := in.Page
+	if page == "" {
+		if dp := consoleString(draft, "default_page"); dp != "" && contracts.ConsolePage(dp) {
+			page = dp
+		}
+	}
+	query := map[string]string{"revision": strconv.FormatInt(rev, 10)}
+	if in.Cursor != "" {
+		query["cursor"] = in.Cursor
+	}
+	data, failure := c.readerRead(ctx, identity, "get-drafts-id-files", in.Draft, query)
+	if failure != nil {
+		return out, failure
+	}
+	raw, err := contracts.ConsoleProject("get-drafts-id-files", in.Draft, "", data)
+	if err != nil {
+		return out, invalidToolResponse()
+	}
+	if !readRegularFiles(raw, &out) {
+		return out, invalidToolResponse()
+	}
+	if page == "" {
+		for _, f := range out.Files {
+			if f.Path == "index.html" {
+				page = f.Path
+				break
+			}
+		}
+		if page == "" {
+			for _, f := range out.Files {
+				if isHTMLPagePath(f.Path) {
+					page = f.Path
+					break
+				}
+			}
+		}
+	}
+	out.Page = page
+	if page != "" && isHTMLPagePath(page) && policy.Upstream != "" {
+		out.State = "ready"
+	} else {
+		out.State = "files"
 	}
 	return out, nil
 }

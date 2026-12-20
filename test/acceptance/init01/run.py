@@ -578,7 +578,7 @@ class Browser:
             "isolated": False,
             "userDataDir": str(self.directory / "profile"),
             "contextOptions": {"serviceWorkers": "block"},
-            "launchOptions": {"channel": "chrome", "headless": False, "args": flags},
+            "launchOptions": {"channel": "chrome", "headless": os.environ.get("GUL_TEST_HEADED") != "1", "args": flags},
         }, "network": {"allowedOrigins": [origin]}}))
 
     def fail(self, step, headline, private=()):
