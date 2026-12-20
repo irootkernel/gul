@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -40,15 +41,28 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		}
 		access := b.cockpitAccess(state)
 		input, status := cockpitInput(w, r, download)
-		libraryDownload := download && input.Tool == domain.ToolHaeryong && input.Operation == "library-file"
-		if libraryDownload && access.Ingress != router.Remote {
+		libraryDownload := download && input.Tool == domain.ToolHaeryong && (input.Operation == "library-file" || input.Operation == "get-drafts-id-file")
+		if input.Operation == "library-file" && libraryDownload && access.Ingress != router.Remote {
 			ObserveRejection(ctx, "denied", "permission_denied", string(state.ingress))
 			writeCockpitJSON(w, http.StatusForbidden, contracts.RemoteError{Code: "denied", Class: contracts.ActionDenied})
 			return
 		}
-		if libraryDownload && (!contracts.ConsoleUUID(input.Arguments.Params["id"]) ||
+		if input.Operation == "get-drafts-id-file" && libraryDownload && access.Ingress != router.Remote && access.Ingress != router.Local && access.Ingress != router.Desktop {
+			ObserveRejection(ctx, "denied", "permission_denied", string(state.ingress))
+			writeCockpitJSON(w, http.StatusForbidden, contracts.RemoteError{Code: "denied", Class: contracts.ActionDenied})
+			return
+		}
+		if input.Operation == "library-file" && libraryDownload && (!contracts.ConsoleUUID(input.Arguments.Params["id"]) ||
 			len(input.Arguments.Params) != 1 || len(input.Arguments.Query) != 1 || !contracts.ConsolePage(input.Arguments.Query["path"])) {
 			status = http.StatusBadRequest
+		}
+		if input.Operation == "get-drafts-id-file" && libraryDownload {
+			rev, err := strconv.ParseInt(input.Arguments.Query["revision"], 10, 64)
+			if !contracts.ConsoleUUID(input.Arguments.Params["id"]) || len(input.Arguments.Params) != 1 ||
+				len(input.Arguments.Query) != 2 || !contracts.ConsolePage(input.Arguments.Query["path"]) ||
+				err != nil || rev < 1 || strconv.FormatInt(rev, 10) != input.Arguments.Query["revision"] {
+				status = http.StatusBadRequest
+			}
 		}
 		// Usage uses the read budget and its own registered runner deadline.
 		// Admitted Haepari and Mulgae reads use the read budget and an

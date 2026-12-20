@@ -1389,45 +1389,52 @@ The temporary file is removed on failure.
 
 ### Library viewer delivery
 
-The native Library shell runs in a nonpersistent WKWebView at
-`http://127.0.0.1:17425`. Gul binds its HTTP listener to IPv4 loopback.
-The pinned HTTPS desktop app requests a main-frame grant using its desktop
-capability and CSRF token. The Library listener validates the exact Host,
-requires the shell Origin on POST, rejects proxy markers, and rebinds the
-grant to the live session. Native navigation attaches the grant to the
-Library document and reloads. Leaving the viewer opens the requested Gul
-page in the pinned HTTPS app window. The Tailnet viewer stays on the admitted
-Serve HTTPS origin and uses the browser session with exact Origin and Fetch
-Metadata checks.
+Under Gate K10 (I6 v2, D54, **Branch B**), Gul serves both published and draft
+renders through one streaming reverse proxy (`internal/delivery/api/library_proxy.go`)
+mounted at `/r/{token}/...`, `/rd/{token}/...`, and `/__haeryong/loader.js` on
+**both** the main HTTPS Tailnet/local gateway and the desktop Library HTTP
+loopback listener (`http://127.0.0.1:17425`). The native Library shell runs in
+a nonpersistent `WKWebView` at `http://127.0.0.1:<libraryPort>` while the
+Tailnet viewer stays on the admitted Serve HTTPS origin, so parent and opaque
+sandboxed renderer (`sandbox="allow-scripts allow-forms allow-popups"`,
+`frame-src 'self'`, `frame-ancestors 'self'`) always share the parent shell's
+origin.
 
-The viewer route serves no-store HTML with identical renderer `frame-src`
-and `form-action` sources. Fresh, peer-verified K2 Describe identifies the
-exact Tailnet mapping for the selected version and the verified local origin
-set for Gul.app. The policy key binds the shell, version, producer generation
-and ingress-specific origins. Open compares it with fresh discovery before
-dispatch. Gul journals Open under PrincipalService before dispatch and
-can close a confirmed session using its version and session IDs. The browser
-consumes the one-use form secret and uses a new private port for each rendered
-page. Page navigation retains the frame and its lease. Invalidation or an
-unsuccessful revalidation disposes of both and requests Close.
+In `internal/desktop/library_darwin.m`, top-level desktop navigation still
+injects `X-Gul-Library-Grant` only on main frames for `libraryOrigin`, whereas
+child frames (`!action.targetFrame.isMainFrame`) are permitted solely on
+`self.origin` for `/r/`, `/rd/`, `/__haeryong/loader.js` (plus `about:blank` /
+`about:srcdoc` nested frames) with `X-Gul-Library-Grant` never sent to child
+frames and non-renderer shell/HTTPS subframes blocked.
 
-The desktop grant carries its selected, verified workspace on the server.
-The scoped viewer returns through
-`/cockpit/library/route/w/<workspace>/<document>/<version>`. A raw return
-recovers the grant workspace on the local listener. On Tailnet, Gul offers
-the currently verified scopes when more than one workspace can serve the
-return. Reader routes carry document anchors in
-`page_fragment` and regions in `#region=…`. The loopback console admits
-`get-versions-id-reading-position` and
-`put-versions-id-reading-position`. The write uses `SaveReadingPosition`.
+Every reverse-proxy request verifies live UDS peer UID and active Haeryong
+registration/workspace/render-token/cleanup-ownership bindings over UDS before
+forwarding strictly to Haeryong's UDS-attested `127.0.0.1` content listener,
+emits `http.rejected` telemetry with `RequestID` scrubbing,
+strips inbound `Cookie`, `Authorization`, `Aquarium-*`, `X-Gul-*`, and
+`X-Forwarded-*` headers, injects server-owned `Aquarium-Shell-Origin` and a
+single `Aquarium-Origin` (`local` or `remote`; omitted on
+`render-delivery/principal-end`), disables upstream redirect following,
+enforces a strict response-header allowlist (blocking `Set-Cookie`, `Location`,
+`Refresh`, `Clear-Site-Data`, `Link`, `Alt-Svc`, `Access-Control-*`, and
+`Content-Security-Policy-Report-Only`), sets `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'`,
+`Cache-Control: no-store`, and `X-Content-Type-Options: nosniff` (plus
+`Access-Control-Allow-Origin: *` only for 200/206/304 responses with `Origin: null`),
+and deflects direct top-level document navigations (`Sec-Fetch-Dest: document`).
 
-Gul-controlled navigation waits for Close. If the browser loses its 204, it
-can repeat the exact tuple. The router serializes Close and retains a short
-receipt after K2 acknowledges closure and Gul deletes the journal handle.
-`ReadPagePosition` and `SavePagePosition` require an active renderer lease.
-The shell restores and samples scroll through its current per-page channel.
-The first sample establishes a baseline. Changed samples use a page CAS and
-keep their key on retry.
+`LibraryViewerChannel` v3 (`frontend/src/library-viewer.ts`) drops
+`allow-same-origin` and `allow-top-navigation-by-user-activation`, validates
+`event.origin === "null"` and exact `frameWindow` source along with `session_id`,
+SHA-256 `session_proof` (`sha256("haeryong.viewer.session.v1:" + token)`),
+one-time `announcement_id`, and generation binding, supports `N1` nested
+relative iframe hydration and capability-token-free `reader.open_tab` handling,
+and implements all 5 `RenderSessionLease` recovery cases without synthesizing a
+sessionless `Close`. Remote Draft reads, `get-drafts-id-file` (attachment-only),
+`/rd/` render sessions, publish, `POST /api/v1/drafts/{id}/reject`, and retry
+(when `RemoteAIEnabled()` + `features.ai`) work on both local and remote origins
+under §11 closed DTO projections, while `PATCH /api/v1/drafts/{id}`, uploads,
+imports, `admin_config`, `providers`, and session revocation remain `403`
+Mac-local-only.
 
 Tailnet attachments use the existing authenticated `Cockpit/Download` POST.
 The Service Worker claims a top-level navigation by its private, random,

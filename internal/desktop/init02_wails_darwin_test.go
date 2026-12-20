@@ -373,6 +373,10 @@ func TestInit02NativeWailsK2(t *testing.T) {
 			if(!e)return null;e.click();return 'opened'})()`)
 		eval("Gul Library", "local renderer click", `(()=>{`+selectButton+`const e=button('문서 열기');if(!e)return null;e.click();return 'opened'})()`)
 		origin := eval("child frame", "live K2 child frame marker", "")
+		if !strings.HasPrefix(origin, "null@http://127.0.0.1:") ||
+			(!strings.Contains(origin, "/r/") && !strings.Contains(origin, "/rd/")) {
+			t.Fatalf("unexpected Branch B child frame origin %q", origin)
+		}
 		t.Logf("INIT02 WKWebView S2 renderer origin %s", origin)
 	case "intake":
 		// The panel transport is exercised in the authenticated HTTPS
@@ -447,8 +451,7 @@ func TestInit02NativeWailsK2(t *testing.T) {
 					const data=await response.clone().json().catch(()=>({}));
 					const impact=data.impact_json?JSON.parse(data.impact_json):null;
 					const observed=impact?.retention?.duration_reduced===true&&
-						['before','after'].every(side=>impact?.exposure?.[side]?.renderer_mappings?.some(
-							mapping=>mapping.origin==='https://gul-e21.fixture.ts.net:24444'&&mapping.upstream==='http://127.0.0.1:23480'));
+						['before','after'].every(side=>impact?.exposure?.[side]?.management_origin==='https://gul-e21.fixture.ts.net:24444');
 					window.__init02ConfigPlan=String(response.status)+(typeof data.code==='string'?' '+data.code:
 						response.ok&&!observed?' no_reduction':'');
 				}

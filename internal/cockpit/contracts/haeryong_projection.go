@@ -19,18 +19,29 @@ var haeryongLibraryProjections = map[string]readProjection{
 		nestedScalars(out, doc, "storage", "state ready")
 		return out, true
 	},
-	"library-capabilities": projectLibraryCapabilities,
-	"library-projects":     libraryList("project_id", libraryProject),
-	"library-documents":    libraryList("document_id", libraryDocument),
-	"library-document":     libraryRecord("document_id", libraryDocument),
-	"library-versions":     libraryList("version_id", libraryVersion),
-	"library-version":      libraryRecord("version_id", libraryVersion),
-	"library-files":        libraryList("path", libraryFile),
-	"library-search":       projectLibrarySearch,
-	"library-annotations":  libraryList("annotation_id", libraryAnnotation),
-	"library-review":       projectLibraryReview,
-	"library-revisit":      projectLibraryRevisit,
-	"library-file":         libraryRecord("path", libraryFile),
+	"library-capabilities":   projectLibraryCapabilities,
+	"library-projects":       libraryList("project_id", libraryProject),
+	"library-documents":      libraryList("document_id", libraryDocument),
+	"library-document":       libraryRecord("document_id", libraryDocument),
+	"library-versions":       libraryList("version_id", libraryVersion),
+	"library-version":        libraryRecord("version_id", libraryVersion),
+	"library-files":          libraryList("path", libraryFile),
+	"library-search":         projectLibrarySearch,
+	"library-annotations":    libraryList("annotation_id", libraryAnnotation),
+	"library-review":         projectLibraryReview,
+	"library-revisit":        projectLibraryRevisit,
+	"library-file":           libraryRecord("path", libraryFile),
+	"get-drafts":             libraryList("draft_id", libraryDraft),
+	"get-drafts-id":          libraryRecord("draft_id", libraryDraft),
+	"get-drafts-id-files":    libraryList("path", libraryFile),
+	"get-drafts-id-file":     libraryRecord("path", libraryFile),
+	"get-drafts-id-history":  libraryList("draft_id", libraryDraftHistory),
+	"get-jobs":               libraryList("job_id", libraryJob),
+	"get-jobs-id":            libraryRecord("job_id", libraryJob),
+	"operation-outcome":      projectOperationOutcome,
+	"post-drafts-id-publish": libraryRecord("draft_id", libraryDraft),
+	"post-drafts-id-reject":  libraryRecord("draft_id", libraryDraft),
+	"post-drafts-id-retry":   projectDraftRetry,
 }
 
 var haeryongState = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
@@ -46,7 +57,7 @@ func validHaeryongFields(value any) bool {
 				continue
 			}
 			switch key {
-			case "state", "status", "lifecycle", "review_state", "anchor_state", "body_state", "kind", "preview", "required_precondition":
+			case "state", "status", "lifecycle", "review_state", "anchor_state", "body_state", "kind", "preview", "required_precondition", "candidate_origin", "intent":
 				if token, ok := value.(string); !ok || !haeryongState.MatchString(token) {
 					return false
 				}
@@ -308,4 +319,70 @@ func projectLibraryRevisit(doc object) (object, bool) {
 	out := scalars(doc, "document_id exists revision etag required_precondition")
 	nestedScalars(out, doc, "value", "flag")
 	return out, LibraryID(textField(doc, "document_id")) && out["value"] != nil
+}
+
+var correlationRefPattern = regexp.MustCompile(`^aq:[a-z][a-z0-9]{0,31}:[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,186}$`)
+
+func libraryCorrelationRefs(value any) []string {
+	items, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		ref, ok := item.(string)
+		if !ok || !correlationRefPattern.MatchString(ref) {
+			return nil
+		}
+		out = append(out, ref)
+	}
+	return out
+}
+
+func libraryDraft(doc object) object {
+	out := scalars(doc, "draft_id project_id document_id base_version_id state revision etag created_at updated_at candidate_origin")
+	if _, has := doc["title"]; has {
+		if title, ok := doc["title"].(string); ok && ConsoleText(title) {
+			out["title"] = title
+		} else {
+			out["title"] = nil
+		}
+	}
+	if _, has := doc["default_page"]; has {
+		libraryPageField(out, doc, "default_page")
+	}
+	return out
+}
+
+func libraryDraftHistory(doc object) object {
+	out := scalars(doc, "draft_id revision state created_at candidate_origin")
+	if _, has := doc["title"]; has {
+		if title, ok := doc["title"].(string); ok && ConsoleText(title) {
+			out["title"] = title
+		} else {
+			out["title"] = nil
+		}
+	}
+	if _, has := doc["default_page"]; has {
+		libraryPageField(out, doc, "default_page")
+	}
+	return out
+}
+
+func libraryJob(doc object) object {
+	out := scalars(doc, "job_id kind state revision created_at updated_at")
+	if refs := libraryCorrelationRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
+	return out
+}
+
+func projectOperationOutcome(doc object) (object, bool) {
+	out := scalars(doc, "operation_id state original_status job_id")
+	return out, LibraryID(textField(doc, "operation_id")) && haeryongState.MatchString(textField(doc, "state"))
+}
+
+func projectDraftRetry(doc object) (object, bool) {
+	out := scalars(doc, "operation_id job_id draft_id intent")
+	return out, LibraryID(textField(doc, "operation_id")) && LibraryID(textField(doc, "job_id")) && LibraryID(textField(doc, "draft_id"))
 }

@@ -3,149 +3,104 @@ package contracts
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	"net"
-	"net/url"
+	"fmt"
 	"slices"
-	"strings"
 )
 
 const LibrarySavePrefix = "/_gul/library-save/"
 
-const (
-	RendererRemoteUnmapped = "renderer_remote_unmapped"
-	RendererTailnetFirst   = "renderer_tailnet_first_required"
-)
-
+// LibraryPolicy binds a Gul shell origin and socket binding identity to
+// Haeryong's UDS-verified loopback content origin under single-gateway I6 v2.
 type LibraryPolicy struct {
-	Origins   []string
-	Block     string
-	Key       string
-	OtherHost bool
+	Key      string
+	Shell    string
+	Upstream string
 }
 
-// SelectLibraryPolicy checks the whole typed projection before selecting any
-// origin. Local and upstream may overlap after a version's first remote Open.
-func SelectLibraryPolicy(desc Describe, shell, version, binding string, reserved []string, local bool) (LibraryPolicy, error) {
-	var result LibraryPolicy
-	shell, err := normalizeOrigin(shell)
+type describeOriginBindings struct {
+	Local    []string               `json:"local"`
+	Upstream []describeOriginTarget `json:"upstream"`
+	Remote   []describeOriginTarget `json:"remote"`
+}
+
+type describeOriginTarget struct {
+	VersionID string `json:"version_id"`
+	Origin    string `json:"origin"`
+}
+
+// SelectLibraryPolicy verifies Haeryong's advertised loopback content origin
+// for single-gateway proxying from the current Gul shell origin.
+func SelectLibraryPolicy(desc Describe, shell, binding string, reserved []string) (LibraryPolicy, error) {
+	canonicalShell, err := normalizeOrigin(shell)
 	if err != nil {
-		return result, ErrIncompatible
+		return LibraryPolicy{}, ErrIncompatible
 	}
-	blocked := map[string]bool{shell: true}
-	for _, raw := range reserved {
-		if raw != "" {
-			origin, err := normalizeOrigin(raw)
-			if err != nil {
-				return result, ErrIncompatible
-			}
-			blocked[origin] = true
-		}
+	if len(desc.ContentOrigins) == 0 {
+		return LibraryPolicy{}, ErrIncompatible
 	}
-	flat := make(map[string]bool)
+	flat := make(map[string]bool, len(desc.ContentOrigins))
+	var loopback []string
 	for _, raw := range desc.ContentOrigins {
 		origin, err := normalizeOrigin(raw)
-		if err != nil || blocked[origin] || flat[origin] {
-			return result, ErrIncompatible
+		if err != nil || flat[origin] {
+			return LibraryPolicy{}, ErrIncompatible
 		}
 		flat[origin] = true
-	}
-	doc, err := policyDocument(desc.OriginBindings, fields("local upstream remote"), false)
-	if err != nil || desc.ContentOrigins == nil || desc.InstanceID == "" || binding == "" {
-		return result, ErrIncompatible
-	}
-	var lists struct {
-		Local    []string `json:"local"`
-		Upstream []struct {
-			Version string `json:"version_id"`
-			Origin  string `json:"origin"`
-		} `json:"upstream"`
-		Remote []struct {
-			Version string `json:"version_id"`
-			Origin  string `json:"origin"`
-		} `json:"remote"`
-	}
-	if err := decodeDocument(doc, &lists); err != nil || lists.Local == nil || lists.Upstream == nil || lists.Remote == nil {
-		return result, ErrIncompatible
-	}
-	for _, name := range []string{"upstream", "remote"} {
-		rows, ok := doc[name].([]any)
-		if !ok {
-			return result, ErrIncompatible
+		if DesktopLibraryOrigin(origin) {
+			if origin == canonicalShell || slices.Contains(reserved, origin) {
+				return LibraryPolicy{}, ErrIncompatible
+			}
+			loopback = append(loopback, origin)
 		}
-		for _, item := range rows {
-			row, ok := item.(object)
-			if !ok || len(row) != 2 || textField(row, "version_id") == "" || textField(row, "origin") == "" {
-				return result, ErrIncompatible
+	}
+	if len(desc.OriginBindings) != 0 {
+		doc, err := policyDocument(desc.OriginBindings, fields("local upstream remote"), false)
+		if err != nil {
+			return LibraryPolicy{}, err
+		}
+		var parsed describeOriginBindings
+		if err := decodeDocument(doc, &parsed); err != nil {
+			return LibraryPolicy{}, err
+		}
+		for _, raw := range parsed.Local {
+			origin, err := normalizeOrigin(raw)
+			if err != nil || !DesktopLibraryOrigin(origin) || !flat[origin] || origin == canonicalShell || slices.Contains(reserved, origin) {
+				return LibraryPolicy{}, ErrIncompatible
+			}
+			if !slices.Contains(loopback, origin) {
+				loopback = append(loopback, origin)
 			}
 		}
-	}
-	used := map[string]bool{}
-	locals := map[string]bool{}
-	for _, raw := range lists.Local {
-		origin, err := normalizeOrigin(raw)
-		if err != nil || !DesktopLibraryOrigin(origin) || !flat[origin] || locals[origin] {
-			return result, ErrIncompatible
-		}
-		used[origin], locals[origin] = true, true
-	}
-	upstream := map[string]string{}
-	reservations := map[string]bool{}
-	for _, entry := range lists.Upstream {
-		origin, err := normalizeOrigin(entry.Origin)
-		if err != nil || !ConsoleUUID(entry.Version) || !DesktopLibraryOrigin(origin) ||
-			!flat[origin] || reservations[origin] || upstream[entry.Version] != "" {
-			return result, ErrIncompatible
-		}
-		used[origin], reservations[origin], upstream[entry.Version] = true, true, origin
-	}
-	remote := map[string]string{}
-	for _, entry := range lists.Remote {
-		origin, err := normalizeOrigin(entry.Origin)
-		if err != nil || !remoteRendererOrigin(origin) || !flat[origin] || used[origin] ||
-			upstream[entry.Version] == "" || remote[entry.Version] != "" {
-			return result, ErrIncompatible
-		}
-		used[origin], remote[entry.Version] = true, origin
-	}
-	if len(remote) != len(upstream) || len(flat) != len(used) {
-		return result, ErrIncompatible
-	}
-	keyParts := []string{shell, version, desc.InstanceID, binding}
-	if local {
-		keyParts = append(keyParts, "local")
-		if remote[version] != "" && !locals[upstream[version]] {
-			result.Block = RendererTailnetFirst
-		} else {
-			for origin := range locals {
-				result.Origins = append(result.Origins, origin)
+		for _, row := range parsed.Upstream {
+			origin, err := normalizeOrigin(row.Origin)
+			if !LibraryID(row.VersionID) || err != nil || !DesktopLibraryOrigin(origin) || !flat[origin] {
+				return LibraryPolicy{}, ErrIncompatible
 			}
-			slices.Sort(result.Origins)
 		}
-	} else {
-		keyParts = append(keyParts, "remote", upstream[version])
-		mapped := remote[version]
-		if mapped == "" || originHostname(mapped) != originHostname(shell) {
-			result.Block = RendererRemoteUnmapped
-			result.OtherHost = mapped != ""
-		} else {
-			result.Origins = []string{mapped}
+		for _, row := range parsed.Remote {
+			if _, err := normalizeOrigin(row.Origin); !LibraryID(row.VersionID) || err != nil {
+				return LibraryPolicy{}, ErrIncompatible
+			}
+		}
+		if len(parsed.Local) > 0 {
+			upstream, err := normalizeOrigin(parsed.Local[0])
+			if err != nil {
+				return LibraryPolicy{}, ErrIncompatible
+			}
+			return buildLibraryPolicy(desc.InstanceID, canonicalShell, upstream, binding), nil
 		}
 	}
-	key, _ := json.Marshal(append(append(keyParts, result.Block), result.Origins...))
-	digest := sha256.Sum256(key)
-	result.Key = hex.EncodeToString(digest[:])
-	return result, nil
+	if len(loopback) == 0 {
+		return LibraryPolicy{}, ErrIncompatible
+	}
+	return buildLibraryPolicy(desc.InstanceID, canonicalShell, loopback[0], binding), nil
 }
 
-func originHostname(origin string) string {
-	u, _ := url.Parse(origin)
-	return u.Hostname()
-}
-
-func remoteRendererOrigin(origin string) bool {
-	name := originHostname(origin)
-	ip := net.ParseIP(name)
-	return strings.HasPrefix(origin, "https://") && name != "localhost" && !strings.HasSuffix(name, ".localhost") &&
-		(ip == nil || !ip.IsLoopback() && !ip.IsUnspecified())
+func buildLibraryPolicy(instanceID, shell, upstream, binding string) LibraryPolicy {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%s", instanceID, shell, upstream, binding))
+	return LibraryPolicy{
+		Key:      hex.EncodeToString(sum[:]),
+		Shell:    shell,
+		Upstream: upstream,
+	}
 }

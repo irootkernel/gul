@@ -74,7 +74,7 @@ func (r *Router) LibraryPagePosition(ctx context.Context, access Access, in Page
 	}
 	binding.mu.Lock()
 	defer binding.mu.Unlock()
-	if !r.renderPolicyCurrent(target, access, in.Version, key, binding, reserved) {
+	if !r.renderPolicyCurrent(target, access, key, binding, reserved) {
 		return out, denied()
 	}
 	if failure := ownsRender(ctx, target, in.RenderRequest); failure != nil {

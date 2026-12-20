@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,14 @@ var haeryongLibraryReads = []HaeryongLibraryRead{
 	{ID: "library-review", Path: "/api/v1/versions/{id}/review", Requires: "features.review"},
 	{ID: "library-revisit", Path: "/api/v1/documents/{id}/revisit", Requires: "features.revisit"},
 	{ID: "library-file", Path: "/api/v1/versions/{id}/file", Requires: "features.streamed_files", Query: []string{"path"}, File: true},
+	{ID: "get-drafts", Path: "/api/v1/drafts", Requires: "features.drafts", Query: strings.Fields("project_id cursor scan_job_id")},
+	{ID: "get-drafts-id", Path: "/api/v1/drafts/{id}", Requires: "features.drafts"},
+	{ID: "get-drafts-id-files", Path: "/api/v1/drafts/{id}/files", Requires: "features.drafts", Query: strings.Fields("revision cursor")},
+	{ID: "get-drafts-id-file", Path: "/api/v1/drafts/{id}/file", Requires: "features.drafts", Query: strings.Fields("revision path"), File: true},
+	{ID: "get-drafts-id-history", Path: "/api/v1/drafts/{id}/history", Requires: "features.drafts", Query: []string{"cursor"}},
+	{ID: "get-jobs", Path: "/api/v1/jobs", Query: []string{"context_ref"}},
+	{ID: "get-jobs-id", Path: "/api/v1/jobs/{id}"},
+	{ID: "operation-outcome", Path: "/api/v1/operations/{operation_id}"},
 }
 
 func HaeryongLibraryReads() []HaeryongLibraryRead {
@@ -106,6 +115,17 @@ func validLibraryParams(params map[string]string) bool {
 func validLibraryQuery(read HaeryongLibraryRead, query url.Values) bool {
 	for field, values := range query {
 		if !slices.Contains(read.Query, field) || len(values) != 1 {
+			return false
+		}
+		if field == "revision" {
+			rev, err := strconv.ParseInt(values[0], 10, 64)
+			if err != nil || rev < 1 || strconv.FormatInt(rev, 10) != values[0] {
+				return false
+			}
+		}
+	}
+	if read.ID == "get-drafts-id-files" || read.ID == "get-drafts-id-file" {
+		if !query.Has("revision") {
 			return false
 		}
 	}

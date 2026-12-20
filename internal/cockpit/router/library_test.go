@@ -200,7 +200,7 @@ func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
 func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc, extraCapabilities ...string) serviceclient.Registration {
 	t.Helper()
 	return haeryongRouterFixtureWithCapabilities(t, handler, append([]string{"features.streamed_files", "features.ai",
-		"features.renderer", "features.annotations", "features.review"}, extraCapabilities...))
+		"features.renderer", "features.annotations", "features.review", "features.drafts"}, extraCapabilities...))
 }
 
 func haeryongRouterFixtureWithCapabilities(t *testing.T, handler http.HandlerFunc, capabilities []string) serviceclient.Registration {
@@ -312,12 +312,12 @@ func TestHaeryongK2ContextReceiptAndProof(t *testing.T) {
 		Document: "doc", Page: "page.html", Instance: "render-instance", Digest: digest}
 	key := contextRenderKey(client, Identity{PrincipalRef: testPrincipal}, in.Version, in.Session)
 	r.renderLeases[key] = time.Now().Add(time.Minute)
-	policy, err := client.LibraryPolicy(local.ShellOrigin, in.Version, nil, true)
+	policy, err := client.LibraryPolicy(local.ShellOrigin, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.renderBindings = map[renderContextKey]*renderBinding{key: {
-		shell: local.ShellOrigin, ingress: local.Ingress, origin: policy.Origins[0], policy: policy.Key,
+		shell: local.ShellOrigin, ingress: local.Ingress, upstream: policy.Upstream, policy: policy.Key,
 	}}
 	upload := func() ContextUpload {
 		return ContextUpload{Body: io.NopCloser(strings.NewReader("{}")), ContentLength: new(int64(2))}
@@ -422,7 +422,7 @@ func TestHaeryongK2RemoteAILivePolicy(t *testing.T) {
 		return Target{Registration: absent.Tool, Service: absentClient, Policies: policies,
 			RemoteAIEnabled: func() bool { return true }}, nil
 	})
-	for _, id := range []string{"post-drafts-id-retry", "post-generations", "post-jobs-id-resume", "post-scans", "post-versions-id-questions"} {
+	for _, id := range []string{"post-generations", "post-jobs-id-resume", "post-scans", "post-versions-id-questions"} {
 		t.Run(id, func(t *testing.T) {
 			op, ok := client.Operation(id)
 			if !ok || op.Cost != "provider" || op.Requires != "features.ai" {
@@ -461,5 +461,358 @@ func TestHaeryongK2RemoteAILivePolicy(t *testing.T) {
 				t.Fatalf("background or disabled traffic: calls=%d failure=%+v", calls.Load()-start, failure)
 			}
 		})
+	}
+}
+
+func TestHaeryongK10DraftRetryAndMacOnlyRemoteDenials(t *testing.T) {
+	var calls atomic.Int32
+	const id = "10000000-0000-0000-0000-000000000001"
+	const id2 = "10000000-0000-0000-0000-000000000002"
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"request_id":"k10","data":{"operation_id":%q,"job_id":%q,"draft_id":%q,"intent":"draft","job_url":"/api/v1/jobs/%s"}}`, id, id2, id, id2)
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	absent := haeryongRouterFixtureWithCapabilities(t, func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("missing features.ai dispatched")
+	}, []string{"features.drafts", "features.streamed_files"})
+	absentClient, err := serviceclient.Connect(t.Context(), absent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer absentClient.CloseIdleConnections()
+	enabled := false
+	policies := HaeryongLibraryPolicies()
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: binding.Tool, Service: client, Policies: policies, RemoteAIEnabled: func() bool { return enabled }}, nil
+	})
+	withoutAI := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: absent.Tool, Service: absentClient, Policies: policies, RemoteAIEnabled: func() bool { return true }}, nil
+	})
+	remote := access(Remote, time.Time{})
+	retryIn := Input{
+		Request: Request{Tool: binding.Tool.ID, Operation: "post-drafts-id-retry", Key: newKey(), Arguments: Arguments{
+			Params: map[string]string{"id": id},
+			Body:   json.RawMessage(`{}`),
+		}},
+		Header: http.Header{"If-Match": {`"draft-1"`}},
+	}
+	if _, failure := withoutAI.Invoke(t.Context(), remote, retryIn); failure == nil || failure.Status != 403 {
+		t.Fatalf("draft retry allowed without features.ai: %+v", failure)
+	}
+	enabled = false
+	if _, failure := r.Invoke(t.Context(), remote, retryIn); failure == nil || failure.Status != 403 || calls.Load() != 0 {
+		t.Fatalf("draft retry allowed with RemoteAIEnabled=false: %+v", failure)
+	}
+	enabled = true
+	res, failure := r.Invoke(t.Context(), remote, retryIn)
+	if failure != nil || strings.Contains(string(res.Data), "job_url") || !strings.Contains(string(res.Data), `"draft_id":"`+id+`"`) {
+		t.Fatalf("draft retry projection failed: %s %+v", res.Data, failure)
+	}
+	// Mac-only operations remain denied (403) on Remote Invoke with zero dispatch.
+	before := calls.Load()
+	for _, macOp := range []string{"patch-drafts-id", "post-uploads", "post-imports", "get-configuration", "get-providers", "delete-session", "delete-sessions-id"} {
+		if _, failure := r.Invoke(t.Context(), remote, Input{Request: Request{Tool: binding.Tool.ID, Operation: macOp}}); failure == nil || failure.Status != 403 {
+			t.Fatalf("remote Invoke allowed mac-only %s: %+v", macOp, failure)
+		}
+	}
+	if calls.Load() != before {
+		t.Fatal("denied remote Invoke dispatched upstream")
+	}
+}
+
+func TestHaeryongK10DraftAndVersionRenderSessionProxyAuth(t *testing.T) {
+	const id = "10000000-0000-0000-0000-000000000001"
+	const sessID = "20000000-0000-0000-0000-000000000001"
+	tok := strings.Repeat("ab", 32)
+	owned := true
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method + " " + req.URL.Path {
+		case "GET /api/v1/drafts/" + id:
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"draft_id":%q,"project_id":%q,"document_id":%q,"base_version_id":null,"state":"ready","revision":1,"etag":"\"draft-1\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z","default_page":"index.html"}}`, id, id, id)
+		case "POST /api/v1/drafts/" + id + "/render-sessions":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"draft_id":%q,"session_id":%q,"delivery":"single_port_opaque_sandbox","state":"active","expires_at":%q,"content_base_url":"/rd/%s/","entry_url":"/rd/%s/index.html"}}`,
+				id, sessID, time.Now().Add(10*time.Minute).UTC().Format(time.RFC3339Nano), tok, tok)
+		case "POST /api/v1/drafts/" + id + "/render-sessions/" + sessID + "/renew":
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"session_id":%q,"state":"active","expires_at":%q}}`,
+				sessID, time.Now().Add(15*time.Minute).UTC().Format(time.RFC3339Nano))
+		case "DELETE /api/v1/drafts/" + id + "/render-sessions/" + sessID:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected render call %s %s", req.Method, req.URL.Path)
+			http.NotFound(w, req)
+		}
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{
+			Registration:   binding.Tool,
+			Service:        client,
+			Policies:       HaeryongLibraryPolicies(),
+			OwnsPrincipal:  func(context.Context, string) (bool, error) { return owned, nil },
+			ClosePrincipal: func(context.Context, string, string) error { return nil },
+			OpenPrincipal: func(ctx context.Context, opID string, req serviceclient.Request, confirm func(*serviceclient.Response) (string, error), publish func(string) error) error {
+				resp, err := client.Do(ctx, opID, req)
+				if err != nil {
+					return err
+				}
+				defer resp.Body.Close()
+				h, err := confirm(resp)
+				if err != nil {
+					return err
+				}
+				return publish(h)
+			},
+		}, nil
+	})
+	remote := access(Remote, time.Time{})
+	policy, err := client.LibraryPolicy(remote.ShellOrigin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	openReq := RenderRequest{Draft: id, IfMatch: `"draft-1"`, Document: id, Origins: policy.Key}
+	openedAny, failure := r.Render(t.Context(), remote, openReq, serviceclient.DraftRenderOpenPath, nil)
+	if failure != nil {
+		t.Fatalf("draft render open: %+v", failure)
+	}
+	opened := openedAny.(RenderSession)
+	if opened.Draft != id || opened.ContentBaseURL != "/rd/"+tok+"/" || opened.SessionProof == "" {
+		t.Fatalf("unexpected draft render session: %+v", opened)
+	}
+	if up, ok := r.AuthorizeRenderProxy(t.Context(), remote.ShellOrigin, Remote, "draft", tok, nil); !ok || up != policy.Upstream {
+		t.Fatalf("AuthorizeRenderProxy failed: %q %t", up, ok)
+	}
+	if _, ok := r.AuthorizeRenderProxy(t.Context(), remote.ShellOrigin, Remote, "version", tok, nil); ok {
+		t.Fatal("draft token authorized for version /r/ route")
+	}
+	if _, failure := r.Render(t.Context(), remote, RenderRequest{Draft: id, Session: opened.Session}, serviceclient.DraftRenderRenewPath, nil); failure != nil {
+		t.Fatalf("draft render renew: %+v", failure)
+	}
+	if _, failure := r.Render(t.Context(), remote, RenderRequest{Draft: id, Session: opened.Session}, serviceclient.DraftRenderClosePath, nil); failure != nil {
+		t.Fatalf("draft render close: %+v", failure)
+	}
+	if _, ok := r.AuthorizeRenderProxy(t.Context(), remote.ShellOrigin, Remote, "draft", tok, nil); ok {
+		t.Fatal("closed draft token still authorized")
+	}
+}
+
+func TestVersionRenderNonDefaultPageMissingExpiryAndSameKeyRecovery(t *testing.T) {
+	const version = "10000000-0000-0000-0000-000000000002"
+	const document = "10000000-0000-0000-0000-000000000001"
+	const sessID = "20000000-0000-0000-0000-000000000099"
+	const openKey = "30000000-0000-0000-0000-000000000001"
+	tok := strings.Repeat("cd", 32)
+	key3 := "30000000-0000-0000-0000-000000000003"
+	key4 := "30000000-0000-0000-0000-000000000004"
+	key5 := "30000000-0000-0000-0000-000000000005"
+	key6 := "30000000-0000-0000-0000-000000000006"
+	var mode string
+	var nilOwnsPrincipal bool
+	var closedHandles []string
+	var lastOpenKey string
+	owned := map[string]bool{}
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method + " " + req.URL.Path {
+		case "GET /api/v1/versions/" + version:
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"version_id":%q,"document_id":%q}}`, version, document)
+		case "GET /api/v1/versions/" + version + "/render-bootstrap":
+			page := req.URL.Query().Get("page_path")
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"version_id":%q,"selected_page":%q}}`, version, page)
+		case "POST /api/v1/versions/" + version + "/render-sessions":
+			lastOpenKey = req.Header.Get("Idempotency-Key")
+			switch mode {
+			case "conflict-reconciling", "conflict-completed", "conflict-failed", "conflict-wrong-op", "conflict-wrong-target":
+				// K10 409 bodies need not carry operation_id; Gul queries GET /api/v1/operations/{Idempotency-Key}.
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprintf(w, `{"request_id":"k10","error":{"code":"OPERATION_RECONCILIATION_REQUIRED","message":"reconciling"}}`)
+			case "missing-expiry":
+				w.WriteHeader(http.StatusCreated)
+				fmt.Fprintf(w, `{"request_id":"k10","data":{"version_id":%q,"session_id":%q,"delivery":"single_port_opaque_sandbox","state":"active","content_base_url":"/r/%s/","entry_url":"/r/%s/index.html"}}`,
+					version, sessID, tok, tok)
+			case "hash-only-replay":
+				w.WriteHeader(http.StatusCreated)
+				fmt.Fprintf(w, `{"request_id":"k10","data":{"version_id":%q,"session_id":%q,"delivery":"single_port_opaque_sandbox","state":"active","expires_at":%q}}`,
+					version, sessID, time.Now().Add(30*time.Minute).UTC().Format(time.RFC3339Nano))
+			default:
+				w.WriteHeader(http.StatusCreated)
+				// Upstream K10 always echoes default entry_url even when non-default page is requested.
+				fmt.Fprintf(w, `{"request_id":"k10","data":{"version_id":%q,"session_id":%q,"delivery":"single_port_opaque_sandbox","state":"active","expires_at":%q,"content_base_url":"/r/%s/","entry_url":"/r/%s/index.html"}}`,
+					version, sessID, time.Now().Add(30*time.Minute).UTC().Format(time.RFC3339Nano), tok, tok)
+			}
+		case "GET /api/v1/operations/" + key3:
+			if mode == "conflict-failed" {
+				fmt.Fprintf(w, `{"request_id":"k10","data":{"operation_id":%q,"state":"failed"}}`, key3)
+				return
+			}
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"operation_id":%q,"state":"reconciling"}}`, key3)
+		case "GET /api/v1/operations/" + key4:
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"operation_id":%q,"state":"completed","original_status":201,"result_metadata":{"version_id":%q,"session_id":%q,"expires_at":%q}}}`,
+				key4, version, sessID, time.Now().Add(30*time.Minute).UTC().Format(time.RFC3339Nano))
+		case "GET /api/v1/operations/" + key5:
+			// Wrong operation_id must be rejected without registering ownership.
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"operation_id":"other-op-id","state":"completed","original_status":201,"result_metadata":{"version_id":%q,"session_id":%q,"expires_at":%q}}}`,
+				version, sessID, time.Now().Add(30*time.Minute).UTC().Format(time.RFC3339Nano))
+		case "GET /api/v1/operations/" + key6:
+			// Draft-only result_metadata for a version open must be rejected without registering ownership.
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"operation_id":%q,"state":"completed","original_status":201,"result_metadata":{"draft_id":%q,"session_id":%q,"expires_at":%q}}}`,
+				key6, version, sessID, time.Now().Add(30*time.Minute).UTC().Format(time.RFC3339Nano))
+		case "POST /api/v1/versions/" + version + "/render-sessions/" + sessID + "/close":
+			if mode == "close-410" {
+				w.WriteHeader(http.StatusGone)
+				fmt.Fprintf(w, `{"request_id":"k10","error":{"code":"session_expired","message":"gone"}}`)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected render call %s %s", req.Method, req.URL.Path)
+			http.NotFound(w, req)
+		}
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		owns := func(_ context.Context, handle string) (bool, error) { return owned[handle], nil }
+		if nilOwnsPrincipal {
+			owns = nil
+		}
+		return Target{
+			Registration:  binding.Tool,
+			Service:       client,
+			Policies:      HaeryongLibraryPolicies(),
+			OwnsPrincipal: owns,
+			ClosePrincipal: func(_ context.Context, _ string, handle string) error {
+				delete(owned, handle)
+				closedHandles = append(closedHandles, handle)
+				return nil
+			},
+			OpenPrincipal: func(ctx context.Context, opID string, req serviceclient.Request, confirm func(*serviceclient.Response) (string, error), publish func(string) error) error {
+				resp, err := client.Do(ctx, opID, req)
+				if err != nil {
+					return err
+				}
+				defer resp.Body.Close()
+				h, err := confirm(resp)
+				if err != nil {
+					return err
+				}
+				owned[h] = true
+				return publish(h)
+			},
+		}, nil
+	})
+	remote := access(Remote, time.Time{})
+	policy, err := client.LibraryPolicy(remote.ShellOrigin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Missing expires_at must fail cleanly without nil dereference panic and clean up session.
+	mode = "missing-expiry"
+	if _, failure := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "nested/guide.html", Origins: policy.Key, Key: openKey}, serviceclient.RenderOpenPath, nil); failure == nil {
+		t.Fatal("missing expiry succeeded")
+	}
+	if len(closedHandles) != 1 {
+		t.Fatalf("missing expiry cleanup not run: %v", closedHandles)
+	}
+
+	// 2. Same-key hash-only replay recovery populates RecoveredSession and permits exact Close(session_id).
+	mode = "hash-only-replay"
+	_, failure := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "nested/guide.html", Origins: policy.Key, Key: openKey, Recover: true}, serviceclient.RenderOpenPath, nil)
+	if failure == nil || failure.Status != http.StatusConflict || failure.RecoveredSession != sessID || failure.LeaseExpiresAt == "" || lastOpenKey != openKey {
+		t.Fatalf("expected recovered 409 for hash-only replay with caller key %s: %+v (lastOpenKey=%q)", openKey, failure, lastOpenKey)
+	}
+	if _, failure := r.Render(t.Context(), remote, RenderRequest{Version: version, Session: sessID}, serviceclient.RenderClosePath, nil); failure != nil {
+		t.Fatalf("close recovered hash-only session failed: %+v", failure)
+	}
+
+	// 3. Non-default page overrides upstream default entry_url.
+	mode = "non-default"
+	key2 := "30000000-0000-0000-0000-000000000002"
+	openedAny, failure := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "nested/guide.html", Origins: policy.Key, Key: key2}, serviceclient.RenderOpenPath, nil)
+	if failure != nil {
+		t.Fatalf("non-default page open failed: %+v", failure)
+	}
+	opened := openedAny.(RenderSession)
+	if opened.EntryURL != "/r/"+tok+"/nested/guide.html" || opened.Page != "nested/guide.html" {
+		t.Fatalf("non-default EntryURL wrong: %+v", opened)
+	}
+
+	// 4. Local journal recovery hits 409 open_recovered without re-dispatching.
+	_, recFail := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "nested/guide.html", Origins: policy.Key, Key: key2, Recover: true}, serviceclient.RenderOpenPath, nil)
+	if recFail == nil || recFail.Status != http.StatusConflict || recFail.RecoveredSession != sessID {
+		t.Fatalf("local journal recovery failed: %+v", recFail)
+	}
+
+	// 5. ResolveRenderLoader & AuthorizeRenderProxy fail closed without OwnsPrincipal or ownership.
+	if _, ok := r.ResolveRenderLoader(t.Context(), remote.ShellOrigin, Remote, nil); !ok {
+		t.Fatal("ResolveRenderLoader rejected active owned session")
+	}
+	nilOwnsPrincipal = true
+	if _, ok := r.ResolveRenderLoader(t.Context(), remote.ShellOrigin, Remote, nil); ok {
+		t.Fatal("ResolveRenderLoader skipped check when OwnsPrincipal == nil")
+	}
+	if _, ok := r.AuthorizeRenderProxy(t.Context(), remote.ShellOrigin, Remote, "version", tok, nil); ok {
+		t.Fatal("AuthorizeRenderProxy skipped check when OwnsPrincipal == nil")
+	}
+	nilOwnsPrincipal = false
+	delete(owned, version+"/"+sessID)
+	if _, ok := r.ResolveRenderLoader(t.Context(), remote.ShellOrigin, Remote, nil); ok {
+		t.Fatal("ResolveRenderLoader authorized unowned/revoked session")
+	}
+	owned[version+"/"+sessID] = true
+
+	// 6. Close returning 410 Gone retires cleanly and removes loader authorization.
+	mode = "close-410"
+	if _, failure := r.Render(t.Context(), remote, RenderRequest{Version: version, Session: sessID}, serviceclient.RenderClosePath, nil); failure != nil {
+		t.Fatalf("410 close failed instead of retiring cleanly: %+v", failure)
+	}
+	if _, ok := r.ResolveRenderLoader(t.Context(), remote.ShellOrigin, Remote, nil); ok {
+		t.Fatal("ResolveRenderLoader authorized after close")
+	}
+
+	// 7. 409 conflicts reconcile via GET /api/v1/operations/{Idempotency-Key} including K10 result_metadata & Close.
+	mode = "conflict-reconciling"
+	_, reconFail := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "index.html", Origins: policy.Key, Key: key3}, serviceclient.RenderOpenPath, nil)
+	if reconFail == nil || reconFail.Status != http.StatusConflict || reconFail.Error.Code != "OPERATION_RECONCILIATION_REQUIRED" {
+		t.Fatalf("409 reconciling outcome failed: %+v", reconFail)
+	}
+	mode = "conflict-failed"
+	_, failedFail := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "index.html", Origins: policy.Key, Key: key3}, serviceclient.RenderOpenPath, nil)
+	if failedFail == nil || !failedFail.OpenNotDispatched || !failedFail.OriginalOpenFailed {
+		t.Fatalf("409 failed outcome did not mark OriginalOpenFailed: %+v", failedFail)
+	}
+	mode = "conflict-wrong-op"
+	_, wrongOpFail := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "index.html", Origins: policy.Key, Key: key5, Recover: true}, serviceclient.RenderOpenPath, nil)
+	if wrongOpFail == nil || wrongOpFail.RecoveredSession != "" {
+		t.Fatalf("mismatched operation_id recovered cross-op session: %+v", wrongOpFail)
+	}
+	mode = "conflict-wrong-target"
+	_, wrongTargetFail := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "index.html", Origins: policy.Key, Key: key6, Recover: true}, serviceclient.RenderOpenPath, nil)
+	if wrongTargetFail == nil || wrongTargetFail.RecoveredSession != "" {
+		t.Fatalf("wrong target kind/id recovered cross-target session: %+v", wrongTargetFail)
+	}
+	mode = "conflict-completed"
+	_, compFail := r.Render(t.Context(), remote, RenderRequest{Version: version, Document: document, Page: "index.html", Origins: policy.Key, Key: key4, Recover: true}, serviceclient.RenderOpenPath, nil)
+	if compFail == nil || compFail.Status != http.StatusConflict || compFail.RecoveredSession != sessID || compFail.LeaseExpiresAt == "" {
+		t.Fatalf("409 completed result_metadata recovery failed: %+v", compFail)
+	}
+	mode = ""
+	if _, failure := r.Render(t.Context(), remote, RenderRequest{Version: version, Session: sessID}, serviceclient.RenderClosePath, nil); failure != nil {
+		t.Fatalf("close after result_metadata recovery failed: %+v", failure)
 	}
 }

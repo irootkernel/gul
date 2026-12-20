@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -46,25 +45,28 @@ func TestFixtureRegistrationAndRendererNavigation(t *testing.T) {
 
 	result := fixtureOpen(t, fixture)
 	handler := fixture.Renderer(fixtureRender, fixtureShell)
-	if response := fixtureHandoff(handler, result, "null"); response.Code != http.StatusForbidden {
-		t.Fatalf("fixture accepted null handoff origin: %d", response.Code)
+	loaderReq := httptest.NewRequest(http.MethodGet, fixtureRender+contracts.RenderLoaderPath, nil)
+	loaderRes := httptest.NewRecorder()
+	handler.ServeHTTP(loaderRes, loaderReq)
+	if loaderRes.Code != http.StatusOK || !strings.Contains(loaderRes.Header().Get("Content-Type"), "javascript") {
+		t.Fatalf("loader status=%d headers=%v", loaderRes.Code, loaderRes.Header())
 	}
-	if response := fixtureHandoff(handler, result, fixtureShell); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/index.html?q=%20#section" {
-		t.Fatalf("fixture handoff status=%d location=%q", response.Code, response.Header().Get("Location"))
+
+	pageReq := httptest.NewRequest(http.MethodGet, fixtureRender+result.EntryURL, nil)
+	pageReq.Header.Set("Sec-Fetch-Dest", "iframe")
+	pageRes := httptest.NewRecorder()
+	handler.ServeHTTP(pageRes, pageReq)
+	if pageRes.Code != http.StatusOK || !strings.Contains(pageRes.Body.String(), result.Session) {
+		t.Fatalf("capability page status=%d", pageRes.Code)
 	}
-	if response := fixtureHandoff(handler, result, fixtureShell); response.Code != http.StatusForbidden {
-		t.Fatalf("fixture handoff replay status=%d", response.Code)
-	}
-	top := httptest.NewRequest(http.MethodGet, fixtureRender+"/second.html?q=%20", nil)
+
+	top := httptest.NewRequest(http.MethodGet, fixtureRender+result.ContentBaseURL+"second.html?q=%20", nil)
 	top.Header.Set("Sec-Fetch-Mode", "navigate")
 	top.Header.Set("Sec-Fetch-Dest", "document")
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, top)
-	target := fixtureShell + contracts.LibraryLogicalPrefix + DocumentID + "/" + VersionID
-	if w.Code != http.StatusOK || w.Header().Get("Location") != "" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") ||
-		!strings.Contains(w.Body.String(), target) || !strings.Contains(w.Body.String(), `q.set("page_query",location.search.slice(1))`) ||
-		!strings.Contains(w.Body.String(), `q.set("page_fragment",location.hash.slice(1))`) {
-		t.Fatalf("top redirect status=%d body=%q", w.Code, w.Body)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("top navigation allowed: status=%d", w.Code)
 	}
 }
 
@@ -86,47 +88,28 @@ func fixtureOpen(t *testing.T, fixture *Fixture) router.RenderSession {
 		RequestID string               `json:"request_id"`
 	}
 	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &result) != nil ||
-		result.RequestID == "" || result.Data.Session == "" {
-		t.Fatalf("fixture Open did not return a native envelope: %d", w.Code)
+		result.RequestID == "" || result.Data.Session == "" || !strings.HasPrefix(result.Data.ContentBaseURL, "/r/") {
+		t.Fatalf("fixture Open did not return a K10 native envelope: %d %s", w.Code, w.Body.String())
 	}
 	return result.Data
 }
 
-func fixtureHandoff(handler http.Handler, result router.RenderSession, shell string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, result.Handoff.URL+"?page="+url.QueryEscape("/index.html?q=%20#section"),
-		strings.NewReader(url.Values{"secret": {result.Handoff.Secret}}.Encode()))
-	req.Header.Set("Origin", shell)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	return w
-}
-
-func TestFixtureRendererCookiesSurviveClosingOneTab(t *testing.T) {
+func TestFixtureRendererTokensSurviveClosingOneTab(t *testing.T) {
 	fixture, _, err := fixtureRegistration(shortProfile(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	handler := fixture.Renderer(fixtureRender, fixtureShell)
 	first, second := fixtureOpen(t, fixture), fixtureOpen(t, fixture)
-	cookies := make([]*http.Cookie, 0, 2)
-	for _, session := range []router.RenderSession{first, second} {
-		response := fixtureHandoff(handler, session, fixtureShell)
-		set := response.Result().Cookies()
-		if response.Code != http.StatusSeeOther || len(set) != 1 || set[0].Name != deliveryCookiePrefix+session.Session {
-			t.Fatalf("session cookie missing from handoff: %d", response.Code)
-		}
-		cookies = append(cookies, set[0])
-	}
-	load := func(cookies ...*http.Cookie) int {
-		req := httptest.NewRequest(http.MethodGet, fixtureRender+"/index.html", nil)
+	load := func(entry string) int {
+		req := httptest.NewRequest(http.MethodGet, fixtureRender+entry, nil)
 		req.Header.Set("Sec-Fetch-Dest", "iframe")
-		for _, cookie := range cookies {
-			req.AddCookie(cookie)
-		}
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		return w.Code
+	}
+	if load(first.EntryURL) != http.StatusOK || load(second.EntryURL) != http.StatusOK {
+		t.Fatal("initial capability loads failed")
 	}
 	for _, session := range []router.RenderSession{first, second} {
 		req := httptest.NewRequest(http.MethodPost, fixtureOpenPath+"/"+session.Session+"/close", nil)
@@ -136,11 +119,11 @@ func TestFixtureRendererCookiesSurviveClosingOneTab(t *testing.T) {
 		if w.Code != http.StatusNoContent {
 			t.Fatalf("fixture Close status %d", w.Code)
 		}
-		if session.Session == first.Session && (load(cookies[0]) != http.StatusGone || load(cookies...) != http.StatusOK) {
-			t.Fatal("closing first tab changed authorization for the second delivery cookie")
+		if session.Session == first.Session && (load(first.EntryURL) != http.StatusGone || load(second.EntryURL) != http.StatusOK) {
+			t.Fatal("closing first tab changed authorization for second capability token")
 		}
 	}
-	if load(cookies...) != http.StatusGone {
-		t.Fatal("closed render cookies retained delivery authority")
+	if load(second.EntryURL) != http.StatusGone {
+		t.Fatal("closed render token retained delivery authority")
 	}
 }

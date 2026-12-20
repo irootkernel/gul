@@ -7,7 +7,7 @@ import {scrollPosition, type LibraryViewerChannel, type ScrollPosition} from "..
 export type ReaderBootstrap = {
   page: string; policy_key: string; next_cursor?: string;
   other_host?: boolean;
-  state: "ready" | "files" | "renderer_remote_unmapped" | "renderer_tailnet_first_required";
+  state: "ready" | "files";
   files: {path: string; size_bytes?: number}[];
 };
 

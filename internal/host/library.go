@@ -56,6 +56,7 @@ func libraryHandler(boundary *api.BrowserBoundary, routes, console *router.Route
 	document := boundary.ProtectLibrary(documents, true)
 	rpc := boundary.ProtectLibrary(boundary.LibraryRoutes(routes), false)
 	consoleRPC := boundary.ProtectLibrary(boundary.LibraryConsole(console, nil), false)
+	renderProxy := boundary.LibraryRenderProxy(routes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || r.TLS != nil || !api.DirectLoopback(r) {
 			api.ObserveRejection(r.Context(), "permission_denied", "library_origin_denied", "desktop_library")
@@ -64,6 +65,8 @@ func libraryHandler(boundary *api.BrowserBoundary, routes, console *router.Route
 		}
 		api.SetIngressClass(r.Context(), "desktop_library")
 		switch {
+		case contracts.IsRenderProxyPath(r.URL.EscapedPath()):
+			renderProxy.ServeHTTP(w, r)
 		case isLibraryDocument(r.URL.Path):
 			document.ServeHTTP(w, r)
 		case api.IsLibraryConsole(r.URL.Path):
@@ -110,7 +113,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 			}
 		}
 		if !authenticated {
-			web.LibraryDocument(w, nil, "", returnOrigin)
+			web.LibraryDocument(w, "", returnOrigin)
 			return
 		}
 		query, err := url.ParseQuery(req.URL.RawQuery)
@@ -138,7 +141,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 					http.Redirect(w, req, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
 					return
 				}
-				web.LibraryDocument(w, nil, "", returnOrigin, scopes...)
+				web.LibraryDocument(w, "", returnOrigin, scopes...)
 				return
 			}
 		}
@@ -155,7 +158,7 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 			http.Redirect(w, req, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
 			return
 		}
-		web.LibraryDocument(w, policy.Origins, policy.Key, returnOrigin)
+		web.LibraryDocument(w, policy.Key, returnOrigin)
 	})
 }
 

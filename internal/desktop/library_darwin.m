@@ -18,17 +18,18 @@ static BOOL sameOrigin(NSURL *a, NSURL *b) {
         ((!a.port && !b.port) || [a.port isEqual:b.port]) && !a.user && !a.password;
 }
 
-static BOOL sameDocumentURL(NSURL *a, NSURL *b) {
-    if (!sameOrigin(a, b)) return NO;
-    NSURLComponents *first = [NSURLComponents componentsWithURL:a resolvingAgainstBaseURL:YES];
-    NSURLComponents *second = [NSURLComponents componentsWithURL:b resolvingAgainstBaseURL:YES];
-    first.fragment = nil;
-    second.fragment = nil;
-    return [first.URL isEqual:second.URL];
-}
-
 static BOOL libraryPath(NSURL *url) {
     return [url.path isEqual:GulLibraryView] || [url.path hasPrefix:GulLibraryRoute];
+}
+
+static BOOL renderProxyPath(NSURL *url) {
+    NSString *path = url.path;
+    return [path hasPrefix:@"/r/"] || [path hasPrefix:@"/rd/"] || [path isEqual:@"/__haeryong/loader.js"];
+}
+
+static BOOL aboutNestedURL(NSURL *url) {
+    NSString *abs = url.absoluteString;
+    return [abs isEqual:@"about:blank"] || [abs isEqual:@"about:srcdoc"];
 }
 
 static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
@@ -48,7 +49,6 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
 @property (nonatomic, copy) NSString *grant;
 @property (nonatomic, strong) NSURL *refreshURL;
 @property (nonatomic, strong) NSURL *authorizedRequestURL;
-@property (nonatomic, strong) NSURL *rendererBounceURL;
 @end
 
 @implementation GulLibraryWindow
@@ -62,7 +62,6 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
     [_grant release];
     [_refreshURL release];
     [_authorizedRequestURL release];
-    [_rendererBounceURL release];
     [super dealloc];
 }
 
@@ -102,7 +101,6 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
 - (void)load:(NSURL *)url {
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20];
     [request setValue:self.grant forHTTPHeaderField:GulGrant];
-    self.rendererBounceURL = nil;
     self.authorizedRequestURL = url;
     [self.view loadRequest:request];
 }
@@ -124,7 +122,6 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
     self.grant = nil;
     self.refreshURL = nil;
     self.authorizedRequestURL = nil;
-    self.rendererBounceURL = nil;
     [self.main makeKeyAndOrderFront:nil];
 }
 
@@ -166,18 +163,14 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         return;
     }
     if (!action.targetFrame.isMainFrame) {
-        BOOL shell = sameOrigin(url, self.origin) || sameOrigin(url, self.appOrigin);
-        decision(shell ? WKNavigationActionPolicyCancel : WKNavigationActionPolicyAllow);
-        return;
-    }
-    if (self.rendererBounceURL) {
-        // Only the logical Library route can follow the renderer's top-level
-        // document. Issue a new native request so the grant never rides the hop.
-        BOOL logical = sameOrigin(action.sourceFrame.request.URL, self.rendererBounceURL) &&
-            sameOrigin(url, self.origin) && [url.path hasPrefix:GulLibraryRoute] &&
-            [action.request.HTTPMethod isEqual:@"GET"];
-        decision(WKNavigationActionPolicyCancel);
-        if (logical) [self load:url];
+        if ([action.request valueForHTTPHeaderField:GulGrant] != nil) {
+            decision(WKNavigationActionPolicyCancel);
+            return;
+        }
+        BOOL allowedMethod = [action.request.HTTPMethod isEqual:@"GET"] || [action.request.HTTPMethod isEqual:@"HEAD"];
+        BOOL allowedRenderer = sameOrigin(url, self.origin) && renderProxyPath(url) && allowedMethod;
+        BOOL allowedNested = aboutNestedURL(url) && !sameOrigin(url, self.appOrigin);
+        decision((allowedRenderer || allowedNested) ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
         return;
     }
     if (sameOrigin(url, self.origin) && libraryPath(url) && [action.request.HTTPMethod isEqual:@"GET"]) {
@@ -198,14 +191,7 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         [self.window close];
         return;
     }
-    // A renderer subframe can land its own unprivileged _top document.
-    // The document-start grant and script handlers require the shell origin.
-    BOOL rendererRedirect = action.sourceFrame && !action.sourceFrame.isMainFrame &&
-        sameOrigin(url, action.sourceFrame.request.URL) && [action.request.HTTPMethod isEqual:@"GET"] &&
-        ![action.request valueForHTTPHeaderField:GulGrant] &&
-        ([url.scheme isEqual:@"http"] || [url.scheme isEqual:@"https"]);
-    if (rendererRedirect) self.rendererBounceURL = url;
-    decision(rendererRedirect ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    decision(WKNavigationActionPolicyCancel);
 }
 
 - (void)webView:(WKWebView *)view decidePolicyForNavigationResponse:(WKNavigationResponse *)response
@@ -217,10 +203,7 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
     NSURL *url = response.response.URL;
     NSInteger status = [(NSHTTPURLResponse *)response.response statusCode];
     if (!sameOrigin(url, self.origin) || !libraryPath(url)) {
-        BOOL rendererDocument = status == 200 && [response.response.MIMEType isEqual:@"text/html"] &&
-            sameDocumentURL(url, self.rendererBounceURL);
-        if (!rendererDocument) self.rendererBounceURL = nil;
-        decision(rendererDocument ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
+        decision(WKNavigationResponsePolicyCancel);
         return;
     }
     if (status == 401) {
@@ -240,7 +223,6 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
 
 - (WKWebView *)webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
     forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
-    if (self.rendererBounceURL) return nil;
     NSURL *url = action.request.URL;
     if (sameOrigin(url, self.origin) && libraryPath(url)) {
         [self load:url];

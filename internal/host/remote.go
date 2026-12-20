@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/deployment"
 )
@@ -194,11 +195,14 @@ func protectIngress(localHost, remoteOrigin string, remote *remoteGate, next htt
 		sameOrigin := func(origin string) bool {
 			return len(origins) == 0 || len(origins) == 1 && origins[0] == origin
 		}
+		renderNullOrigin := len(origins) == 1 && origins[0] == "null" &&
+			(r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+			contracts.IsRenderProxyPath(r.URL.EscapedPath())
 		switch {
 		case r.Host == localHost && api.DirectLoopbackTLS(r) && sameOrigin("https://"+localHost):
 			api.SetIngressClass(r.Context(), "local")
 			next.ServeHTTP(w, r)
-		case remote != nil && !remote.disabled && remoteOrigin != "" && r.TLS != nil && r.Host == remoteHost && sameOrigin(remoteOrigin):
+		case remote != nil && !remote.disabled && remoteOrigin != "" && r.TLS != nil && r.Host == remoteHost && (sameOrigin(remoteOrigin) || renderNullOrigin):
 			api.SetIngressClass(r.Context(), "remote")
 			if remote.admission() != nil {
 				deny(http.StatusServiceUnavailable, "unavailable", "tailnet_serve_unavailable", "remote", "tailnet access unavailable; verify Serve and disable Funnel for Gul")

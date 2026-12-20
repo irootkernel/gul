@@ -302,7 +302,11 @@ func consoleReferencePage(doc object, backlink bool, target string) (object, boo
 }
 
 func consoleJob(doc object) object {
-	return scalars(doc, "job_id kind state revision cancel_requested reason updated_at created_at")
+	out := scalars(doc, "job_id kind state revision updated_at created_at")
+	if refs := libraryCorrelationRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
+	return out
 }
 
 func consoleJobValid(doc object) bool {
@@ -312,6 +316,15 @@ func consoleJobValid(doc object) bool {
 
 func consoleJobs(doc object) (object, bool) {
 	out := object{"items": []object{}}
+	if cursor, present := doc["next_cursor"]; present && cursor != nil {
+		text, ok := cursor.(string)
+		if !ok || !ConsoleCursor(text) {
+			return nil, false
+		}
+		out["next_cursor"] = text
+	} else {
+		out["next_cursor"] = nil
+	}
 	key := "items"
 	if _, exists := doc[key]; !exists {
 		key = "jobs"
@@ -338,7 +351,7 @@ func ConsoleProject(operation, target, parent string, doc map[string]any) (json.
 		out, ok = projectLibraryCapabilities(doc)
 		if ok {
 			features := out["features"].(object)
-			for _, key := range strings.Fields("ai provider generation questions scans drafts lifecycle purge management_overlays scheduler renderer source_verification streamed_files byte_ranges resumable_uploads atomic_import backup") {
+			for _, key := range strings.Fields("ai provider generation questions scans lifecycle purge management_overlays scheduler renderer source_verification streamed_files byte_ranges resumable_uploads atomic_import backup") {
 				features[key] = false
 			}
 			out["renderer_unavailable_reason"] = ConsoleRendererReason
@@ -395,6 +408,21 @@ func ConsoleProject(operation, target, parent string, doc map[string]any) (json.
 		out, ok = consoleJobs(doc)
 	case "get-jobs-id", "post-jobs-id-cancel":
 		out, ok = consoleJob(doc), consoleJobValid(doc) && doc["job_id"] == target
+	case "get-drafts-id", "post-drafts-id-publish", "post-drafts-id-reject":
+		out, ok = libraryRecord("draft_id", libraryDraft)(doc)
+		ok = ok && out["draft_id"] == target
+	case "get-drafts", "get-drafts-id-files", "get-drafts-id-history":
+		if project := haeryongLibraryProjections[operation]; project != nil {
+			out, ok = project(doc)
+		}
+		if operation == "get-drafts-id-history" && ok {
+			if rows, _ := out["items"].([]any); ok {
+				for _, row := range rows {
+					item, _ := row.(object)
+					ok = ok && item["draft_id"] == target
+				}
+			}
+		}
 	default:
 		if project := haeryongLibraryProjections[operation]; project != nil {
 			out, ok = project(doc)
@@ -428,7 +456,7 @@ func consoleFields(value any) bool {
 			}
 			text, _ := value.(string)
 			switch key {
-			case "document_id", "latest_version_id", "version_id", "project_id", "base_version_id", "annotation_id", "job_id", "event_id", "edge_id", "purpose_version_id", "last_reviewed_version_id", "continue_review_version_id", "unfiled_project_id":
+			case "document_id", "latest_version_id", "version_id", "project_id", "base_version_id", "draft_id", "annotation_id", "job_id", "event_id", "edge_id", "purpose_version_id", "last_reviewed_version_id", "continue_review_version_id", "unfiled_project_id":
 				if !ConsoleUUID(text) {
 					return false
 				}
@@ -464,7 +492,7 @@ func consoleFields(value any) bool {
 				if _, isText := value.(string); !isText || !ConsoleText(text) {
 					node[key] = nil
 				}
-			case "state", "kind", "status", "reason", "code", "lifecycle", "review_state", "anchor_state", "body_state", "document_purpose", "viewer_profile", "old_state", "new_state", "action", "preview", "required_precondition", "source_basis":
+			case "state", "kind", "status", "reason", "code", "lifecycle", "review_state", "anchor_state", "body_state", "document_purpose", "viewer_profile", "old_state", "new_state", "action", "preview", "required_precondition", "source_basis", "candidate_origin":
 				if !ConsoleToken(text, 96) {
 					return false
 				}

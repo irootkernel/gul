@@ -2,68 +2,56 @@ package contracts
 
 import (
 	"encoding/json"
-	"slices"
 	"testing"
 )
 
-func TestLibraryPolicySelectsVersionAndIngress(t *testing.T) {
-	const version = "10000000-0000-0000-0000-000000000001"
-	const other = "10000000-0000-0000-0000-000000000002"
+func TestLibraryPolicySelectsSingleGatewayUpstreamAndChecksCollisions(t *testing.T) {
 	const shell = "https://gul.fixture.ts.net"
-	const remote = "https://gul.fixture.ts.net:24443"
-	const remoteOther = "https://gul.fixture.ts.net:24444"
-	const local = "http://127.0.0.1:9281"
-	const upstream = "http://127.0.0.1:23001"
-	const upstreamOther = "http://127.0.0.1:23002"
-	makeDescribe := func(locals []string, remotes, upstreams []map[string]string) Describe {
-		raw, _ := json.Marshal(map[string]any{"local": locals, "remote": remotes, "upstream": upstreams})
-		return Describe{InstanceID: "fixture", OriginBindings: raw, ContentOrigins: []string{local, upstream, upstreamOther, remote, remoteOther}}
-	}
-	remotes := []map[string]string{{"version_id": version, "origin": remote}, {"version_id": other, "origin": remoteOther}}
-	upstreams := []map[string]string{{"version_id": version, "origin": upstream}, {"version_id": other, "origin": upstreamOther}}
-	cold := makeDescribe([]string{local}, remotes, upstreams)
-	warm := makeDescribe([]string{local, upstream}, remotes, upstreams)
-	policy := func(desc Describe, shell, id, binding string, desktop bool) LibraryPolicy {
-		t.Helper()
-		got, err := SelectLibraryPolicy(desc, shell, id, binding, nil, desktop)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	first := policy(cold, shell+":443", version, "socket", false)
-	if !slices.Equal(first.Origins, []string{remote}) || first.Block != "" ||
-		first.Key != policy(warm, shell, version, "socket", false).Key ||
-		first.Key == policy(cold, shell, other, "socket", false).Key ||
-		first.Key == policy(cold, shell, version, "new-socket", false).Key {
-		t.Fatalf("unexpected exact remote policy %+v", first)
-	}
-	if got := policy(cold, "https://different.fixture.ts.net", version, "socket", false); !got.OtherHost ||
-		got.Block != RendererRemoteUnmapped || len(got.Origins) != 0 {
-		t.Fatalf("mismatched host %+v", got)
-	}
 	const desktop = "http://127.0.0.1:17425"
-	if got := policy(cold, desktop, version, "socket", true); got.Block != RendererTailnetFirst || len(got.Origins) != 0 {
-		t.Fatalf("cold local policy %+v", got)
+	const upstream = "http://127.0.0.1:23001"
+	bindings, _ := json.Marshal(map[string]any{
+		"local":    []string{upstream},
+		"upstream": []any{},
+		"remote":   []any{},
+	})
+	desc := Describe{
+		InstanceID:     "fixture",
+		ContentOrigins: []string{upstream},
+		OriginBindings: bindings,
 	}
-	if got := policy(warm, desktop, version, "socket", true); !slices.Equal(got.Origins, []string{upstream, local}) || got.Block != "" {
-		t.Fatalf("warm local policy %+v", got)
+	remotePolicy, err := SelectLibraryPolicy(desc, shell+":443", "socket", nil)
+	if err != nil || remotePolicy.Upstream != upstream || remotePolicy.Shell != shell || remotePolicy.Key == "" {
+		t.Fatalf("unexpected remote single-gateway policy: %+v (%v)", remotePolicy, err)
 	}
+	desktopPolicy, err := SelectLibraryPolicy(desc, desktop, "socket", nil)
+	if err != nil || desktopPolicy.Upstream != upstream || desktopPolicy.Shell != desktop || desktopPolicy.Key == remotePolicy.Key {
+		t.Fatalf("unexpected desktop single-gateway policy: %+v (%v)", desktopPolicy, err)
+	}
+	differentSocket, err := SelectLibraryPolicy(desc, shell, "new-socket", nil)
+	if err != nil || differentSocket.Key == remotePolicy.Key {
+		t.Fatalf("binding change did not rotate policy key: %+v (%v)", differentSocket, err)
+	}
+	noBindings := Describe{InstanceID: "fixture", ContentOrigins: []string{upstream}}
+	if got, err := SelectLibraryPolicy(noBindings, shell, "socket", nil); err != nil || got.Upstream != upstream {
+		t.Fatalf("describe without content_origin_bindings failed: %+v (%v)", got, err)
+	}
+
 	for _, test := range []struct {
 		name     string
 		desc     Describe
+		shell    string
 		reserved []string
 	}{
-		{"Gul collision", cold, []string{remote}},
-		{"missing typed policy", Describe{ContentOrigins: cold.ContentOrigins}, nil},
-		{"duplicate flat entry", Describe{InstanceID: "fixture", ContentOrigins: append(slices.Clone(cold.ContentOrigins), remote), OriginBindings: cold.OriginBindings}, nil},
-		{"duplicate upstream", makeDescribe([]string{local}, remotes, append(slices.Clone(upstreams), upstreams[0])), nil},
-		{"missing upstream", makeDescribe([]string{local}, remotes, upstreams[:1]), nil},
-		{"unknown version", makeDescribe([]string{local}, []map[string]string{{"version_id": "version", "origin": remote}}, upstreams), nil},
-		{"invalid port", makeDescribe([]string{"http://127.0.0.1:65536"}, remotes, upstreams), nil},
+		{"Gul collision", desc, shell, []string{upstream}},
+		{"shell collision", desc, upstream, nil},
+		{"empty content origins", Describe{InstanceID: "fixture"}, shell, nil},
+		{"duplicate flat entry", Describe{InstanceID: "fixture", ContentOrigins: []string{upstream, upstream}, OriginBindings: bindings}, shell, nil},
+		{"non-loopback local binding", Describe{InstanceID: "fixture", ContentOrigins: []string{"https://fixture.ts.net:24443"}}, shell, nil},
+		{"invalid port", Describe{InstanceID: "fixture", ContentOrigins: []string{"http://127.0.0.1:65536"}}, shell, nil},
+		{"unknown bindings key", Describe{InstanceID: "fixture", ContentOrigins: []string{upstream}, OriginBindings: json.RawMessage(`{"future":true}`)}, shell, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got, err := SelectLibraryPolicy(test.desc, shell, version, "socket", test.reserved, false); err == nil {
+			if got, err := SelectLibraryPolicy(test.desc, test.shell, "socket", test.reserved); err == nil {
 				t.Fatalf("malformed or colliding policy accepted: %+v", got)
 			}
 		})

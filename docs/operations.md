@@ -150,12 +150,15 @@ shows as incompatible. Saving the K2 pin and restarting the producer, when
 needed, are owner actions. Gul checks the running socket independently of
 Dolgorae.
 
-Use the Haeryong owner's `cli.md` authentication procedure to register the
-shell origins for the chosen profile. Use `http://127.0.0.1:17425` for Gul.app,
-`http://127.0.0.1:17426` for Gul-dev and the configured Tailnet HTTPS origin
-for remote viewers. Keep the Haeryong renderer origins distinct from those
-shell origins. The **Allow remote Haeryong AI** setting is off by default.
-It has no effect on operations that Gul has not separately approved.
+Use the Haeryong owner's CLI (`config` / `shell_origins`) to register the
+shell origins for the chosen profile: `http://127.0.0.1:17425` (`local`) for
+Gul.app, `http://127.0.0.1:17426` (`local`) for Gul-dev, and the configured
+Tailnet `https://` origin (`remote`) for Tailnet viewers. Under I6 v2 (Gate K10
+Branch B), Haeryong serves renderer bytes only on its local listener and Gul
+proxies `/r/{token}/...`, `/rd/{token}/...`, and `/__haeryong/loader.js` on the
+same HTTPS Tailnet port and `http://127.0.0.1:17425` shell origin without
+extra renderer Tailscale Serve mappings. The **Allow remote Haeryong AI**
+setting is off by default and gates remote `post-drafts-id-retry`.
 
 During startup Gul removes the retired `haeryong_owner_pairing` config key.
 For R3-15, authenticate as the Haeryong owner in the original profile, list
@@ -191,36 +194,24 @@ requests go to the original Haeryong job. To save a file from the separate
 viewer, close it and return to the HTTPS Reader. Use another name if the
 destination exists. Tailnet readers continue to use attachment downloads.
 
-### Map a version for Tailnet reading
+### Single-gateway Tailnet and Branch B Desktop rendering
 
-Use the Haeryong owner CLI to configure `network.renderer_mappings`. Each
-entry names the exact version UUID, a renderer HTTPS origin on Gul's Tailnet
-hostname, and its dedicated `http://127.0.0.1:<port>` upstream. Use a different
-HTTPS port from the Gul shell and keep the upstream outside the renderer pool
-and other listeners. Apply shell-origin registry edits separately from the
-mapping plan.
+Configure only the main Gul Tailnet HTTPS Serve target in Tailscale; do not
+add per-version `network.renderer_mappings` or secondary HTTPS renderer ports.
+Register both `http://127.0.0.1:17425` (`scope: "local"`) and the Tailnet
+HTTPS origin (`scope: "remote"`) in Haeryong's `shell_origins` registry with
+`reader_route_template` set to `/cockpit/library/route/{document_id}/{version_id}`
+(or `/cockpit/library/route/w/<workspace>/{document_id}/{version_id}` for
+single-workspace registrations). In a multi-workspace installation, a raw
+unscoped return prompts for workspace selection, and Gul sends the dynamic
+scoped logical URL when the sandboxed renderer connects over
+`LibraryViewerChannel` v3.
 
-Configure Tailscale Serve on the same node to proxy each renderer HTTPS port
-to its exact loopback upstream. Inspect the Serve map and keep Funnel disabled.
-For a fresh mapped version, perform the first Open from the Tailnet Gul shell.
-Gul.app can reuse the upstream after K2 publishes it in Describe's `local`
-set. For a version already opened locally, find its sticky upstream in K2's
-owner records and map to that upstream. A `renderer_bind_conflict` requires
-reconciling the configured mapping with the existing reservation. Leave
-the ledger to Haeryong and confirm the corrected mapping in a fresh Describe.
-
-For a single-workspace registration, set the Tailnet K2 shell
-`reader_route_template` to
-`/cockpit/library/route/w/<workspace>/{document_id}/{version_id}` using the
-actual allowed workspace ID. In a multi-workspace installation, a raw
-unscoped return can prompt for workspace selection. Gul sends the dynamic
-scoped logical URL when the renderer connects to its page channel.
-
-Gul keeps active renderer bindings in memory. After a Gul restart, reload
-the Library viewer and open the document again. A renderer session from
-before the restart cannot resume through Gul. An unresolved Open blocks
-the viewer's Library and Settings links. Sign out to end the principal
-before opening the viewer again.
+Gul keeps active renderer token hashes and leases in memory. After a Gul
+restart, reload the Library viewer and open the version or draft again. An
+unresolved Open enters bounded lease reconciliation (`lostOpenLeaseMs`) without
+synthesizing a sessionless `Close`. Sign out to end the principal before
+reopening if needed.
 
 ## Dolgorae runtime controls
 

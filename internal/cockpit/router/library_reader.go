@@ -25,12 +25,11 @@ type ReaderFile struct {
 }
 
 type ReaderBootstrap struct {
-	Page      string       `json:"page"`
-	State     string       `json:"state"`
-	Files     []ReaderFile `json:"files"`
-	Cursor    string       `json:"next_cursor,omitempty"`
-	Policy    string       `json:"policy_key"`
-	OtherHost bool         `json:"other_host,omitempty"`
+	Page   string       `json:"page"`
+	State  string       `json:"state"`
+	Files  []ReaderFile `json:"files"`
+	Cursor string       `json:"next_cursor,omitempty"`
+	Policy string       `json:"policy_key"`
 }
 
 func readRegularFiles(raw json.RawMessage, out *ReaderBootstrap) bool {
@@ -123,11 +122,11 @@ func (r *Router) LibraryDocumentPolicy(ctx context.Context, access Access, in Re
 	if version["version_id"] != in.Version || version["document_id"] != in.Document {
 		return contracts.LibraryPolicy{}, denied()
 	}
-	return readerPolicy(target.Service, access, in.Version, reserved)
+	return readerPolicy(target.Service, access, reserved)
 }
 
-func readerPolicy(service *serviceclient.Client, access Access, version string, reserved []string) (contracts.LibraryPolicy, *Failure) {
-	policy, err := service.LibraryPolicy(access.ShellOrigin, version, reserved, access.Ingress == DesktopLibrary)
+func readerPolicy(service *serviceclient.Client, access Access, reserved []string) (contracts.LibraryPolicy, *Failure) {
+	policy, err := service.LibraryPolicy(access.ShellOrigin, reserved)
 	if err != nil {
 		return policy, fail(http.StatusBadGateway, "renderer_policy_invalid", contracts.ActionOperatorRepair)
 	}
@@ -149,7 +148,7 @@ func (r *Router) ReadBootstrap(ctx context.Context, access Access, in ReaderRequ
 		return out, failure
 	}
 	defer target.Service.CloseIdleConnections()
-	policy, failure := readerPolicy(target.Service, access, in.Version, reserved)
+	policy, failure := readerPolicy(target.Service, access, reserved)
 	if failure != nil {
 		return out, failure
 	}
@@ -158,19 +157,17 @@ func (r *Router) ReadBootstrap(ctx context.Context, access Access, in ReaderRequ
 	if failure != nil {
 		return out, failure
 	}
-	out.Page, out.State, out.Policy, out.OtherHost = page, policy.Block, policy.Key, policy.OtherHost
-	if out.State == "" {
-		if page != "" && len(policy.Origins) != 0 {
-			out.State = "ready"
-		} else {
-			out.State = "files"
-		}
+	out.Page, out.Policy = page, policy.Key
+	if page != "" && policy.Upstream != "" {
+		out.State = "ready"
+	} else {
+		out.State = "files"
 	}
 	query := map[string]string{}
 	if in.Cursor != "" {
 		query["cursor"] = in.Cursor
 	}
-	if out.State == contracts.RendererTailnetFirst || out.State == "ready" && in.Cursor == "" {
+	if out.State == "ready" && in.Cursor == "" {
 		return out, nil
 	}
 	data, failure := c.readerRead(ctx, identity, "library-files", in.Version, query)

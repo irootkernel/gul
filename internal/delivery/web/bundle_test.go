@@ -193,7 +193,7 @@ func TestBrowserDeliveryHeadersAndHead(t *testing.T) {
 
 func assertSafetyHeaders(t *testing.T, response *httptest.ResponseRecorder) {
 	t.Helper()
-	if response.Header().Get("Cache-Control") != "no-cache" || response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Content-Security-Policy") != "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" {
+	if response.Header().Get("Cache-Control") != "no-cache" || response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Content-Security-Policy") != "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'" {
 		t.Fatalf("response missing browser safety headers: %v", response.Header())
 	}
 }

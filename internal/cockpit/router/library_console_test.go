@@ -93,6 +93,9 @@ func TestConsoleProviderCostHasNoDispatch(t *testing.T) {
 				if _, failure := ParseConsole(in, source); failure == nil || failure.Status != 403 {
 					t.Fatalf("console allowed %s", id)
 				}
+				if id == "post-drafts-id-retry" && (source != Remote || enabled) {
+					continue
+				}
 				if _, failure := r.Invoke(t.Context(), access(source, time.Time{}), Input{Request: Request{Tool: binding.Tool.ID, Operation: id}}); failure == nil || failure.Status != 403 {
 					t.Fatalf("forged Invoke allowed %s", id)
 				}
@@ -101,6 +104,94 @@ func TestConsoleProviderCostHasNoDispatch(t *testing.T) {
 	}
 	if business.Load() != before {
 		t.Fatal("provider dispatch occurred")
+	}
+}
+
+func TestConsoleDraftReadsPublishRejectAndMacOnlyDenials(t *testing.T) {
+	var dispatches atomic.Int32
+	route, _ := consoleTestRouter(t, func(w http.ResponseWriter, req *http.Request) {
+		dispatches.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		draft := fmt.Sprintf(`{"draft_id":%q,"project_id":%q,"document_id":%q,"base_version_id":null,"job_id":%q,"state":"ready","intent":"draft","revision":1,"etag":"\"draft-1\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z","candidate_origin":"local_authoring","title":"Draft Title","default_page":"index.html","failure_reason":"/Users/PRIVATE"}`,
+			consoleID, consoleID2, consoleID, consoleID2)
+		switch req.Method + " " + req.URL.Path {
+		case "GET /api/v1/drafts":
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"items":[%s],"next_cursor":null}}`, draft)
+		case "GET /api/v1/drafts/" + consoleID:
+			w.Header().Set("ETag", `"draft-1"`)
+			fmt.Fprintf(w, `{"request_id":"k10","data":%s}`, draft)
+		case "GET /api/v1/drafts/" + consoleID + "/files":
+			if req.URL.Query().Get("revision") != "1" {
+				t.Errorf("missing revision query: %s", req.URL.RawQuery)
+			}
+			fmt.Fprint(w, `{"request_id":"k10","data":{"items":[{"path":"index.html","kind":"file","byte_size":"12","bytes_sha256":"`+strings.Repeat("a", 64)+`","media_type":"text/html","etag":"\"f1\""}],"next_cursor":null}}`)
+		case "GET /api/v1/drafts/" + consoleID + "/history":
+			fmt.Fprintf(w, `{"request_id":"k10","data":{"items":[{"draft_id":%q,"revision":1,"state":"ready","created_at":"2026-12-01T00:00:00Z","candidate_origin":"local_authoring","title":"Draft Title","default_page":"index.html"}],"next_cursor":null}}`, consoleID)
+		case "POST /api/v1/drafts/" + consoleID + "/reject":
+			if req.Header.Get("If-Match") != `"draft-1"` || req.Header.Get("Idempotency-Key") == "" {
+				t.Errorf("reject headers missing If-Match or Idempotency-Key: %v", req.Header)
+			}
+			w.Header().Set("ETag", `"draft-2"`)
+			fmt.Fprintf(w, `{"request_id":"k10","data":%s}`, strings.ReplaceAll(draft, `"state":"ready"`, `"state":"rejected"`))
+		case "POST /api/v1/drafts/" + consoleID + "/publish":
+			w.Header().Set("ETag", `"draft-2"`)
+			fmt.Fprintf(w, `{"request_id":"k10","data":%s}`, strings.ReplaceAll(draft, `"state":"ready"`, `"state":"published"`))
+		default:
+			t.Errorf("unexpected draft call %s %s", req.Method, req.URL.RequestURI())
+			http.NotFound(w, req)
+		}
+	})
+	for _, ingress := range []Ingress{Desktop, Remote} {
+		idAccess := access(ingress, time.Time{})
+		for _, req := range []ConsoleRequest{
+			{Method: "GET", Path: "/api/v1/drafts"},
+			{Method: "GET", Path: "/api/v1/drafts/" + consoleID},
+			{Method: "GET", Path: "/api/v1/drafts/" + consoleID + "/files?revision=1"},
+			{Method: "GET", Path: "/api/v1/drafts/" + consoleID + "/history"},
+			{Method: "POST", Path: "/api/v1/drafts/" + consoleID + "/reject", Body: json.RawMessage(`{}`),
+				Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`}},
+			{Method: "POST", Path: "/api/v1/drafts/" + consoleID + "/publish", Body: json.RawMessage(`{}`),
+				Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`}},
+		} {
+			res, failure := runConsoleTest(t, route, idAccess, req)
+			if failure != nil {
+				t.Fatalf("%s %s %s failed: %+v", ingress, req.Method, req.Path, failure)
+			}
+			if strings.Contains(string(res.Data), "PRIVATE") || strings.Contains(string(res.Data), "failure_reason") {
+				t.Fatalf("%s %s leaked private fields: %s", ingress, req.Path, res.Data)
+			}
+		}
+		// Reject/Publish require closed {} body and If-Match (never If-None-Match: *).
+		for _, bad := range []ConsoleRequest{
+			{Method: "POST", Path: "/api/v1/drafts/" + consoleID + "/reject", Body: json.RawMessage(`{"extra":true}`),
+				Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`}},
+			{Method: "POST", Path: "/api/v1/drafts/" + consoleID + "/reject", Body: json.RawMessage(`{}`),
+				Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-None-Match": "*"}},
+		} {
+			if _, failure := ParseConsole(bad, ingress); failure == nil || failure.Status != 400 {
+				t.Fatalf("invalid reject request accepted (%s): %+v", ingress, failure)
+			}
+		}
+	}
+	// Mac-local-only routes stay 403 over Remote Console ingress.
+	before := dispatches.Load()
+	for _, macOnly := range []ConsoleRequest{
+		{Method: "PATCH", Path: "/api/v1/drafts/" + consoleID, Body: json.RawMessage(`{"action":"reject"}`),
+			Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey(), "If-Match": `"draft-1"`}},
+		{Method: "POST", Path: "/api/v1/uploads", Body: json.RawMessage(`{}`),
+			Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey()}},
+		{Method: "POST", Path: "/api/v1/imports", Body: json.RawMessage(`{}`),
+			Headers: map[string]string{"Content-Type": "application/json", "Idempotency-Key": newKey()}},
+		{Method: "GET", Path: "/api/v1/configuration"},
+		{Method: "GET", Path: "/api/v1/providers"},
+		{Method: "DELETE", Path: "/api/v1/session"},
+	} {
+		if _, failure := ParseConsole(macOnly, Remote); failure == nil || failure.Status != 403 {
+			t.Fatalf("mac-only %s %s allowed over Remote Console: %+v", macOnly.Method, macOnly.Path, failure)
+		}
+	}
+	if dispatches.Load() != before {
+		t.Fatal("denied mac-only route dispatched upstream")
 	}
 }
 

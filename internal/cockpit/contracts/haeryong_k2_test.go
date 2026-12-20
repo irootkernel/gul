@@ -12,8 +12,11 @@ func TestHaeryongK2ContractAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest, err := ReadManifest(HaeryongManifestBytes(), index)
-	if err != nil || len(manifest.Operations) != 202 || len(index.Operations) != 202 || len(manifest.Errors) != 40 {
-		t.Fatalf("K2 index %d, operations %d, errors %d: %v", len(index.Operations), len(manifest.Operations), len(manifest.Errors), err)
+	if err != nil || len(manifest.Operations) == 0 || len(manifest.Operations) != len(index.Operations) || len(manifest.Errors) == 0 {
+		t.Fatalf("K10 index %d, operations %d, errors %d: %v", len(index.Operations), len(manifest.Operations), len(manifest.Errors), err)
+	}
+	if got := RawDigest(HaeryongSensitivityBytes()); got != HaeryongSensitivityPin {
+		t.Fatalf("sensitivity digest %s, want %s", got, HaeryongSensitivityPin)
 	}
 	operations := make(map[string]ContractOperation, len(index.Operations))
 	for _, row := range index.Operations {
@@ -115,7 +118,19 @@ func TestHaeryongPanelClosedDefinitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if RawDigest(index.Document) != HaeryongSchemaPin || RawDigest(HaeryongManifestBytes()) != HaeryongManifestPin {
+	if RawDigest(index.Document) != HaeryongSchemaPin || RawDigest(HaeryongManifestBytes()) != HaeryongManifestPin ||
+		RawDigest(HaeryongSensitivityBytes()) != HaeryongSensitivityPin {
 		t.Fatal("runtime validation replaced an embedded pin")
+	}
+	const digest64 = "0000000000000000000000000000000000000000000000000000000000000000"
+	draft, err := RequestObject([]byte(fmt.Sprintf(`{"draft_id":%q,"project_id":%q,"document_id":%q,"base_version_id":null,"job_id":%q,"state":"ready","intent":"draft","revision":1,"created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z","payload_sha256":%q,"metadata_sha256":%q,"published_version_id":null,"failure_reason":null,"etag":"\"draft-1\"","title":"Draft title","default_page":"index.html"}`,
+		id, id, id, id, digest64, digest64)))
+	if err != nil || !ValidateHaeryongDefinition("draft_view", draft) {
+		t.Fatalf("K10 draft_view with title and default_page rejected: %v", err)
+	}
+	bootstrap, err := RequestObject([]byte(fmt.Sprintf(`{"version_id":%q,"viewer_profile":"html_js_v1","default_page":"index.html","selected_page":"index.html","requested_page":null,"navigation_path":"index.html","files_url":"/api/v1/versions/%s/files","selected_file_url":null,"delivery":"single_port_opaque_sandbox","renderer_available":true}`,
+		id, id)))
+	if err != nil || !ValidateHaeryongDefinition("render_bootstrap", bootstrap) {
+		t.Fatalf("K10 render_bootstrap with single_port_opaque_sandbox rejected: %v", err)
 	}
 }

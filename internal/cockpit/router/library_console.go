@@ -57,7 +57,13 @@ var consoleRows = []consoleRow{
 	{id: "get-versions-id-reading-position", method: "GET", path: "versions/{id}/reading-position"},
 	{id: "put-versions-id-reading-position", method: "PUT", path: "versions/{id}/reading-position", fields: "page_path page_query page_fragment opened", cas: true},
 	{id: "get-versions-id-page-position", method: "GET", path: "versions/{id}/page-position", query: "page"},
-	{id: "get-jobs", method: "GET", path: "jobs"},
+	{id: "get-drafts", method: "GET", path: "drafts", query: "project_id cursor scan_job_id"},
+	{id: "get-drafts-id", method: "GET", path: "drafts/{id}"},
+	{id: "get-drafts-id-files", method: "GET", path: "drafts/{id}/files", query: "revision cursor"},
+	{id: "get-drafts-id-history", method: "GET", path: "drafts/{id}/history", query: "cursor"},
+	{id: "post-drafts-id-publish", method: "POST", path: "drafts/{id}/publish", cas: true},
+	{id: "post-drafts-id-reject", method: "POST", path: "drafts/{id}/reject", cas: true},
+	{id: "get-jobs", method: "GET", path: "jobs", query: "context_ref"},
 	{id: "get-jobs-id", method: "GET", path: "jobs/{id}"},
 	{id: "post-jobs-id-cancel", method: "POST", path: "jobs/{id}/cancel"},
 	{id: "operation-outcome", method: "GET", path: "operations/{operation_id}"},
@@ -212,8 +218,9 @@ func parseConsole(in ConsoleRequest, ingress Ingress, save bool) (ConsoleCall, *
 		headers.Del("Content-Type")
 		match, none := headers.Get("If-Match"), headers.Get("If-None-Match")
 		if row.cas {
+			allowNoneMatch := row.method != "PATCH" && row.id != "post-drafts-id-publish" && row.id != "post-drafts-id-reject"
 			if len(headers) != 1 || !(contracts.ConsoleETag(match) && none == "" ||
-				row.method != "PATCH" && len(headers.Values("If-Match")) == 0 && none == "*") {
+				allowNoneMatch && len(headers.Values("If-Match")) == 0 && none == "*") {
 				return ConsoleCall{}, invalid()
 			}
 		} else if len(headers) != 0 {
@@ -237,8 +244,17 @@ func validConsoleQuery(row consoleRow, query map[string]string) bool {
 			if !contracts.ConsoleCursor(value) {
 				return false
 			}
-		case "project_id":
+		case "project_id", "scan_job_id":
 			if !contracts.ConsoleUUID(value) {
+				return false
+			}
+		case "revision":
+			n, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || n < 1 || strconv.FormatInt(n, 10) != value {
+				return false
+			}
+		case "context_ref":
+			if value == "" || len(value) > 256 || !contracts.ConsoleToken(strings.ReplaceAll(value, ":", "_"), 256) {
 				return false
 			}
 		case "page", "page_path":
@@ -276,6 +292,8 @@ func validConsoleQuery(row consoleRow, query map[string]string) bool {
 		return query["reference_id"] != ""
 	case "library-search":
 		return query["q"] != ""
+	case "get-drafts-id-files":
+		return query["revision"] != ""
 	default:
 		return true
 	}
@@ -314,7 +332,7 @@ func validConsoleWrite(row consoleRow, body map[string]any) bool {
 			body["context"] == nil && body["context_ref"] == nil && body["body_ref"] == nil &&
 			(row.method == "PATCH" && body["action"] == "edit" || row.method == "POST" && validConsoleLocation(body, true))
 	default:
-		return row.id == "post-jobs-id-cancel"
+		return row.id == "post-jobs-id-cancel" || row.id == "post-drafts-id-publish" || row.id == "post-drafts-id-reject"
 	}
 }
 

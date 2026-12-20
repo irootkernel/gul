@@ -1,23 +1,60 @@
-(() => {
-  const {document: documentId, version, page, shell} = document.body.dataset;
+(async () => {
+  const {document: documentId, version, page, shell, session: sessionId} = document.body.dataset;
   let announcement, binding, port, sequence, hostSequence, logical;
-  const fixture = window.fixture = {messages: [], context: "", refused: false};
+  const fixture = window.fixture = {messages: [], context: "", refused: false, opaqueOrigin: window.origin === "null", nestedReady: false};
   const locationReport = () => ({page_path: page, page_query: location.search.slice(1), page_fragment: location.hash.slice(1)});
-  function announce() {
+  const hex = hash => Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
+
+  async function computeSessionProof() {
+    const m = /^\/rd?\/([^/]+)\//.exec(location.pathname);
+    if (!m) return "";
+    const bytes = new TextEncoder().encode("haeryong.viewer.session.v1:" + m[1]);
+    return hex(await crypto.subtle.digest("SHA-256", bytes));
+  }
+
+  async function hydrateNested() {
+    for (const child of document.querySelectorAll("iframe[src]")) {
+      const raw = child.getAttribute("src");
+      if (!raw || raw.startsWith("data:") || raw.startsWith("javascript:")) continue;
+      const target = new URL(raw, location.href);
+      try {
+        const res = await fetch(target.href, {credentials: "omit"});
+        if (res.ok) {
+          const text = await res.text();
+          const base = `<base href="${target.href.replace(/"/g, "&quot;")}">`;
+          child.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
+          child.removeAttribute("src");
+          child.srcdoc = text.includes("<head>") ? text.replace("<head>", "<head>" + base) : base + text;
+          fixture.nestedReady = true;
+        }
+      } catch {}
+    }
+  }
+
+  async function announce() {
     if (parent === window) return;
     port?.close();
     announcement = crypto.randomUUID();
+    const sessionProof = await computeSessionProof();
     binding = {document_id: documentId, version_id: version, page_path: page, render_instance_id: crypto.randomUUID()};
-    parent.postMessage({type: "viewer.loaded", announcement_id: announcement, ...binding, location: locationReport()}, "*");
+    parent.postMessage({
+      type: "viewer.loaded",
+      announcement_id: announcement,
+      ...binding,
+      ...(sessionId ? {session_id: sessionId} : {}),
+      ...(sessionProof ? {session_proof: sessionProof} : {}),
+      document_loaded: document.readyState === "complete",
+      location: locationReport(),
+    }, "*");
   }
   function send(type, payload, transfer = []) {
     port?.postMessage({protocol_version: "1.0", ...binding, sequence: ++sequence, type, payload}, transfer);
   }
-  const hex = hash => Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
   let pending;
   window.addEventListener("message", event => {
     const message = event.data;
     if (event.source !== parent || event.origin !== shell || message?.type !== "host.connect" ||
+        message.parent_origin !== shell || (sessionId && message.session_id !== sessionId) ||
         message.announcement_id !== announcement || !event.ports[0] ||
         !Object.entries(binding).every(([k, v]) => message.binding?.[k] === v)) return;
     fixture.messages.push(message);
@@ -59,15 +96,19 @@
     send("viewer.ready", {profile: "html_js_v1", ...locationReport()});
   });
   addEventListener("hashchange", () => send("viewer.location", locationReport()));
-  addEventListener("pageshow", event => { if (event.persisted) announce(); });
+  addEventListener("pageshow", event => { if (event.persisted) void announce(); });
   function logicalReturn(event, target) {
-    if (!logical) return;
     event.preventDefault();
-    const url = new URL(event.currentTarget.href);
+    const url = new URL(event.currentTarget.href, location.href);
+    const pagePath = decodeURIComponent(url.pathname.replace(/^\/rd?\/[^/]+\//, ""));
+    if (target === "_blank") {
+      send("reader.open_tab", {page_path: pagePath, page_query: url.search.slice(1), page_fragment: url.hash.slice(1)});
+      return;
+    }
+    if (!logical) return;
     const route = new URL(logical);
-    route.search = new URLSearchParams({page: decodeURIComponent(url.pathname.slice(1)), page_query: url.search.slice(1), page_fragment: url.hash.slice(1)});
-    if (target === "_blank") window.open(route.href, "_blank", "noopener");
-    else window.top.location = route.href;
+    route.search = new URLSearchParams({page: pagePath, page_query: url.search.slice(1), page_fragment: url.hash.slice(1)});
+    window.top.location = route.href;
   }
   document.getElementById("blank").onclick = event => logicalReturn(event, "_blank");
   document.getElementById("top").onclick = event => {
@@ -85,5 +126,6 @@
     } catch { fixture.refused = true; }
     send("native.call", {method: "Gul.Settings"});
   };
-  announce();
+  await hydrateNested();
+  await announce();
 })();

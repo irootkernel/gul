@@ -141,6 +141,7 @@ their original selections.
 | ADR-0058 | Adopt the Aquarium cockpit | Accepted in E18-T1 | None |
 | ADR-0059 | Adopt single-gateway overhaul diagnostics, settings validation, and 1:1 error correlation | Accepted in E34-T1 | None |
 | ADR-0060 | Adopt single-app responsive navigation shell, `@layer` CSS, canonical breakpoints, and shared UI primitives | Accepted in E34-T2 | None |
+| ADR-0061 | Adopt Gate K10 Branch B single-gateway opaque-sandbox proxy, remote Draft controls, and ViewerChannel v3 | Accepted in E34-T4 | None |
 
 ## 3. Retained decisions
 
@@ -1397,3 +1398,43 @@ scoped until `E34-T5` retires it.
 (`1280x900`, `1440x900`) share one predictable cascade, keyboard model, and
 primitive library so `E34-T3` can migrate all 8 non-Haeryong tool views and
 Settings sub-tabs onto a uniform foundation.
+
+### ADR-0061: Adopt Gate K10 Branch B single-gateway opaque-sandbox proxy, remote Draft controls, and ViewerChannel v3
+
+**Status:** Accepted in E34-T4
+
+**Context:** Haeryong Gate K10 (`EPIC-018`) retired cross-origin multi-port
+render delivery (`/__haeryong/handoff`, `renderer_mappings`, per-origin bindings)
+in favor of single-port opaque-sandbox rendering (`/r/{token}/...`,
+`/rd/{token}/...`, `/__haeryong/loader.js`) where upstream Haeryong serves
+renderer assets from loopback (`http://127.0.0.1:<port>`) and expects Gul's
+gateway to proxy capability-token routes without leaking cookies, grants, or
+forged `Aquarium-*` headers. Under D54–D55 (`I6 v2`), desktop shells must also
+isolate the Haeryong viewer from sibling shell storage while satisfying
+Haeryong's strict `http://127.0.0.1:<port>` canonical shell origin rule, and
+remote browsers gain Draft inspection, `publish`/`reject`, and §11
+sensitivity-filtered console views.
+
+**Decision:** Implement Gate K10 **Branch B**: serve Gul's gateway renderer
+proxy (`LibraryRenderProxy` in `internal/delivery/api/library_proxy.go`) on
+both the verified HTTPS listener and a dedicated desktop Library loopback origin
+(`http://127.0.0.1:17425`), enforce `frame-src 'self'` with strict
+`Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups;
+frame-ancestors 'self'`, verify live UDS peer UID, registration/instance
+binding, and session ownership over UDS before dialing Haeryong's
+UDS-attested `127.0.0.1` content listener, strip inbound credentials and block
+upstream redirects, and restrict macOS `WKWebView`
+subframes (`internal/desktop/library_darwin.m`) to `/r/`, `/rd/`, and
+`/__haeryong/loader.js` on `self.origin` (plus `about:blank`/`about:srcdoc`)
+while stripping `X-Gul-Library-Grant` from subframe requests. Upgrade
+`LibraryViewerChannel` (`frontend/src/library-viewer.ts`) to v3 (`"null"` origin
+with exact `frameWindow` matching, cryptographic `session_proof`, one-time
+announcement replay defense, `N1` nested iframe support, and all five
+`RenderSessionLease` recovery cases) and admit remote Draft reading, file
+downloads (`get-drafts-id-file`), and `publish`/`reject` while blocking Mac-local
+mutations with `403`.
+
+**Consequences:** Both remote Tailscale Serve and macOS Wails desktop views
+render published and draft Haeryong artifacts inside opaque sandboxes with zero
+cookie or grant exposure to renderer scripts, setting the clean platform boundary
+for `E34-T5` to retire `frontend/vendor/haeryong-k2/`.

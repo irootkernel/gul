@@ -188,19 +188,19 @@ func TestLibraryHostRenderLifecycle(t *testing.T) {
 				return raw, res.Header
 			}
 			_, headers := call("GET", fixtureLibraryView, "", 200)
-			if !strings.Contains(headers.Get("Content-Security-Policy"), renderer) || f.producer.Counts().Opens != 0 {
+			if !strings.Contains(headers.Get("Content-Security-Policy"), "frame-src 'self'") || f.producer.Counts().Opens != 0 {
 				t.Fatal("document policy or passive Open")
 			}
 			payload := f.openPayload(t)
 			f.producer.RotateOrigins()
 			call("POST", api.LibraryPrefix+"Open", payload, 409)
 			_, headers = call("GET", fixtureLibraryView, "", 200)
-			if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, alternateRenderer) || strings.Contains(csp, renderer) || f.producer.Counts().Opens != 0 {
-				t.Fatal("document survived with stale renderer CSP or preopened a session")
+			if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self'") || f.producer.Counts().Opens != 0 {
+				t.Fatal("document lost single-gateway CSP or preopened a session")
 			}
 			raw, headers := call("POST", api.LibraryPrefix+"Open", f.openPayload(t), 201)
 			var opened router.RenderSession
-			if json.Unmarshal(raw, &opened) != nil || opened.Session == "" || opened.Handoff.Secret == "" ||
+			if json.Unmarshal(raw, &opened) != nil || opened.Session == "" || opened.EntryURL == "" || opened.SessionProof == "" ||
 				headers.Get("Cache-Control") != "no-store" || strings.Contains(string(raw), "producer_only") {
 				t.Fatal("Open did not emit the typed no-store DTO")
 			}
@@ -596,6 +596,9 @@ func TestLibraryHostContextStreamingBackpressureAndClose(t *testing.T) {
 	checkHandle(false)
 	oldBusiness := f.producer.Counts().Business
 	call("Context", proof, http.StatusForbidden)
+	// Allow the 2/s session mutation budget to refill after ContextStage #1 so
+	// the closed-session check tests router 403 rather than rate limiting.
+	time.Sleep(600 * time.Millisecond)
 	response, err := stage(bytes.NewReader(payload[:2]))
 	if err != nil {
 		t.Fatal(err)
@@ -643,5 +646,86 @@ func TestLibraryHostConsoleLoopback(t *testing.T) {
 		Key: "10000000-0000-0000-0000-000000000001", IfNoneMatch: "*"}, 200)
 	if f.producer.Counts().PositionWrites != before.PositionWrites+1 {
 		t.Fatal("typed save missed producer")
+	}
+}
+
+func TestLibraryHostProxyUsesPrincipalOwnershipWithoutAuthCookie(t *testing.T) {
+	f := startLibraryFixture(t, false, nil)
+	contentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.Header.Get(api.LibraryGrantHeader) != "" {
+			http.Error(w, "leaked credentials", http.StatusBadRequest)
+			return
+		}
+		if r.Header.Get("Aquarium-Origin") != "local" || r.Header.Get("Aquarium-Shell-Origin") != f.host.LibraryOrigin() {
+			http.Error(w, "missing aquarium origin", http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/__haeryong/loader.js" {
+			w.Header().Set("Content-Type", "application/javascript")
+			_, _ = io.WriteString(w, "/* loader */")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<html>fixture page</html>")
+	}))
+	defer contentSrv.Close()
+	f.producer.Wire(f.host.LibraryOrigin(), "", [2]string{contentSrv.URL, ""}, [2]string{contentSrv.URL, ""})
+
+	sandboxClient := &http.Client{Timeout: 5 * time.Second}
+	fetchSandbox := func(targetURL string) (int, http.Header) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, targetURL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", "null")
+		req.Header.Set("Sec-Fetch-Dest", "iframe")
+		resp, err := sandboxClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		return resp.StatusCode, resp.Header
+	}
+
+	// Prior to Open, unauthenticated /__haeryong/loader.js must fail closed (403).
+	if status, _ := fetchSandbox(f.host.LibraryOrigin() + "/__haeryong/loader.js"); status != http.StatusForbidden {
+		t.Fatalf("tokenless loader authorized before open: status=%d", status)
+	}
+
+	res, err := f.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Open", f.openPayload(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("open status=%d err=%v body=%s", res.StatusCode, err, raw)
+	}
+	var opened router.RenderSession
+	if err := json.Unmarshal(raw, &opened); err != nil || opened.ContentBaseURL == "" {
+		t.Fatalf("decode open: %v body=%s", err, raw)
+	}
+
+	// Unauthenticated iframe subrequests on the real Host (no cookies or
+	// X-Gul-Library-Grant) must still resolve UDS binding & principal ownership.
+	if status, hdr := fetchSandbox(f.host.LibraryOrigin() + opened.EntryURL); status != http.StatusOK ||
+		hdr.Get("Access-Control-Allow-Origin") != "*" || !strings.Contains(hdr.Get("Content-Security-Policy"), "sandbox ") {
+		t.Fatalf("real-host render proxy failed: status=%d headers=%v", status, hdr)
+	}
+	if status, _ := fetchSandbox(f.host.LibraryOrigin() + "/__haeryong/loader.js"); status != http.StatusOK {
+		t.Fatalf("real-host loader proxy failed: status=%d", status)
+	}
+
+	// Revoking the owning Gul session immediately invalidates proxy and loader ownership.
+	if err := f.host.Boundary.Sessions.Revoke(t.Context(), f.session.Token); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := fetchSandbox(f.host.LibraryOrigin() + opened.EntryURL); status != http.StatusForbidden {
+		t.Fatalf("revoked session still authorized proxy: status=%d", status)
+	}
+	if status, _ := fetchSandbox(f.host.LibraryOrigin() + "/__haeryong/loader.js"); status != http.StatusForbidden {
+		t.Fatalf("revoked session still authorized loader: status=%d", status)
 	}
 }

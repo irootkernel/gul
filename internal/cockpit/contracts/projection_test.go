@@ -488,6 +488,55 @@ func TestHaeryongLibraryRejectsStructuredHostPaths(t *testing.T) {
 	}
 }
 
+func TestHaeryongK10DraftProjectionsStripSensitiveFields(t *testing.T) {
+	const id = "10000000-0000-0000-0000-000000000001"
+	const id2 = "10000000-0000-0000-0000-000000000002"
+	draftRaw := `{"draft_id":"` + id + `","project_id":"` + id2 + `","document_id":"` + id + `","base_version_id":"` + id2 + `","job_id":"` + id2 + `","state":"ready","intent":"draft","revision":2,"etag":"\"draft-2\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:01:00Z","candidate_origin":"owner_replacement","title":"Safe /Users/PRIVATE_TITLE","default_page":"index.html","payload_sha256":"` + strings.Repeat("a", 64) + `","failure_reason":"/Volumes/PRIVATE_REASON","generation_link":{"finding_id":"f"}}`
+	for _, op := range []string{"get-drafts-id", "post-drafts-id-reject", "post-drafts-id-publish"} {
+		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: op, Profile: ProfileHaeryong, Schemas: []string{HaeryongLibrarySchema}, Remote: true}
+		read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: []byte(`{"data":` + draftRaw + `,"request_id":"k10"}`)})
+		if err != nil {
+			t.Fatalf("%s decode: %v", op, err)
+		}
+		out, err := ProjectHaeryongLibrary(read)
+		if err != nil {
+			t.Fatalf("%s project: %v", op, err)
+		}
+		text := string(out)
+		for _, forbidden := range []string{"PRIVATE", "job_id", "intent", "payload_sha256", "failure_reason", "generation_link"} {
+			if strings.Contains(text, forbidden) {
+				t.Fatalf("%s leaked %q in %s", op, forbidden, text)
+			}
+		}
+		for _, required := range []string{`"draft_id"`, `"candidate_origin":"owner_replacement"`, `"default_page":"index.html"`} {
+			if !strings.Contains(text, required) {
+				t.Fatalf("%s omitted %s in %s", op, required, text)
+			}
+		}
+	}
+	consoleOut, err := ConsoleProject("get-drafts-id-history", id, "", object{
+		"next_cursor": nil,
+		"items": []any{object{
+			"draft_id": id, "revision": json.Number("1"), "state": "ready", "created_at": "2026-12-01T00:00:00Z",
+			"candidate_origin": "local_authoring", "title": "Clean draft title", "default_page": "index.html",
+			"failure_reason": "/Users/PRIVATE", "job_id": id2,
+		}},
+	})
+	if err != nil || strings.Contains(string(consoleOut), "PRIVATE") || strings.Contains(string(consoleOut), "job_id") ||
+		!strings.Contains(string(consoleOut), `"title":"Clean draft title"`) {
+		t.Fatalf("draft history console projection: %s (%v)", consoleOut, err)
+	}
+	jobOut, err := ConsoleProject("get-jobs-id", id, "", object{
+		"job_id": id, "kind": "generation", "state": "running", "revision": json.Number("3"),
+		"cancel_requested": true, "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:05Z",
+		"reason": "/Users/PRIVATE",
+	})
+	if err != nil || strings.Contains(string(jobOut), "cancel_requested") || strings.Contains(string(jobOut), "PRIVATE") ||
+		!strings.Contains(string(jobOut), `"job_id":"`+id+`"`) {
+		t.Fatalf("job console projection failed sensitivity allowlist: %s (%v)", jobOut, err)
+	}
+}
+
 func TestPodwayRemoteReadAllowlists(t *testing.T) {
 	for _, tc := range []struct{ id, schema, fields, keep string }{
 		{"status --compact", podwayStatusV1, `"cursor":{"session":"session","attempt":{"node":"step","value":"CANARY","scope":{"kind":"base","root":"CANARY"}}},"items":[{"item":"safe","value":"CANARY"}]`, `"scope":{"kind":"base"}`},

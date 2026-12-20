@@ -35,9 +35,15 @@ func HaeryongLibraryPolicies() map[string]Policy {
 		policy := Policy{RemoteClass: "read", QueryFields: read.Query, ResponseSchemas: []string{contracts.HaeryongLibrarySchema}}
 		if read.File {
 			policy.DownloadName = "library-file"
+			if read.ID == "get-drafts-id-file" {
+				policy.DownloadName = "draft-file"
+			}
 		}
 		policies[read.ID] = policy
 	}
+	policies["post-drafts-id-publish"] = Policy{RemoteClass: "action", Requires: "features.drafts", ResponseSchemas: []string{contracts.HaeryongLibrarySchema}}
+	policies["post-drafts-id-reject"] = Policy{RemoteClass: "action", Requires: "features.drafts", ResponseSchemas: []string{contracts.HaeryongLibrarySchema}}
+	policies["post-drafts-id-retry"] = Policy{RemoteClass: "action", Requires: "features.ai", ResponseSchemas: []string{contracts.HaeryongLibrarySchema}}
 	policies["get-configuration"] = Policy{ResponseSchemas: []string{"haeryong.configuration/v1"}}
 	policies["head-configuration"] = Policy{}
 	policies["upload-entry-put"] = Policy{QueryFields: []string{"path", "kind"}, ResponseSchemas: []string{"haeryong.upload-entry/v1"}}
@@ -54,7 +60,8 @@ func (c invocation) checkLibraryOperation(op contracts.Operation, policy Policy,
 	return c.isLibraryRead(op, policy) && op.Path == expected.Path && op.Method == expected.Method &&
 		op.Body == "none" && op.Response == expected.Response && !op.PrincipalBound && op.Confirm == nil &&
 		(op.Idempotency == "" || op.Idempotency == "natural") &&
-		len(op.Effects) == 0 && len(op.Preconditions) == 0
+		len(op.Effects) == 0 && len(op.Preconditions) == 0 &&
+		(read.ID != "get-drafts-id-files" || read.ValidArguments(map[string]string{"id": "10000000-0000-0000-0000-000000000001"}, map[string]string{"revision": "1"}))
 }
 
 func (c invocation) libraryCapabilities() *LibraryCapabilities {

@@ -561,11 +561,6 @@ func haeryongMappingSmoke(t *testing.T, ctx context.Context, command func(...str
 		"reader_route_template": "/cockpit/library/route/{document_id}/{version_id}"}}}); err != nil {
 		t.Log(err)
 	}
-	if err := apply("renderer-mapping", map[string]any{"network": map[string]any{"renderer_mappings": []map[string]any{{
-		"version_id": version, "origin": remote, "upstream": upstream, "reassignable": false,
-	}}}}); err != nil {
-		t.Fatalf("live K2 renderer mapping failed: %v", err)
-	}
 	var client *serviceclient.Client
 	for {
 		var err error
@@ -575,29 +570,22 @@ func haeryongMappingSmoke(t *testing.T, ctx context.Context, command func(...str
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("reconnect to owned profile after mapping apply: %v", err)
+			t.Fatalf("reconnect to owned profile after shell-origin apply: %v", err)
 		case <-time.After(25 * time.Millisecond):
 		}
 	}
 	defer client.CloseIdleConnections()
-	policy, err := client.LibraryPolicy(shell, version, nil, false)
-	if err != nil || !slices.Equal(policy.Origins, []string{remote}) {
-		t.Fatalf("mapped Tailnet policy: %+v (%v)", policy, err)
+	policy, err := client.LibraryPolicy(shell, nil)
+	if err != nil || policy.Shell != shell || !contracts.DesktopLibraryOrigin(policy.Upstream) {
+		t.Fatalf("remote single-gateway policy: %+v (%v)", policy, err)
 	}
-	for _, test := range []struct {
-		shell, version, block string
-		local                 bool
-	}{
-		{"https://different.ts.net", version, contracts.RendererRemoteUnmapped, false},
-		{shell, uuid.NewString(), contracts.RendererRemoteUnmapped, false},
-		{"http://127.0.0.1:17425", version, contracts.RendererTailnetFirst, true},
-	} {
-		policy, err := client.LibraryPolicy(test.shell, test.version, nil, test.local)
-		if err != nil || len(policy.Origins) != 0 || policy.Block != test.block {
-			t.Fatalf("expected %s: %+v (%v)", test.block, policy, err)
-		}
+	localPolicy, err := client.LibraryPolicy("http://127.0.0.1:17425", nil)
+	if err != nil || localPolicy.Upstream != policy.Upstream || localPolicy.Key == policy.Key {
+		t.Fatalf("local single-gateway policy: %+v (%v)", localPolicy, err)
 	}
-	t.Log("mapping-only owner plan/apply and fresh typed Describe passed")
+	_ = remote
+	_ = upstream
+	t.Log("shell-origin plan/apply and single-gateway Describe passed")
 }
 
 func originStateMetadata(t *testing.T, path string) map[string]string {

@@ -493,9 +493,9 @@ func safeConfigurationImpact(value any, path string) bool {
 		parts := strings.SplitN(path, "/", 4)
 		if len(parts) == 4 && parts[0] == "" && (parts[2] == "before" || parts[2] == "after") {
 			switch parts[1] + "/" + parts[3] {
-			case "exposure/management_origin", "exposure/renderer_mappings/origin":
+			case "exposure/management_origin":
 				return strings.HasPrefix(v, "https://") && contracts.ValidLibraryOrigin(v)
-			case "exposure/configured_local_endpoint", "exposure/local_forwarding_endpoint", "exposure/renderer_mappings/upstream":
+			case "exposure/configured_local_endpoint", "exposure/local_forwarding_endpoint":
 				return configurationLoopbackOrigin(v)
 			case "shell_origins/origin":
 				return contracts.ValidLibraryOrigin(v)

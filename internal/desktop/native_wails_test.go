@@ -185,36 +185,41 @@ func nativeWailsProbe(t *testing.T) {
 	rendered := make(chan struct{}, 1)
 	libraryDone, rendererSeen := make(chan struct{}, 1), make(chan struct{}, 1)
 	grant := auth.NewSecret()
+	const renderPrefix = "/r/0123456789abcdef0123456789abcdef/"
 	var documents, positionReads, positionWrites, rawReturns atomic.Int32
 	var revoked atomic.Bool
-	renderer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(api.LibraryGrantHeader) != "" || r.Header.Get("Cookie") != "" {
-			t.Error("renderer received a Library grant or cookie")
-		}
-		if r.Method == http.MethodPost && r.URL.Path == "/renderer-seen" {
-			body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 64))
-			if string(body) != "isolated" {
-				t.Error("renderer received native bootstrap data")
-			}
-			select {
-			case rendererSeen <- struct{}{}:
-			default:
-			}
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, `<!doctype html><script>
-let denied = false;
-try { void parent.document.body; } catch { denied = true; }
-const isolated = denied && !window.__GUL_LIBRARY_BOOTSTRAP__ && !window.__GUL_NATIVE_BOOTSTRAP__;
-window.webkit?.messageHandlers?.gulLibraryShell?.postMessage("logout");
-fetch("/renderer-seen", {method:"POST",body:isolated ? "isolated" : "exposed"});
-</script>`)
-	}))
-	defer renderer.Close()
 	library := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if strings.HasPrefix(r.URL.Path, renderPrefix) {
+			if r.Header.Get(api.LibraryGrantHeader) != "" || r.Header.Get("Cookie") != "" {
+				t.Error("renderer received a Library grant or cookie")
+			}
+			if r.Method == http.MethodPost && r.URL.Path == renderPrefix+"renderer-seen" {
+				body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 64))
+				if string(body) != "isolated" {
+					t.Error("renderer received native bootstrap data")
+				}
+				if r.Header.Get("Origin") == "null" {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+				}
+				select {
+				case rendererSeen <- struct{}{}:
+				default:
+				}
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, `<!doctype html><script>
+let denied = false;
+try { void parent.document.body; } catch { denied = true; }
+const isolated = denied && window.origin === "null" && !window.__GUL_LIBRARY_BOOTSTRAP__ && !window.__GUL_NATIVE_BOOTSTRAP__;
+window.webkit?.messageHandlers?.gulLibraryShell?.postMessage("logout");
+fetch("renderer-seen", {method:"POST",body:isolated ? "isolated" : "exposed"});
+</script>`)
+			return
+		}
 		if r.Header.Get(api.LibraryGrantHeader) != grant || revoked.Load() {
 			http.Error(w, "grant unavailable", http.StatusUnauthorized)
 			return
@@ -226,7 +231,7 @@ fetch("/renderer-seen", {method:"POST",body:isolated ? "isolated" : "exposed"});
 		case contracts.LibraryViewPath:
 			documents.Add(1)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = fmt.Fprintf(w, `<!doctype html><iframe src=%q></iframe><script>
+			_, _ = fmt.Fprintf(w, `<!doctype html><iframe sandbox="allow-scripts allow-forms allow-popups" src=%q></iframe><script>
 const grant=window.__GUL_LIBRARY_BOOTSTRAP__;
 delete window.__GUL_LIBRARY_BOOTSTRAP__;
 addEventListener("load", () => {
@@ -244,7 +249,7 @@ addEventListener("load", () => {
       else window.location.reload();
     });
 }, {once:true});
-</script>`, renderer.URL)
+</script>`, renderPrefix+"index.html")
 		case api.LibraryPrefix + "ReadPagePosition", api.LibraryPrefix + "SavePagePosition":
 			if r.Method != http.MethodPost || r.Header.Get("Origin") != "http://"+r.Host {
 				http.Error(w, "position ingress", http.StatusForbidden)

@@ -329,8 +329,28 @@ export function libraryNativeAction(action: "refresh" | "logout") {
   window.webkit?.messageHandlers?.gulLibraryShell?.postMessage(action);
 }
 
-export function connectLibraryFrame(frame: Window, origin: string, announcement_id: string, binding: object, port: MessagePort) {
-  frame.postMessage({type: "host.connect", announcement_id, binding}, origin, [port]);
+export function connectLibraryFrame(
+  frame: Window,
+  targetOrigin: string,
+  announcement_id: string,
+  binding: object,
+  port: MessagePort,
+  parent_origin?: string,
+  session_id?: string,
+  generation?: number,
+) {
+  frame.postMessage(
+    {
+      type: "host.connect",
+      announcement_id,
+      binding,
+      ...(parent_origin !== undefined ? {parent_origin} : {}),
+      ...(session_id !== undefined ? {session_id} : {}),
+      ...(generation !== undefined ? {generation} : {}),
+    },
+    targetOrigin,
+    [port],
+  );
 }
 
 export function sendLibraryFrameEvent(port: MessagePort, event: object) {

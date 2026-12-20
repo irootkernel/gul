@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 func TestPrincipalCleanupIdempotencyModes(t *testing.T) {
@@ -102,5 +103,26 @@ func TestPrincipalCleanupRejectionPolicy(t *testing.T) {
 				t.Fatalf("cleanup result = %q, %v, want %q, retry %v", reason, err, tc.reason, tc.retry)
 			}
 		})
+	}
+}
+
+func TestPrincipalEndOmitsAquariumOriginRemote(t *testing.T) {
+	var seenOrigin []string
+	client := &Client{
+		tool:   domain.ToolHaeryong,
+		origin: "http://127.0.0.1",
+		operations: map[string]contracts.Operation{
+			"render-principal-end": {ID: "render-principal-end", Method: http.MethodPost, Path: HaeryongPrincipalEndPath, PrincipalEnd: true, Idempotency: "natural"},
+		},
+		http: &http.Client{Transport: fixtureTransport{handler: func(w http.ResponseWriter, r *http.Request) {
+			seenOrigin = r.Header.Values("Aquarium-Origin")
+			w.WriteHeader(http.StatusNoContent)
+		}}},
+	}
+	if reason, err := client.CleanupPrincipal(t.Context(), "render-principal-end", "gul-session:fixture", "", "", uuid.Nil); err != nil || reason != "" {
+		t.Fatalf("principal-end cleanup failed: %q %v", reason, err)
+	}
+	if len(seenOrigin) != 0 {
+		t.Fatalf("principal-end emitted Aquarium-Origin=%v, want omitted", seenOrigin)
 	}
 }

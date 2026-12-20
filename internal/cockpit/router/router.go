@@ -102,6 +102,9 @@ type Failure struct {
 	Error                 contracts.RemoteError
 	Header                http.Header
 	OpenNotDispatched     bool
+	OriginalOpenFailed    bool
+	RecoveredSession      string
+	LeaseExpiresAt        string
 	contractMismatch      bool
 	rendererRemoteIngress bool
 }
@@ -197,6 +200,7 @@ type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, re
 
 type Router struct {
 	resolve              Resolver
+	resolveRenderProxy   func(ctx context.Context, subjectID, principalRef, workspace string, remote bool) (Target, error)
 	usageSnapshot        Resolver
 	now                  func() time.Time
 	worktree             ResolveWorktree
@@ -205,6 +209,8 @@ type Router struct {
 	contexts             map[string]stagedContext
 	renderLeases         map[renderContextKey]time.Time
 	renderBindings       map[renderContextKey]*renderBinding
+	renderTokens         map[string]*renderTokenBinding
+	renderOpenKeys       map[renderOpenKey]renderOpenRecord
 	renderOpening        int
 	mu                   sync.Mutex
 	confirmations        map[string]confirmation
@@ -219,7 +225,17 @@ type Router struct {
 
 func New(resolve Resolver) *Router {
 	return &Router{resolve: resolve, now: time.Now, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext),
-		renderLeases: make(map[renderContextKey]time.Time), archivePages: domain.NewPageTokens(), haepariPages: domain.NewPageTokens()}
+		renderLeases: make(map[renderContextKey]time.Time), renderTokens: make(map[string]*renderTokenBinding),
+		renderOpenKeys: make(map[renderOpenKey]renderOpenRecord),
+		archivePages:   domain.NewPageTokens(), haepariPages: domain.NewPageTokens()}
+}
+
+// WithRenderProxyResolver configures the unauthenticated proxy resolver used by
+// AuthorizeRenderProxy and ResolveRenderLoader when verifying live Haeryong
+// bindings without a user cookie or desktop Library grant on iframe subrequests.
+func (r *Router) WithRenderProxyResolver(fn func(ctx context.Context, subjectID, principalRef, workspace string, remote bool) (Target, error)) *Router {
+	r.resolveRenderProxy = fn
+	return r
 }
 
 // ConfigureUsage is called before serving requests. The snapshot resolver
@@ -534,7 +550,11 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 	op, found := c.target.Service.Operation(id)
 	policy, bound := c.target.Policies[id]
 	if c.target.Registration.ID == domain.ToolHaeryong &&
-		slices.Contains([]string{serviceclient.RenderOpenPath, serviceclient.RenderRenewPath, serviceclient.RenderClosePath, "/api/v1/contexts", "/api/v1/contexts/{id}"}, op.Path) {
+		slices.Contains([]string{
+			serviceclient.RenderOpenPath, serviceclient.RenderRenewPath, serviceclient.RenderClosePath,
+			serviceclient.DraftRenderOpenPath, serviceclient.DraftRenderRenewPath, serviceclient.DraftRenderClosePath,
+			"/api/v1/contexts", "/api/v1/contexts/{id}",
+		}, op.Path) {
 		return op, policy, denied()
 	}
 	if c.target.Registration.ID == domain.ToolHaeryong && (op.Path == "/api/v1/configuration" || op.Class == "admin_config") && c.access.Ingress != Desktop {
@@ -545,7 +565,7 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 		return op, policy, denied()
 	}
 	if read, library := serviceclient.HaeryongLibraryReadByID(id); c.target.Registration.ID == domain.ToolHaeryong &&
-		library && !c.checkLibraryOperation(op, policy, read) {
+		library && c.purpose != libraryPanel && !c.checkLibraryOperation(op, policy, read) {
 		return op, policy, denied()
 	}
 	if (op.Requires != "" && !c.target.Service.HasCapability(op.Requires)) ||
@@ -569,7 +589,7 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 		}
 	}
 	if c.access.Ingress == Remote && (c.target.Registration.ID == domain.ToolHaeryong &&
-		(op.Response == "stream" && op.ID != "library-file" ||
+		(op.Response == "stream" && op.ID != "library-file" && op.ID != "get-drafts-id-file" ||
 			op.Path == "/api/v1/configuration" ||
 			op.Cost == "provider" && (op.Requires != "features.ai" || c.purpose != invoke ||
 				c.target.RemoteAIEnabled == nil || !c.target.RemoteAIEnabled())) ||
@@ -606,7 +626,7 @@ func (c invocation) haeryongContent(op contracts.Operation) haeryongContent {
 	switch {
 	case op.Method == http.MethodPut && op.Path == "/api/v1/uploads/{id}/entries":
 		return haeryongChunk
-	case op.Method == http.MethodGet && op.Path == "/api/v1/versions/{id}/file":
+	case op.Method == http.MethodGet && (op.Path == "/api/v1/versions/{id}/file" || op.Path == "/api/v1/drafts/{id}/file"):
 		return haeryongFile
 	}
 	return 0

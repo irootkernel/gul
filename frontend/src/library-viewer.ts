@@ -1,7 +1,61 @@
 import {connectLibraryFrame, sendLibraryFrameEvent, type LibraryRequest} from "./platform/library-transport";
 import {libraryPage, consolePage, consolePageQuery, consoleFragment, type LibraryLocation, type LibrarySelection} from "./read-router";
 
-export const librarySandbox = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation";
+export const librarySandbox = "allow-scripts allow-forms allow-popups";
+export const lostOpenLeaseMs = 30 * 60 * 1000;
+
+export function containsCapabilityToken(value: string, activeToken?: string): boolean {
+  const candidates = [value];
+  for (let i = 0; i < 2; i++) {
+    const prev = candidates[candidates.length - 1]!;
+    try {
+      const next = decodeURIComponent(prev);
+      if (next === prev) break;
+      candidates.push(next);
+    } catch {
+      break;
+    }
+  }
+  return candidates.some(candidate =>
+    Boolean(activeToken && activeToken.length > 0 && candidate.includes(activeToken)) ||
+    /(?:^|[/?#&=])rd?\/[A-Za-z0-9_-]{16,128}(?:[/?#&=]|$)/i.test(candidate));
+}
+
+export type RenderLeaseRecoveryInput =
+  | {kind: "pre_dispatch_rejected"}
+  | {kind: "open_uncertain"; recoveredSessionId?: string | undefined; reconciling?: boolean | undefined; leaseExpiresAtMs?: number | undefined; nowMs?: number | undefined}
+  | {kind: "lease_expired"; sessionId: string}
+  | {kind: "close_in_flight"; sessionId: string};
+
+export type RenderLeaseRecoveryAction =
+  | {case: "rejected_pre_dispatch"; clearUncertain: true}
+  | {case: "recoverable_session"; sessionId: string; allowReopenAfterClose: true}
+  | {case: "reconciling_retain_key"; retainKey: true; allowSessionlessClose: false}
+  | {case: "unrecoverable_session"; allowSessionlessClose: false; reconcileUntilMs: number; expired: boolean}
+  | {case: "active_lease_expired"; sessionId: string}
+  | {case: "closing_in_flight"; sessionId: string};
+
+export function resolveRenderLeaseRecovery(input: RenderLeaseRecoveryInput): RenderLeaseRecoveryAction {
+  switch (input.kind) {
+    case "pre_dispatch_rejected":
+      return {case: "rejected_pre_dispatch", clearUncertain: true};
+    case "open_uncertain": {
+      if (input.recoveredSessionId) {
+        return {case: "recoverable_session", sessionId: input.recoveredSessionId, allowReopenAfterClose: true};
+      }
+      if (input.reconciling) {
+        return {case: "reconciling_retain_key", retainKey: true, allowSessionlessClose: false};
+      }
+      const now = input.nowMs ?? Date.now();
+      const until = input.leaseExpiresAtMs ?? now + lostOpenLeaseMs;
+      return {case: "unrecoverable_session", allowSessionlessClose: false, reconcileUntilMs: until, expired: now >= until};
+    }
+    case "lease_expired":
+      return {case: "active_lease_expired", sessionId: input.sessionId};
+    case "close_in_flight":
+      return {case: "closing_in_flight", sessionId: input.sessionId};
+  }
+}
 
 export type RenderBinding = { document_id: string; version_id: string; page_path: string; render_instance_id: string };
 export type ScrollPosition = {scroll_x: number; scroll_y: number};
@@ -18,8 +72,11 @@ const object = (value: unknown): value is Payload => !!value && typeof value ===
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const sha256 = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
-export function viewerLocation(value: unknown): LibraryLocation | undefined {
+export function viewerLocation(value: unknown, sessionToken?: string): LibraryLocation | undefined {
   if (!object(value) || !consolePage(value.page_path) || !consolePageQuery(value.page_query) || !consoleFragment(value.page_fragment)) return undefined;
+  if (containsCapabilityToken(value.page_path, sessionToken) ||
+      containsCapabilityToken(value.page_query, sessionToken) ||
+      containsCapabilityToken(value.page_fragment, sessionToken)) return undefined;
   if (value.region_id !== undefined && !consoleFragment(value.region_id)) return undefined;
   return {page: value.page_path, query: value.page_query, fragment: value.page_fragment,
     ...(value.region_id ? {region: value.region_id} : {})};
@@ -34,10 +91,35 @@ export function selectViewerLocation(current: LibrarySelection, next: LibraryLoc
 export function openRejectedWithoutSession(response?: Pick<Response, "status" | "headers">, code?: unknown) {
   if (!response) return false;
   const {status} = response;
+  const definitiveProducerCode = typeof code === "string" && code.length > 0 &&
+    [400, 401, 403, 404, 410, 412, 429].includes(status);
   return status === 401 ||
     status >= 400 && status < 500 && response.headers.get("X-Gul-Open-Dispatched") === "false" ||
-    status === 409 && typeof code === "string" &&
-    ["renderer_bind_conflict", "renderer_remote_unmapped", "stale_content_origins", "renderer_tailnet_first_required"].includes(code);
+    definitiveProducerCode ||
+    status === 409 && code === "stale_content_origins";
+}
+
+export function originalOpenConfirmedFailed(response?: Pick<Response, "status" | "headers">, code?: unknown): boolean {
+  if (!response) return false;
+  if (response.headers.get("X-Gul-Original-Open-Failed") === "true") return true;
+  if (response.headers.get("X-Gul-Open-Dispatched") === "false" ||
+      response.status === 401 || response.status === 429 || response.status === 503) {
+    return false;
+  }
+  return openRejectedWithoutSession(response, code);
+}
+
+function openTabLocation(value: unknown, sessionToken?: string): LibraryLocation | undefined {
+  if (!object(value) || Object.keys(value).some(k => k !== "page_path" && k !== "page_query" && k !== "page_fragment")) return undefined;
+  if (typeof value.page_path !== "string" || !value.page_path || value.page_path.startsWith("/") ||
+      /^[a-z][a-z0-9+.-]*:/i.test(value.page_path) || !consolePage(value.page_path)) return undefined;
+  const query = value.page_query === undefined ? "" : value.page_query;
+  const fragment = value.page_fragment === undefined ? "" : value.page_fragment;
+  if (!consolePageQuery(query) || !consoleFragment(fragment)) return undefined;
+  if (containsCapabilityToken(value.page_path, sessionToken) ||
+      containsCapabilityToken(query, sessionToken) ||
+      containsCapabilityToken(fragment, sessionToken)) return undefined;
+  return {page: value.page_path, query, fragment};
 }
 
 export async function waitForLibraryClose(completion: Promise<boolean>, opening: Promise<void> | undefined, unresolved: () => boolean) {
@@ -63,7 +145,11 @@ function plainJSON(value: unknown): boolean {
 
 type ChannelHost = {
   frame: Window;
-  origin: string;
+  parentOrigin: string;
+  sessionId: string;
+  sessionProof: string;
+  sessionToken?: string | undefined;
+  generation?: number;
   document: string;
   version: string;
   firstPage: string;
@@ -72,6 +158,7 @@ type ChannelHost = {
   location(location: LibraryLocation): void;
   ready(ready: boolean): void;
   positioned?(binding: RenderBinding, signal: AbortSignal): void;
+  openTab?(location: LibraryLocation): void;
   display(type: string, payload: Payload): void;
 };
 
@@ -87,11 +174,12 @@ export class LibraryViewerChannel {
 
   accept(event: Pick<MessageEvent, "source" | "origin" | "data">): boolean {
     const value: unknown = event.data;
-    if (this.#disposed || event.source !== this.host.frame || event.origin !== this.host.origin || !object(value) ||
+    if (this.#disposed || event.source !== this.host.frame || event.origin !== "null" || !object(value) ||
         value.type !== "viewer.loaded" || !uuid(value.announcement_id) || !uuid(value.render_instance_id) ||
         value.document_id !== this.host.document || value.version_id !== this.host.version ||
+        value.session_id !== this.host.sessionId || !sha256(value.session_proof) || value.session_proof !== this.host.sessionProof ||
         !libraryPage(value.page_path) || this.#announcements.has(value.announcement_id) || this.#instances.has(value.render_instance_id)) return false;
-    const location = viewerLocation(value.location);
+    const location = viewerLocation(value.location, this.host.sessionToken);
     if (!location || location.page !== value.page_path || !this.#announcements.size && value.page_path !== this.host.firstPage) return false;
     this.#closePort();
     this.#announcements.add(value.announcement_id);
@@ -104,7 +192,7 @@ export class LibraryViewerChannel {
     port1.onmessage = ({data}) => {void this.#receive(port1, data).catch(() => {});};
     port1.onmessageerror = () => {if (this.#active?.port === port1) this.#closePort();};
     this.host.location(location);
-    connectLibraryFrame(this.host.frame, this.host.origin, value.announcement_id, binding, port2);
+    connectLibraryFrame(this.host.frame, "*", value.announcement_id, binding, port2, this.host.parentOrigin, this.host.sessionId, this.host.generation);
     return true;
   }
 
@@ -116,6 +204,7 @@ export class LibraryViewerChannel {
   async #receive(port: MessagePort, message: unknown) {
     const active = this.#active;
     if (!active || active.port !== port || !object(message) || message.protocol_version !== "1.0" ||
+        message.session_id !== undefined && message.session_id !== this.host.sessionId ||
         !Object.entries(active.binding).every(([key, value]) => message[key] === value) ||
         typeof message.sequence !== "number" || !Number.isSafeInteger(message.sequence) || message.sequence <= active.incoming ||
         typeof message.type !== "string" || !object(message.payload)) return;
@@ -143,7 +232,7 @@ export class LibraryViewerChannel {
         break;
       }
       case "viewer.location": {
-        const loc = viewerLocation(payload);
+        const loc = viewerLocation(payload, this.host.sessionToken);
         if (!loc || loc.page !== active.binding.page_path) return;
         active.incoming = sequence;
         this.host.location(loc);
@@ -184,6 +273,13 @@ export class LibraryViewerChannel {
         } catch {
           if (this.#active === active) this.#send("context.transfer.error", {transfer_id: payload.transfer_id, code: "CONTEXT_BINDING_UNAVAILABLE", retryable: false});
         }
+        break;
+      }
+      case "reader.open_tab": {
+        const next = openTabLocation(payload, this.host.sessionToken);
+        if (!next) return;
+        active.incoming = sequence;
+        this.host.openTab?.(next);
         break;
       }
       case "reference.requested":

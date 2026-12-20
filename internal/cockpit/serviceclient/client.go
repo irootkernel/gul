@@ -512,8 +512,8 @@ func (c *Client) VerifyBinding() error {
 	return nil
 }
 
-func (c *Client) LibraryPolicy(shell, version string, reserved []string, local bool) (contracts.LibraryPolicy, error) {
-	return contracts.SelectLibraryPolicy(c.describe, shell, version, c.BindingIdentity(), reserved, local)
+func (c *Client) LibraryPolicy(shell string, reserved []string) (contracts.LibraryPolicy, error) {
+	return contracts.SelectLibraryPolicy(c.describe, shell, c.BindingIdentity(), reserved)
 }
 
 // OperationAt selects a single manifest operation for a fixed method and path.
@@ -693,6 +693,12 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 	req.Header = headers.Clone()
 	for name, values := range c.required {
 		req.Header[name] = slices.Clone(values)
+	}
+	if origins := req.Header.Values("Aquarium-Origin"); len(origins) > 1 {
+		req.Header.Set("Aquarium-Origin", origins[0])
+	}
+	if c.tool == domain.ToolHaeryong && path == HaeryongPrincipalEndPath {
+		req.Header.Del("Aquarium-Origin")
 	}
 	if c.sorageProfile {
 		// I2 / D9: every Sorage UDS call (discovery, Watch, Invoke, Download)

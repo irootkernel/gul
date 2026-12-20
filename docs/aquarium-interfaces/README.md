@@ -1172,11 +1172,12 @@ external port** (Tailscale Serve).
   Gul shell origin.
 - Gul's streaming reverse proxy for `/r/{session_token}/...`,
   `/rd/{session_token}/...`, and `/__haeryong/loader.js` verifies the live UDS
-  peer UID and current Haeryong registration binding on every request, strips
-  all Gul cookies and authentication/control headers (`Cookie`, `Authorization`,
-  `Aquarium-*`, `X-Gul-*`, `X-Forwarded-*`) before forwarding to Haeryong over
-  UDS, reconstructs trusted server-owned `Aquarium-Shell-Origin`, and emits
-  `Aquarium-Origin` (`local` or `remote`) exactly once (D54).
+  peer UID, current Haeryong registration binding, and durable session ownership
+  over UDS on every request, strips all Gul cookies and authentication/control
+  headers (`Cookie`, `Authorization`, `Aquarium-*`, `X-Gul-*`, `X-Forwarded-*`)
+  before forwarding over loopback (`127.0.0.1`) to Haeryong's UDS-attested local
+  content listener, reconstructs trusted server-owned `Aquarium-Shell-Origin`,
+  and emits `Aquarium-Origin` (`local` or `remote`) exactly once (D54).
 - Every proxied renderer response enforces a strict response-header allowlist
   (e.g., `Content-Type`, `Content-Length`, `ETag`, `Last-Modified`,
   `Accept-Ranges`, `Content-Range`, `Vary`), unconditionally strips/blocks
@@ -1240,8 +1241,10 @@ navigation, never in background prefetches.
   form-POST are retired under D54.
 - Published versions (`/r/{session_token}/...`), draft previews
   (`/rd/{session_token}/...`), and `/__haeryong/loader.js` are served through
-  Gul's own HTTPS origin reverse proxy over Haeryong's local UDS, requiring
-  zero external Haeryong ports and zero per-version origin mappings.
+  Gul's own HTTPS (or desktop `17425` Branch B) reverse proxy after verifying
+  Haeryong's registration and lease ownership over UDS, forwarding strictly to
+  Haeryong's UDS-attested `127.0.0.1` content listener with zero external
+  Haeryong ports and zero per-version origin mappings.
 
 ### 8.4 Shell origins
 

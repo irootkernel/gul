@@ -53,12 +53,11 @@ type Counts struct {
 }
 
 type delivery struct {
-	principal, origin, shell, secret string
-	version                          string
-	cookie                           string
-	handoffExpires, lease            time.Time
-	active, closed                   bool
-	contexts                         map[string]sealed
+	principal, origin, shell, token, tokenHash string
+	version                                    string
+	lease                                      time.Time
+	active, closed                             bool
+	contexts                                   map[string]sealed
 }
 
 type sealed struct {
@@ -68,6 +67,7 @@ type sealed struct {
 
 type Fixture struct {
 	mu          sync.Mutex
+	tokens      map[string]*delivery
 	sessions    map[string]*delivery
 	subscribers map[chan string]bool
 	counts      Counts
@@ -109,7 +109,7 @@ func StartProducer(root string, principalEnd bool) (*Fixture, serviceclient.Regi
 }
 
 func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclient.Registration, error) {
-	f := &Fixture{sessions: make(map[string]*delivery), subscribers: make(map[chan string]bool)}
+	f := &Fixture{sessions: make(map[string]*delivery), tokens: make(map[string]*delivery), subscribers: make(map[chan string]bool)}
 	tool := domain.ToolHaeryong
 	pin := contracts.HaeryongAPIPin()
 	index, err := contracts.HaeryongContract()
@@ -226,6 +226,11 @@ func (f *Fixture) Change(event string) {
 			close(sub)
 		}
 	}
+}
+
+func sha256Hex(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 func reply(w http.ResponseWriter, status int, value any) {
@@ -406,22 +411,30 @@ func (f *Fixture) open(w http.ResponseWriter, r *http.Request, principal, shell,
 		gone(w)
 		return
 	}
-	id, secret := auth.NewSecret(), auth.NewSecret()
+	id, token := auth.NewSecret(), sha256Hex(auth.NewSecret())
 	now := time.Now()
-	d := &delivery{principal: principal, origin: origin, shell: shell, secret: secret, version: version,
-		handoffExpires: now.Add(10 * time.Second), lease: now.Add(Lease), active: true, contexts: make(map[string]sealed)}
+	d := &delivery{principal: principal, origin: origin, shell: shell, token: token, tokenHash: sha256Hex(token), version: version,
+		lease: now.Add(Lease), active: true, contexts: make(map[string]sealed)}
 	f.sessions[id] = d
+	f.tokens[d.tokenHash] = d
 	f.counts.Opens++
-	dto := router.RenderSession{Version: version, RenderOrigin: origin, Session: id,
-		LeaseExpires: d.lease, Handoff: router.RenderHandoff{URL: origin + "/__haeryong/handoff", Secret: secret, ExpiresAt: d.handoffExpires}}
+	contentBase := "/r/" + token + "/"
+	entryURL := contentBase + "index.html"
+	dto := router.RenderSession{
+		Version: version, Session: id, Delivery: "single_port_opaque_sandbox",
+		ContentBaseURL: contentBase, EntryURL: entryURL,
+		SessionProof: sha256Hex("haeryong.viewer.session.v1:" + token),
+		LeaseExpires: d.lease,
+	}
 	beforeReply := f.BeforeOpenReply
 	f.mu.Unlock()
 	if beforeReply == nil || beforeReply(r.Context()) {
 		// Extra native fields exercise the Gul DTO projection.
 		reply(w, http.StatusCreated, renderEnvelope(r, struct {
 			router.RenderSession
-			ProducerOnly string `json:"producer_only"`
-		}{dto, "fixture-internal"}))
+			ExpiresAt    time.Time `json:"expires_at"`
+			ProducerOnly string    `json:"producer_only"`
+		}{dto, d.lease, "fixture-internal"}))
 	}
 }
 

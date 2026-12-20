@@ -52,8 +52,12 @@ func (c *Client) AllowsPrincipalCleanup(id, handleParam string) bool {
 		return false
 	}
 	params := map[string]string{}
-	if c.tool == domain.ToolHaeryong && op.Path == RenderClosePath {
-		params, _ = renderCleanupParams(op, handleParam, "version/session")
+	if c.tool == domain.ToolHaeryong && isRenderCloseOp(op) {
+		sample := "version/session"
+		if op.Path == DraftRenderClosePath {
+			sample = "draft:draft/session"
+		}
+		params, _ = renderCleanupParams(op, handleParam, sample)
 	} else if handleParam != "" {
 		params[handleParam] = "handle"
 	}
@@ -74,7 +78,7 @@ func (c *Client) CleanupPrincipal(ctx context.Context, id, principal, handlePara
 		headers.Set("Idempotency-Key", key.String())
 	}
 	request := Request{TrustedHeader: headers}
-	if c.tool == domain.ToolHaeryong && c.operations[id].Path == RenderClosePath {
+	if c.tool == domain.ToolHaeryong && isRenderCloseOp(c.operations[id]) {
 		var ok bool
 		request.Params, ok = renderCleanupParams(c.operations[id], handleParam, handle)
 		if !ok {

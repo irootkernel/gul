@@ -3,7 +3,7 @@ import {ErrorCard, extractResponseErrorMetadata, type ObservedErrorMetadata} fro
 import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
 import {useEffect, useRef, useState, type MouseEvent} from "react";
 import {LibraryAttachmentError, libraryNativeAction, navigateLibrarySave, prepareLibraryBlob, type LibraryRequest} from "./platform/library-transport";
-import {libraryContexts, LibraryViewerChannel, librarySandbox, openRejectedWithoutSession, selectViewerLocation, waitForLibraryClose} from "./library-viewer";
+import {containsCapabilityToken, libraryContexts, LibraryViewerChannel, librarySandbox, openRejectedWithoutSession, originalOpenConfirmedFailed, resolveRenderLeaseRecovery, selectViewerLocation, waitForLibraryClose} from "./library-viewer";
 import {consoleFragment, consolePage, k2Id, libraryConsoleBase, libraryId, libraryLogicalRoute, librarySelection, libraryViewURL, type LibrarySelection} from "./read-router";
 
 type SessionKey = {version_id: string; session_id: string; workspace: string};
@@ -18,29 +18,37 @@ type Active = {
   revalidating?: Promise<void>;
   savePosition: ReturnType<typeof createPositionSaver> | undefined;
 };
-type Handoff = {url: string; secret: string; expires_at: string};
-type Opened = {version_id: string; session_id: string; page: string; render_origin: string; lease_expires_at: string; handoff: Handoff};
+type Opened = {
+  version_id: string;
+  session_id: string;
+  page: string;
+  delivery: string;
+  content_base_url: string;
+  entry_url: string;
+  session_proof: string;
+  lease_expires_at: string;
+};
 
 const contentKey = () => document.querySelector<HTMLMetaElement>('meta[name="gul-library-origins"]')?.content;
 const returnOrigin = () => document.querySelector<HTMLMetaElement>('meta[name="gul-library-return"]')?.content || location.origin;
 
-function submitHandoff(frame: HTMLIFrameElement, opened: Opened, selection: LibrarySelection) {
-  const url = new URL(opened.handoff.url);
-  if (url.origin !== opened.render_origin || url.origin === location.origin || url.pathname !== "/__haeryong/handoff" ||
-      url.username || url.password || url.search || url.hash || Date.parse(opened.handoff.expires_at) <= Date.now()) throw new Error("invalid handoff");
-  const path = "/" + selection.page.split("/").map(encodeURIComponent).join("/");
-  url.searchParams.set("page", path + (selection.query ? "?" + selection.query : "") + (selection.fragment ? "#" + selection.fragment : ""));
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.target = frame.name;
-  form.action = url.href;
-  form.hidden = true;
-  let secret = opened.handoff.secret;
-  opened.handoff.secret = "";
-  form.addEventListener("formdata", event => event.formData.append("secret", secret), {once: true});
-  document.body.append(form);
-  try { form.submit(); }
-  finally { secret = ""; form.remove(); }
+function validOpenedRenderSession(opened: Opened, expectedVersion: string) {
+  return opened.delivery === "single_port_opaque_sandbox" &&
+    libraryId(opened.session_id) &&
+    opened.version_id === expectedVersion &&
+    consolePage(opened.page) &&
+    /^\/r\/[A-Za-z0-9_-]{32,128}\/$/.test(opened.content_base_url) &&
+    opened.entry_url.startsWith(opened.content_base_url) &&
+    /^[0-9a-f]{64}$/.test(opened.session_proof);
+}
+
+function buildEntryURL(opened: Opened, selection: LibrarySelection) {
+  const base = opened.entry_url.endsWith("/")
+    ? opened.content_base_url + selection.page.split("/").map(encodeURIComponent).join("/")
+    : opened.entry_url;
+  const query = selection.query ? (base.includes("?") ? "&" : "?") + selection.query : "";
+  const fragment = selection.fragment ? "#" + selection.fragment : "";
+  return base + query + fragment;
 }
 
 export function LibraryViewerShell({request, signOut}: {request: LibraryRequest; signOut?: () => Promise<void>}) {
@@ -49,6 +57,8 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
   const active = useRef<Active>(undefined);
   const opening = useRef<Promise<void>>(undefined);
   const openUncertain = useRef(false);
+  const uncertainUntilMs = useRef<number>(undefined);
+  const pendingOpenKey = useRef<string>(undefined);
   const pendingClose = useRef<SessionKey>(undefined);
   const closing = useRef<Promise<boolean>>(undefined);
   const lastCloseError = useRef<ObservedErrorMetadata>(undefined);
@@ -174,7 +184,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
       lastCloseError.current = undefined;
       closing.current = request("Close", key, {keepalive: true, signal: AbortSignal.timeout(5000)})
         .then(async response => {
-          if (response.status !== 204) {
+          if (response.status !== 204 && response.status !== 404 && response.status !== 410) {
             const body = await response.json().catch(() => null);
             lastCloseError.current = extractResponseErrorMetadata(response, "library.Close", body);
             return false;
@@ -210,14 +220,28 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     return closeKey(captured.key);
   }
 
+  function leaseStillUncertain() {
+    if (!openUncertain.current) return false;
+    if (uncertainUntilMs.current !== undefined && Date.now() >= uncertainUntilMs.current) {
+      openUncertain.current = false;
+      uncertainUntilMs.current = undefined;
+      return false;
+    }
+    return true;
+  }
+
   async function stop() {
     generation.current++;
     const completion = active.current ? retire(active.current) : closePending();
-    return waitForLibraryClose(completion, opening.current, () => openUncertain.current || pendingClose.current !== undefined);
+    if (pendingClose.current) {
+      resolveRenderLeaseRecovery({kind: "close_in_flight", sessionId: pendingClose.current.session_id});
+    }
+    return waitForLibraryClose(completion, opening.current, () => leaseStillUncertain() || pendingClose.current !== undefined);
   }
 
   function expired(captured: Active, reason?: string, meta?: ObservedErrorMetadata) {
     if (active.current !== captured) return;
+    resolveRenderLeaseRecovery({kind: "lease_expired", sessionId: captured.key.session_id});
     void retire(captured);
     setMessage("뷰어 연결이 종료되었습니다. 다시 열어 주세요.", meta ?? (reason ? {source: "iframe", reason} : undefined));
   }
@@ -291,49 +315,140 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     const selected = selection.current;
     const initial = selected && bootstrap?.state === "ready" && consolePage(bootstrap.page) ? {...selected, page: bootstrap.page} : undefined;
     const key = contentKey();
-    if (!initial || !key || saving || active.current || opening.current || openUncertain.current || navigating.current || !container.current) return;
+    if (!initial || !key || saving || active.current || opening.current || leaseStillUncertain() || navigating.current || !container.current) return;
     if (pendingClose.current && !await closePending()) {
       setMessage("뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.", lastCloseError.current);
       return;
     }
-    if (active.current || opening.current || openUncertain.current || navigating.current || !container.current) return;
+    if (active.current || opening.current || leaseStillUncertain() || navigating.current || !container.current) return;
     const run = ++generation.current;
     setBusy(true);
     setMessage("");
     openUncertain.current = true;
+    uncertainUntilMs.current = undefined;
     opening.current = (async () => {
       let capturedKey: SessionKey | undefined;
+      let openKey = pendingOpenKey.current;
+      let initialRecover = false;
+      if (openKey) {
+        initialRecover = true;
+      } else {
+        openKey = crypto.randomUUID();
+        pendingOpenKey.current = openKey;
+      }
+      const openPayload = {
+        workspace: initial.workspace,
+        version_id: initial.version,
+        document_id: initial.document,
+        page: initial.page,
+        content_origins_key: key,
+        key: openKey,
+      };
+      const recoverFromOutcome = async () => {
+        try {
+          const replay = await request("Open", {...openPayload, recover: true}, {signal: AbortSignal.timeout(5000)});
+          const body = await replay.json().catch(() => undefined);
+          const sid = typeof body?.session_id === "string" && libraryId(body.session_id) ? body.session_id : undefined;
+          const expMs = typeof body?.lease_expires_at === "string" ? Date.parse(body.lease_expires_at) || undefined : undefined;
+          const reconciling = replay.status === 409 && !sid && body?.code === "OPERATION_RECONCILIATION_REQUIRED";
+          const originalFailed = originalOpenConfirmedFailed(replay, body?.code);
+          const retryRecoveryLater = !originalFailed &&
+            (replay.status === 429 || replay.status === 401 || replay.status === 503 || replay.headers.get("X-Gul-Open-Dispatched") === "false");
+          return {sid, expMs, reconciling, originalFailed, retryRecoveryLater, status: replay.status, body};
+        } catch {
+          return {sid: undefined, expMs: undefined, reconciling: false, originalFailed: false, retryRecoveryLater: false, status: undefined, body: undefined};
+        }
+      };
       try {
-        const response = await request("Open", {workspace: initial.workspace, version_id: initial.version, document_id: initial.document, page: initial.page,
-          content_origins_key: key}, {signal: AbortSignal.timeout(10000)});
+        if (initialRecover) {
+          const recovered = await recoverFromOutcome();
+          if (recovered.originalFailed) {
+            pendingOpenKey.current = crypto.randomUUID();
+            openPayload.key = pendingOpenKey.current;
+          } else if (recovered.sid) {
+            const closed = await closeKey({version_id: initial.version, session_id: recovered.sid, workspace: initial.workspace});
+            if (!closed) {
+              openUncertain.current = false;
+              setMessage("이전 뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.", lastCloseError.current);
+              return;
+            }
+            pendingOpenKey.current = crypto.randomUUID();
+            openPayload.key = pendingOpenKey.current;
+          } else if (recovered.reconciling || recovered.retryRecoveryLater) {
+            resolveRenderLeaseRecovery({kind: "open_uncertain", reconciling: true});
+            openUncertain.current = false;
+            uncertainUntilMs.current = undefined;
+            setMessage("이전 뷰어 열기 상태를 확인 중입니다. 잠시 후 다시 시도해 주세요.",
+              recovered.status ? extractResponseErrorMetadata({status: recovered.status, headers: new Headers()} as Response, "/gul.v2.Library/Open", recovered.body) : undefined);
+            return;
+          }
+        }
+        const response = await request("Open", openPayload, {signal: AbortSignal.timeout(10000)});
         if (response.status !== 201) {
-          const failure = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
+          const failure = await response.json().catch(() => undefined);
           const meta = extractResponseErrorMetadata(response, "/gul.v2.Library/Open", failure);
-          if (!openRejectedWithoutSession(response, failure?.code)) throw new LibraryReadError("unavailable", failure?.code ?? "", response.status, meta);
+          if (!openRejectedWithoutSession(response, failure?.code)) {
+            let recoveredSession = typeof failure?.session_id === "string" && libraryId(failure.session_id) ? failure.session_id : undefined;
+            let leaseExpiresAtMs = typeof failure?.lease_expires_at === "string" ? Date.parse(failure.lease_expires_at) || undefined : undefined;
+            let reconciling = response.status === 409 && failure?.code === "OPERATION_RECONCILIATION_REQUIRED";
+            if (!recoveredSession && !reconciling) {
+              const recovered = await recoverFromOutcome();
+              if (recovered.originalFailed) {
+                resolveRenderLeaseRecovery({kind: "pre_dispatch_rejected"});
+                pendingOpenKey.current = undefined;
+                openUncertain.current = false;
+                uncertainUntilMs.current = undefined;
+                throw new LibraryReadError("unavailable", recovered.body?.code ?? "", recovered.status ?? response.status, meta);
+              }
+              recoveredSession = recovered.sid;
+              leaseExpiresAtMs ??= recovered.expMs;
+              reconciling = recovered.reconciling || recovered.retryRecoveryLater;
+            }
+            const action = resolveRenderLeaseRecovery({
+              kind: "open_uncertain",
+              recoveredSessionId: recoveredSession,
+              reconciling,
+              leaseExpiresAtMs,
+            });
+            if (action.case === "recoverable_session") {
+              capturedKey = {version_id: initial.version, session_id: action.sessionId, workspace: initial.workspace};
+              openUncertain.current = false;
+            } else if (action.case === "reconciling_retain_key") {
+              openUncertain.current = false;
+              uncertainUntilMs.current = undefined;
+            } else if (action.case === "unrecoverable_session") {
+              uncertainUntilMs.current = action.reconcileUntilMs;
+            }
+            throw new LibraryReadError("unavailable", failure?.code ?? "", response.status, meta);
+          }
+          resolveRenderLeaseRecovery({kind: "pre_dispatch_rejected"});
+          pendingOpenKey.current = undefined;
           openUncertain.current = false;
+          uncertainUntilMs.current = undefined;
           if (run !== generation.current) return;
           if (response.status === 401) {
             if (location.protocol === "http:") libraryNativeAction("refresh");
             return;
           }
-          if (failure?.code === "renderer_bind_conflict") {
-            setMessage(libraryCopy.rendererConflict, meta);
-            return;
-          }
-          if (["stale_content_origins", "renderer_remote_unmapped"].includes(failure?.code)) {
+          if (failure?.code === "stale_content_origins") {
             window.location.reload();
           } else {
-            setMessage(failure?.code === "renderer_tailnet_first_required" ? libraryCopy.remoteFirst :
-              response.status === 429 ? libraryCopy.busy : "Library 문서를 열 수 없습니다.", meta);
+            setMessage(response.status === 429 ? libraryCopy.busy : "Library 문서를 열 수 없습니다.", meta);
           }
           return;
         }
         const opened: Opened = await response.json();
-        if (!libraryId(opened.session_id) || opened.version_id !== initial.version) throw new Error("invalid render session");
+        if (!libraryId(opened.session_id) || opened.version_id !== initial.version) {
+          const action = resolveRenderLeaseRecovery({kind: "open_uncertain"});
+          if (action.case === "unrecoverable_session") uncertainUntilMs.current = action.reconcileUntilMs;
+          throw new Error("invalid render session");
+        }
         capturedKey = {version_id: opened.version_id, session_id: opened.session_id, workspace: initial.workspace};
+        pendingOpenKey.current = undefined;
         openUncertain.current = false;
-        if (generation.current !== run || !container.current || !opened.handoff?.secret || !consolePage(opened.page)) {
-          opened.handoff && (opened.handoff.secret = "");
+        uncertainUntilMs.current = undefined;
+        if (generation.current !== run || !container.current || !validOpenedRenderSession(opened, initial.version)) {
+          resolveRenderLeaseRecovery({kind: "open_uncertain", recoveredSessionId: opened.session_id});
           await closeKey(capturedKey);
           return;
         }
@@ -343,7 +458,6 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         const frame = document.createElement("iframe");
         frame.name = "gul-library-" + crypto.randomUUID();
         frame.title = "Library 문서";
-        frame.src = "about:blank";
         frame.className = "library-viewer-frame";
         frame.setAttribute("sandbox", librarySandbox);
         container.current.append(frame);
@@ -364,10 +478,24 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
                 setPositionError(state === "saved" ? undefined : meta);
               }
             }) : undefined;
+        const sessionToken = opened.content_base_url.replace(/^\/rd?\//, "").replace(/\/$/, "");
         const channel = new LibraryViewerChannel({
-          frame: frameWindow, origin: opened.render_origin, document: pick.document, version: pick.version, firstPage: pick.page,
+          frame: frameWindow,
+          parentOrigin: location.origin,
+          sessionId: opened.session_id,
+          sessionProof: opened.session_proof,
+          sessionToken,
+          generation: run,
+          document: pick.document,
+          version: pick.version,
+          firstPage: pick.page,
           logicalRoute: location.origin + libraryLogicalRoute(pick),
           contexts: location.protocol === "http:" ? (binding, signal) => libraryContexts(request, {session_id: opened.session_id, workspace: pick.workspace}, binding, signal) : undefined,
+          openTab: loc => {
+            const url = libraryViewURL(selectViewerLocation(liveLocation, loc));
+            if (containsCapabilityToken(url, sessionToken)) return;
+            window.open(url, "_blank", "noopener,noreferrer");
+          },
           location: loc => {
             const selected = selectViewerLocation(liveLocation, loc);
             liveLocation = selected;
@@ -378,7 +506,9 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
               else pending = selected;
             }
             const href = libraryViewURL(selected);
-            if (href !== location.pathname + location.search + location.hash) history.replaceState(null, "", href);
+            if (!containsCapabilityToken(href, sessionToken) && href !== location.pathname + location.search + location.hash) {
+              history.replaceState(null, "", href);
+            }
           },
           ready: ready => {
             connected = ready;
@@ -422,7 +552,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         }};
         active.current = captured;
         if (html) handshakeTimer = setTimeout(() => expired(captured, "iframe_handshake_timeout"), 10000);
-        submitHandoff(frame, opened, pick);
+        frame.src = buildEntryURL(opened, pick);
         if (resume) {
           selection.current = pick;
           history.replaceState(history.state, "", libraryViewURL(pick));
@@ -431,11 +561,37 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         if (active.current === captured) void watch(captured);
       } catch (error) {
         if (active.current) await retire(active.current);
-        else if (capturedKey) await closeKey(capturedKey);
+        else if (capturedKey) {
+          const closed = await closeKey(capturedKey);
+          if (closed) pendingOpenKey.current = undefined;
+        } else if (uncertainUntilMs.current === undefined && openUncertain.current) {
+          const recovered = await recoverFromOutcome();
+          if (recovered.originalFailed) {
+            resolveRenderLeaseRecovery({kind: "pre_dispatch_rejected"});
+            pendingOpenKey.current = undefined;
+            openUncertain.current = false;
+          } else {
+            const action = resolveRenderLeaseRecovery({
+              kind: "open_uncertain",
+              recoveredSessionId: recovered.sid,
+              reconciling: recovered.reconciling || recovered.retryRecoveryLater,
+              leaseExpiresAtMs: recovered.expMs,
+            });
+            if (action.case === "recoverable_session") {
+              openUncertain.current = false;
+              const closed = await closeKey({version_id: initial.version, session_id: action.sessionId, workspace: initial.workspace});
+              if (closed) pendingOpenKey.current = undefined;
+            } else if (action.case === "reconciling_retain_key") {
+              openUncertain.current = false;
+            } else if (action.case === "unrecoverable_session") {
+              uncertainUntilMs.current = action.reconcileUntilMs;
+            }
+          }
+        }
         if (run === generation.current) {
           const meta = error instanceof LibraryReadError ? error.metadata :
             error instanceof Error && error.message === "missing frame window" ? {source: "iframe" as const, reason: "iframe_window_unavailable"} : undefined;
-          setMessage(openUncertain.current ?
+          setMessage(leaseStillUncertain() ?
             "뷰어 연결 상태를 확인할 수 없습니다. 로그아웃한 뒤 다시 열어 주세요." : "Library 문서를 열 수 없습니다.", meta);
         }
       }
@@ -494,15 +650,10 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     {needsScope && <ul aria-label="작업공간 선택">{scopes.map(workspace =>
       <li key={workspace}><a href={libraryViewURL({...selection.current!, workspace})} onClick={navigate}>{workspace}</a></li>)}</ul>}
     {bootstrap?.state === "ready" && (contentKey()
-      ? <button type="button" onClick={open} disabled={busy || saving || openUncertain.current || active.current !== undefined}>문서 열기</button>
+      ? <button type="button" onClick={open} disabled={busy || saving || leaseStillUncertain() || active.current !== undefined}>문서 열기</button>
       : <button type="button" onClick={() => location.reload()}>뷰어 새로 고침</button>)}
     {bootstrap?.state === "ready" && !active.current &&
-      <button type="button" onClick={() => void resume()} disabled={busy || openUncertain.current}>이어서 읽기</button>}
-    {bootstrap?.state === "renderer_tailnet_first_required" &&
-      <p role="status">{libraryCopy.remoteFirst}</p>}
-    {bootstrap?.state === "renderer_remote_unmapped" &&
-      <p role="status">{bootstrap.other_host
-        ? libraryCopy.rendererOtherHost : libraryCopy.remoteUnmapped}</p>}
+      <button type="button" onClick={() => void resume()} disabled={busy || leaseStillUncertain()}>이어서 읽기</button>}
     {bootstrap && bootstrap.files.length > 0 && <ul aria-label="파일">{bootstrap.files.map(file => <li key={file.path}>
       {bootstrap.state === "files" && selection.current
         ? <a href={libraryViewURL(selectViewerLocation(selection.current, {page: file.path, query: "", fragment: ""}))} onClick={navigate}>{file.path}</a>

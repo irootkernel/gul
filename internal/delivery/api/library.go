@@ -21,6 +21,7 @@ import (
 const LibraryPrefix = "/gul.v2.Library/"
 const libraryOpenPath = LibraryPrefix + "Open"
 const libraryOpenDispatchedHeader = "X-Gul-Open-Dispatched"
+const libraryOriginalOpenFailedHeader = "X-Gul-Original-Open-Failed"
 const libraryGrantPath = LibraryPrefix + "Grant"
 const libraryContextStagePath = LibraryPrefix + "ContextStage"
 const LibraryContextHeader = "X-Gul-Library-Context"
@@ -268,7 +269,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			return
 		}
 		var input router.RenderRequest
-		if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "session_id", "content_origins_key", "page") ||
+		if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "draft_id", "if_match", "session_id", "content_origins_key", "page", "key", "recover") ||
 			access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
 			rejectLibraryRequest(w, r, "invalid Library request", http.StatusBadRequest, "invalid_request", "fix_request")
 			return
@@ -306,6 +307,21 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			ObserveRejection(ctx, failure.Error.Code, safeCockpitReason(failure.Error), string(state.ingress))
 			if path == serviceclient.RenderOpenPath && failure.OpenNotDispatched {
 				w.Header().Set(libraryOpenDispatchedHeader, "false")
+			}
+			if path == serviceclient.RenderOpenPath && failure.OriginalOpenFailed {
+				w.Header().Set(libraryOriginalOpenFailedHeader, "true")
+			}
+			if path == serviceclient.RenderOpenPath && (failure.RecoveredSession != "" || failure.LeaseExpiresAt != "") {
+				writeCockpitJSON(w, failure.Status, struct {
+					contracts.RemoteError
+					SessionID      string `json:"session_id,omitempty"`
+					LeaseExpiresAt string `json:"lease_expires_at,omitempty"`
+				}{
+					RemoteError:    failure.Error,
+					SessionID:      failure.RecoveredSession,
+					LeaseExpiresAt: failure.LeaseExpiresAt,
+				})
+				return
 			}
 			writeCockpitJSON(w, failure.Status, failure.Error)
 			return

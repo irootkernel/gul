@@ -156,9 +156,9 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		return runDiagnose(ctx, *data, initial, explicit, *jsonOutput)
 	}
 	hostConfig := host.Config{
-		SettingsInitial:    &saved,
-		SettingsEffective:  effective,
-		FlagOverrides:      explicit,
+		SettingsInitial:   &saved,
+		SettingsEffective: effective,
+		FlagOverrides:     explicit,
 		ValidatePort: func(candidate int) (string, bool) {
 			return validateConfiguredPort(candidate, *libraryPort, releaseBuild)
 		},

@@ -16,12 +16,12 @@ import (
 )
 
 var (
-	ErrServeStatusInvalid          = errors.New("Serve status is malformed")
-	ErrServeForegroundUnsupported  = errors.New("foreground Serve configuration claims Gul's port")
-	ErrServeWrongUpstream          = errors.New("Serve proxy does not match verified loopback HTTPS target")
-	ErrServeFunnelEnabled          = errors.New("Funnel route is malformed or exposes Gul's port")
-	ErrServeEndpointMissing        = errors.New("expected endpoint must have one root proxy handler")
-	ErrServeStaleWhenDisabled      = errors.New("Tailscale Serve still targets Gul's loopback port while remote access is disabled")
+	ErrServeStatusInvalid         = errors.New("Serve status is malformed")
+	ErrServeForegroundUnsupported = errors.New("foreground Serve configuration claims Gul's port")
+	ErrServeWrongUpstream         = errors.New("Serve proxy does not match verified loopback HTTPS target")
+	ErrServeFunnelEnabled         = errors.New("Funnel route is malformed or exposes Gul's port")
+	ErrServeEndpointMissing       = errors.New("expected endpoint must have one root proxy handler")
+	ErrServeStaleWhenDisabled     = errors.New("Tailscale Serve still targets Gul's loopback port while remote access is disabled")
 )
 
 // ServeFailureReason maps a Serve validation error to a closed safe identifier.

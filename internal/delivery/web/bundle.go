@@ -62,7 +62,7 @@ func acceptsGzip(header string) bool {
 	return false
 }
 
-const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'"
 
 // Assets returns the one checked frontend bundle used by every delivery host.
 func Assets() fs.FS {
@@ -117,24 +117,18 @@ func BrowserHandler() http.Handler {
 	})
 }
 
-// LibraryDocument serves the checked entry point with this response's
-// independently verified origin set. No viewer policy is shared with assets.
-func LibraryDocument(w http.ResponseWriter, origins []string, key, returnOrigin string, scopes ...string) {
+// LibraryDocument serves the checked Library entry point under single-gateway
+// frame-src 'self' CSP without external renderer origins or form-POST handoff.
+func LibraryDocument(w http.ResponseWriter, key, returnOrigin string, scopes ...string) {
 	content, err := fs.ReadFile(assets, "index.html")
 	if err != nil {
 		http.Error(w, "Library document unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	sources := "'none'"
-	if len(origins) != 0 {
-		sources = strings.Join(origins, " ")
-	}
-	policy := strings.Replace(contentSecurityPolicy, "form-action 'none'", "form-action "+sources+"; frame-src "+sources, 1)
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", policy)
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 	w.Header().Set("Content-Type", contentType("index.html"))
-	// The renderer authenticates the handoff form by its Origin.
-	w.Header().Set("Referrer-Policy", "strict-origin")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	meta := `<meta name="gul-library-origins" content="` + html.EscapeString(key) + `">` +
 		`<meta name="gul-library-return" content="` + html.EscapeString(returnOrigin) + `">` +

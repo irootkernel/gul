@@ -416,7 +416,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		usageNow = h.config.CockpitClock.Now
 	}
 	features.Cockpit.ConfigureUsage(h.cockpitTools.resolveUsageSnapshot, usageNow)
-	features.Library = router.New(h.cockpitTools.resolveLibrary)
+	features.Library = router.New(h.cockpitTools.resolveLibrary).WithRenderProxyResolver(h.cockpitTools.resolveLibraryRenderProxy)
 	features.LibraryImportPicker = h.config.LibraryImportPicker
 	features.LibrarySavePicker = h.config.LibrarySavePicker
 	features.LibraryPrivatePaths = []string{h.config.DataDirectory}
@@ -435,6 +435,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		tailnetOrigin = remoteOrigins[0]
 	}
 	libraryDocuments := h.cockpitTools.libraryDocuments(h.Boundary, features.Library, h.libraryOrigin, h.record.Origin)
+	libraryRenderProxy := h.Boundary.LibraryRenderProxy(features.Library)
 	mux := http.NewServeMux()
 
 	// All RPCs share the same boundary; unmatched service names fail closed.
@@ -452,6 +453,16 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		}
 		if strings.HasPrefix(r.URL.Path, "/gul.v2.") {
 			routes.ServeHTTP(w, r)
+			return
+		}
+		if contracts.IsRenderProxyPath(r.URL.EscapedPath()) {
+			if !admittedLibraryIngress(r, tailnetOrigin) {
+				api.ObserveRejection(r.Context(), "not_found", "route_not_found", "")
+				w.Header().Set("Cache-Control", "no-store")
+				http.NotFound(w, r)
+				return
+			}
+			libraryRenderProxy.ServeHTTP(w, r)
 			return
 		}
 		if isLibraryDocument(r.URL.Path) {

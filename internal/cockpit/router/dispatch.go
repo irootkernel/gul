@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -287,7 +288,7 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		}
 	}
 	data := native
-	if c.isLibraryRead(op, policy) {
+	if c.isLibraryRead(op, policy) || (c.target.Registration.ID == domain.ToolHaeryong && slices.Contains(policy.ResponseSchemas, contracts.HaeryongLibrarySchema)) {
 		data, err = contracts.ProjectHaeryongLibrary(decoded)
 		if err != nil {
 			if fileMetadata {

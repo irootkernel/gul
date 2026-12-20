@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -11,9 +12,10 @@ import (
 )
 
 const (
-	HaeryongSchemaPin    = "sha256:d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f"
-	HaeryongManifestPin  = "sha256:cc9dfc8a3bbbeb0c784b2165828277b5689ad09e49fe97183bebbb92c9ba996c"
-	HaeryongManifestPath = "/aquarium/v1/operations"
+	HaeryongSchemaPin      = "sha256:ad0b1d769f2dbaa7bf6cb4ef92101a61f438ae9aef4d634b5ab824c7f9328b91"
+	HaeryongManifestPin    = "sha256:55afde5ab36f3fce476fd06111689a3a90ee921bc9456aaf115bf0857c7bb6ff"
+	HaeryongSensitivityPin = "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288"
+	HaeryongManifestPath   = "/aquarium/v1/operations"
 )
 
 var (
@@ -21,7 +23,12 @@ var (
 	haeryongSchema string
 	//go:embed haeryongk2/operation-manifest.json
 	haeryongManifest string
+	//go:embed haeryongk2/response-sensitivity.json
+	haeryongSensitivity string
 )
+
+// HaeryongSensitivityBytes returns the pinned Gate K10 sensitivity policy JSON.
+func HaeryongSensitivityBytes() []byte { return []byte(haeryongSensitivity) }
 
 func HaeryongAPIPin() APIPin {
 	return APIPin{Tool: domain.ToolHaeryong, Base: "/api/v1", ContractKind: "json-schema-2020-12",
@@ -104,8 +111,11 @@ var loadHaeryongContract = sync.OnceValues(func() (ManifestContract, error) {
 	if err != nil {
 		return ManifestContract{}, err
 	}
-	if len(manifest.Operations) != 202 || len(manifest.Errors) != 40 {
+	if len(manifest.Operations) == 0 || len(manifest.Errors) == 0 {
 		return ManifestContract{}, ErrIncompatible
+	}
+	if err := verifyHaeryongSensitivity([]byte(haeryongSensitivity)); err != nil {
+		return ManifestContract{}, err
 	}
 	index := ManifestContract{Tool: pin.Tool, Base: pin.Base, Kind: pin.ContractKind, Document: json.RawMessage(haeryongSchema)}
 	for _, op := range manifest.Operations {
@@ -138,6 +148,36 @@ var loadHaeryongContract = sync.OnceValues(func() (ManifestContract, error) {
 	}
 	return index, nil
 })
+
+type haeryongSensitivityDoc struct {
+	Schema            string   `json:"schema"`
+	Unlisted          string   `json:"unlisted"`
+	RemoteErrorFields []string `json:"remote_error_fields"`
+}
+
+func verifyHaeryongSensitivity(raw []byte) error {
+	if RawDigest(raw) != HaeryongSensitivityPin {
+		return ErrIncompatible
+	}
+	var doc haeryongSensitivityDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return ErrIncompatible
+	}
+	if doc.Schema != "haeryong.response-sensitivity/v1" || doc.Unlisted != "deny" ||
+		!slices.Equal(doc.RemoteErrorFields, []string{"code", "class", "retryable"}) {
+		return ErrIncompatible
+	}
+	return nil
+}
+
+// HaeryongRemoteErrorFields returns the pinned remote-safe error allowlist.
+func HaeryongRemoteErrorFields() ([]string, error) {
+	var doc haeryongSensitivityDoc
+	if err := json.Unmarshal([]byte(haeryongSensitivity), &doc); err != nil {
+		return nil, ErrIncompatible
+	}
+	return slices.Clone(doc.RemoteErrorFields), nil
+}
 
 // HaeryongContract returns an independent copy of the verified K2 route index.
 func HaeryongContract() (ManifestContract, error) {

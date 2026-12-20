@@ -311,8 +311,8 @@ func TestLibraryOpenMarksOnlyPreDispatchRejections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, err := client.LibraryPolicy(cockpitTestRemote, version, f.boundary.LibraryReservedOrigins(), false)
-	if err != nil || policy.Key == "" || policy.Block != "" {
+	policy, err := client.LibraryPolicy(cockpitTestRemote, f.boundary.LibraryReservedOrigins())
+	if err != nil || policy.Key == "" || policy.Upstream == "" {
 		t.Fatalf("fixture renderer policy: %+v (%v)", policy, err)
 	}
 	routes := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {

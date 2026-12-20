@@ -238,6 +238,63 @@ func (r *cockpitRegistry) resolveLibrary(ctx context.Context, tool domain.ToolID
 	return r.resolveMode(ctx, tool, id, remote, true)
 }
 
+// resolveLibraryRenderProxy validates registration, workspace binding, live UDS
+// peer identity, and durable session ownership for unauthenticated opaque-sandbox
+// proxy requests using the principal identity bound when the render session opened.
+func (r *cockpitRegistry) resolveLibraryRenderProxy(ctx context.Context, subjectID, principalRef, workspaceID string, remote bool) (router.Target, error) {
+	var target router.Target
+	reg, err := r.scopedRegistration(domain.ToolHaeryong, workspaceID, remote)
+	if err != nil {
+		return target, err
+	}
+	entry := r.registered[domain.ToolHaeryong]
+	target.Registration = reg
+	if workspaceID != "" {
+		if r.workspaces == nil || subjectID == "" {
+			return target, clirunner.ErrRemote
+		}
+		attachment, err := r.workspaces.VerifyLocalIdentity(ctx, subjectID, workspaceID)
+		if errors.Is(err, workspace.ErrReattachRequired) {
+			return target, errors.Join(clirunner.ErrRemote, err)
+		}
+		if err != nil {
+			return target, err
+		}
+		target.Workspace = clirunner.Target{WorkspaceID: workspaceID, Root: attachment.CanonicalRoot}
+	}
+	binding, hasService, err := r.binding(reg)
+	if err != nil {
+		return target, err
+	}
+	entry.mu.Lock()
+	before := entry.generation
+	service, _, err := r.verifyLocked(ctx, entry, reg, binding, hasService, true)
+	entry.mu.Unlock()
+	_ = before
+	if err != nil {
+		return target, err
+	}
+	target.CurrentRegistration = func() bool {
+		current, err := r.store.Get()
+		return err == nil && reflect.DeepEqual(current.Tools[domain.ToolHaeryong], reg)
+	}
+	target.Service = service
+	if service != nil && principalRef != "" {
+		bound := binding.PrincipalService
+		if repo, ok := r.principals.repo.(interface {
+			OwnsPrincipalHandle(context.Context, string, auth.CleanupTarget, string) (bool, error)
+		}); ok {
+			clientTarget := bound.clientTarget(service)
+			if clientTarget.InstanceID != "" {
+				target.OwnsPrincipal = func(ctx context.Context, handle string) (bool, error) {
+					return repo.OwnsPrincipalHandle(ctx, principalRef, clientTarget, handle)
+				}
+			}
+		}
+	}
+	return target, nil
+}
+
 func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, id string, remote, fresh bool) (router.Target, error) {
 	return r.resolveTarget(ctx, tool, id, "", remote, fresh)
 }
