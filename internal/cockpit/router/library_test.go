@@ -820,13 +820,17 @@ func TestVersionRenderNonDefaultPageMissingExpiryAndSameKeyRecovery(t *testing.T
 func TestReadBootstrapDraftReadyAndPreparing(t *testing.T) {
 	const draftID = "10000000-0000-0000-0000-000000000001"
 	const docID = "10000000-0000-0000-0000-000000000002"
+	const pubVerID = "10000000-0000-0000-0000-000000000003"
 	draftState := "ready"
+	draftDocJSON := "null"
+	draftPubVerJSON := "null"
+	draftFailureJSON := "null"
 	var gotFilesQuery string
 	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/drafts/" + draftID:
-			_, _ = io.WriteString(w, `{"request_id":"k10","data":{"draft_id":"`+draftID+`","project_id":"`+docID+`","document_id":null,"base_version_id":null,"job_id":"`+docID+`","state":"`+draftState+`","intent":"draft","revision":3,"etag":"\"draft-3\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:01:00Z","payload_sha256":null,"metadata_sha256":null,"published_version_id":null,"failure_reason":null,"default_page":"guide/intro.html","title":"Draft Title"}}`)
+			_, _ = io.WriteString(w, `{"request_id":"k10","data":{"draft_id":"`+draftID+`","project_id":"`+docID+`","document_id":`+draftDocJSON+`,"base_version_id":null,"job_id":"`+docID+`","state":"`+draftState+`","intent":"draft","revision":3,"etag":"\"draft-3\"","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:01:00Z","payload_sha256":null,"metadata_sha256":null,"published_version_id":`+draftPubVerJSON+`,"failure_reason":`+draftFailureJSON+`,"default_page":"guide/intro.html","title":"Draft Title"}}`)
 		case "/api/v1/drafts/" + draftID + "/files":
 			gotFilesQuery = r.URL.RawQuery
 			_, _ = io.WriteString(w, `{"request_id":"k10","data":{"items":[{"path":"guide/intro.html","kind":"file","byte_size":128},{"path":"notes.txt","kind":"file","byte_size":32}],"next_cursor":null}}`)
@@ -861,5 +865,23 @@ func TestReadBootstrapDraftReadyAndPreparing(t *testing.T) {
 	prep, failure := r.ReadBootstrap(t.Context(), localAccess, ReaderRequest{Draft: draftID}, nil)
 	if failure != nil || prep.State != "preparing" || prep.Revision != 3 {
 		t.Fatalf("draft preparing ReadBootstrap: %+v %+v", prep, failure)
+	}
+	draftState = "published"
+	draftDocJSON = `"` + docID + `"`
+	draftPubVerJSON = `"` + pubVerID + `"`
+	draftFailureJSON = `"/Users/SECRET"`
+	pubBoot, failure := r.ReadBootstrap(t.Context(), localAccess, ReaderRequest{Draft: draftID}, nil)
+	if failure != nil || pubBoot.State != "published" || pubBoot.Document != docID || pubBoot.Revision != 3 {
+		t.Fatalf("draft published ReadBootstrap: %+v %+v", pubBoot, failure)
+	}
+	encoded, err := json.Marshal(pubBoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(encoded)
+	for _, forbidden := range []string{"published_version_id", pubVerID, "SECRET", "failure_reason", "job_id"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("draft ReadBootstrap leaked sensitive/unprojected %q in %s", forbidden, text)
+		}
 	}
 }

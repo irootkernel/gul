@@ -763,17 +763,19 @@ test("R3 remediations: ReadBootstrap resolves omitted published_version_id, 409 
     const {LibraryViewerShell} = await import("./frontend/src/library-viewer-shell.tsx");
     const {createBrowserAuth} = await import("./frontend/src/auth-client.ts");
 
-    // 1. DraftReaderView: published draft without published_version_id resolves via ReadBootstrap;
-    //    409 OUTCOME_UNKNOWN shows manual unlock button; confirm dialog restores focus on Escape.
-    let draftState = "published", opStatus = 200;
+    // 1. DraftReaderView: published draft omitting published_version_id never calls ReadBootstrap
+    //    and offers the honest document versions link; 409 OUTCOME_UNKNOWN shows manual unlock button;
+    //    confirm dialog restores focus on Escape.
+    let draftState = "published", opStatus = 200, readBootstrapCalls = 0;
     const transportDraft = async (op, input) => {
       if (op === "ReadBootstrap") {
-        return Response.json({page: "index.html", policy_key: "key-pub", state: "published", document_id: docId, published_version_id: verId, files: []});
+        readBootstrapCalls++;
+        return Response.json({page: "index.html", policy_key: "key-pub", state: "published", document_id: docId, files: []});
       }
       const req = input;
       if (req.method === "GET" && req.path === "/api/v1/drafts/" + draftId) {
         return Response.json({data: {
-          draft_id: draftId, project_id: projId, document_id: null, base_version_id: null,
+          draft_id: draftId, project_id: projId, document_id: docId, base_version_id: null,
           state: draftState, revision: 2, etag: "\\"d2\\"",
           created_at: "2026-12-20T00:00:00Z", updated_at: "2026-12-20T00:00:00Z",
           title: "Published Draft", default_page: "index.html",
@@ -813,7 +815,10 @@ test("R3 remediations: ReadBootstrap resolves omitted published_version_id, 409 
     renderDraft();
     await ticks();
     const pubLinkTree = renderDraft();
-    assert.equal(pubLinkTree.some(n => n.type === "a" && n.props.children === "발행 버전 읽기"), true);
+    assert.equal(readBootstrapCalls, 0);
+    const versionsLink = pubLinkTree.find(n => n.type === "a" && n.props.children === "문서 버전 목록 보기");
+    assert.ok(versionsLink);
+    assert.equal(versionsLink.props.href, "/cockpit/library/w/ws1/documents/" + docId + "/versions");
 
     // Switch to ready + 503 -> 409 OUTCOME_UNKNOWN manual unlock button.
     cleanups.forEach(fn => fn?.());
@@ -1039,7 +1044,7 @@ test("R4 remediations: createLibraryAuth grant rotation, draft revision passed t
     await ticks();
     assert.equal(historyState?.gulLibraryDraftPending?.["gul.library.draft.pending:ws1:" + draftId], undefined);
 
-    // R4-03: published draft with ReadBootstrap failure does NOT call documentDetail / link to latest_version_id
+    // R4-03: published draft without published_version_id does NOT call documentDetail / link to latest_version_id
     cleanups.forEach(fn => fn?.());
     slots.length = 0; prevDeps.length = 0; cleanups.length = 0; hooksInitialized = false;
     draftState = "published";
@@ -1048,7 +1053,8 @@ test("R4 remediations: createLibraryAuth grant rotation, draft revision passed t
     const pubFailTree = renderDraft();
     assert.equal(docDetailCalls, 0);
     assert.equal(pubFailTree.some(n => n.type === "a" && String(n.props.href || "").includes(wrongLatestVer)), false);
-    assert.equal(pubFailTree.some(n => n.type === "button" && n.props.children === "발행 버전 정보 다시 확인"), true);
+    assert.equal(pubFailTree.some(n => n.type === "button" && n.props.children === "발행 버전 정보 다시 확인"), false);
+    assert.equal(pubFailTree.some(n => n.type === "a" && n.props.children === "문서 버전 목록 보기" && n.props.href === "/cockpit/library/w/ws1/documents/" + docId + "/versions"), true);
 
     // 3. R4-05 + R5-05: UnifiedLibraryCatalog trailing pass uses latest filters and schedules coalesced reload within 150ms.
     cleanups.forEach(fn => fn?.());
@@ -2685,13 +2691,15 @@ test("R14 remediations: retired Renew 403 ignores onAccessLoss, desktop __GUL_LI
     await ticks();
     assert.equal(replacedPaths3.length, 0);
 
-    // R14-05: Published draft whose post-publish ReadBootstrap returns 403 clears draft state and shows ErrorCard 403.
+    // R14-05: Published draft whose post-load history read returns 403 clears draft state and shows ErrorCard 403.
     cleanups.forEach(fn => fn?.());
     slots.length = 0; prevDeps.length = 0; cleanups.length = 0; hooksInitialized = false;
     winListeners.clear(); docListeners.clear();
-    const req5 = async (op, input) => {
-      if (op === "ReadBootstrap") return Response.json({error: {code: "FORBIDDEN"}}, {status: 403, headers: {"X-Request-Id": "req-r14-pub-403"}});
+    const req5 = async (_op, input) => {
       const req = input;
+      if (req.method === "GET" && req.path === "/api/v1/drafts/" + draftId + "/history") {
+        return Response.json({error: {code: "FORBIDDEN"}}, {status: 403, headers: {"X-Request-Id": "req-r14-pub-403"}});
+      }
       if (req.method === "GET" && req.path === "/api/v1/drafts/" + draftId) {
         return Response.json({data: {
           draft_id: draftId, project_id: projId, document_id: null, base_version_id: null,
@@ -2728,9 +2736,11 @@ test("R15-05: POST /publish 200 followed by 403 post-publish lookup clears draft
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
     let changedCalls = 0;
-    const req = async (op, input) => {
-      if (op === "ReadBootstrap") return Response.json({error: {code: "FORBIDDEN"}}, {status: 403, headers: {"X-Request-Id": "req-r15-05-403"}});
+    const req = async (_op, input) => {
       const r = input;
+      if (r.method === "GET" && r.path === "/api/v1/versions/" + verId) {
+        return Response.json({error: {code: "FORBIDDEN"}}, {status: 403, headers: {"X-Request-Id": "req-r15-05-403"}});
+      }
       if (r.method === "GET" && r.path === "/api/v1/drafts/" + draftId) {
         return Response.json({data: {
           draft_id: draftId, project_id: projId, document_id: null, base_version_id: null,
@@ -2742,6 +2752,7 @@ test("R15-05: POST /publish 200 followed by 403 post-publish lookup clears draft
       if (r.method === "POST" && r.path === "/api/v1/drafts/" + draftId + "/publish") {
         return Response.json({data: {
           draft_id: draftId, project_id: projId, document_id: null, base_version_id: null,
+          published_version_id: verId,
           state: "published", revision: 1, etag: "\\"r15-p1\\"",
           created_at: "2026-12-20T00:00:00Z", updated_at: "2026-12-20T00:00:00Z",
           title: "Publish Then Lookup 403", default_page: "index.html",

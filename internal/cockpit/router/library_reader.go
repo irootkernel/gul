@@ -1,6 +1,7 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -27,15 +28,14 @@ type ReaderFile struct {
 }
 
 type ReaderBootstrap struct {
-	Page             string       `json:"page"`
-	State            string       `json:"state"`
-	Files            []ReaderFile `json:"files"`
-	Cursor           string       `json:"next_cursor,omitempty"`
-	Policy           string       `json:"policy_key"`
-	Revision         int64        `json:"revision,omitempty"`
-	ETag             string       `json:"etag,omitempty"`
-	Document         string       `json:"document_id,omitempty"`
-	PublishedVersion string       `json:"published_version_id,omitempty"`
+	Page     string       `json:"page"`
+	State    string       `json:"state"`
+	Files    []ReaderFile `json:"files"`
+	Cursor   string       `json:"next_cursor,omitempty"`
+	Policy   string       `json:"policy_key"`
+	Revision int64        `json:"revision,omitempty"`
+	ETag     string       `json:"etag,omitempty"`
+	Document string       `json:"document_id,omitempty"`
 }
 
 func readRegularFiles(raw json.RawMessage, out *ReaderBootstrap) bool {
@@ -246,9 +246,19 @@ func draftRevisionInt(raw any) (int64, bool) {
 
 func (c invocation) readDraftBootstrap(ctx context.Context, identity Identity, in ReaderRequest, policy contracts.LibraryPolicy) (ReaderBootstrap, *Failure) {
 	out := ReaderBootstrap{Files: []ReaderFile{}, Policy: policy.Key}
-	draft, _, failure := c.consoleNativeRead(ctx, identity, "get-drafts-id", in.Draft)
+	rawDraft, _, failure := c.consoleNativeRead(ctx, identity, "get-drafts-id", in.Draft)
 	if failure != nil {
 		return out, failure
+	}
+	projectedBytes, err := contracts.ConsoleProject("get-drafts-id", in.Draft, "", rawDraft)
+	if err != nil {
+		return out, invalidToolResponse()
+	}
+	dec := json.NewDecoder(bytes.NewReader(projectedBytes))
+	dec.UseNumber()
+	var draft map[string]any
+	if err := dec.Decode(&draft); err != nil {
+		return out, invalidToolResponse()
 	}
 	rev, revOK := draftRevisionInt(draft["revision"])
 	state := consoleString(draft, "state")
@@ -263,9 +273,6 @@ func (c invocation) readDraftBootstrap(ctx context.Context, identity Identity, i
 	}
 	if docID := consoleString(draft, "document_id"); contracts.ConsoleUUID(docID) {
 		out.Document = docID
-	}
-	if pubVer := consoleString(draft, "published_version_id"); contracts.ConsoleUUID(pubVer) {
-		out.PublishedVersion = pubVer
 	}
 	if state != "ready" {
 		out.State = state

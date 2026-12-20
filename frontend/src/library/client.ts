@@ -15,7 +15,6 @@ export type ReaderBootstrap = {
   revision?: number;
   etag?: string;
   document_id?: string;
-  published_version_id?: string;
 };
 
 export async function readLibraryBootstrap(

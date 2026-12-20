@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {ErrorCard, extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
 import {libraryCopy, libraryConsoleCopy as copy} from "../i18n/ko";
-import {LibraryReadError, createLibraryPanelClient, readLibraryBootstrap, type ConsoleClient, type NativeProgress} from "./client";
+import {LibraryReadError, createLibraryPanelClient, type ConsoleClient, type NativeProgress} from "./client";
 import type {ConsoleJob, LibraryDraft, LibraryDraftHistoryItem, LibraryFile} from "./types";
 import {LibraryViewerShell} from "../library-viewer-shell";
 import {LibraryAttachmentError, libraryNativeOpener, navigateLibrarySave, prepareLibraryBlob, type LibraryRequest} from "../platform/library-transport";
@@ -11,7 +11,6 @@ import type {LibraryRefresh} from "./notes";
 export type PublishResolution =
   | {kind: "reader"; documentId: string; versionId: string}
   | {kind: "retry-lookup"; publishedVersionId: string}
-  | {kind: "retry-bootstrap"}
   | {kind: "updated-draft"; draft: LibraryDraft};
 
 export type DraftConfirmTarget = {
@@ -183,7 +182,6 @@ export function DraftReaderView({
   const [actionBusy, setActionBusy] = useState(false);
   const [publishedTarget, setPublishedTarget] = useState<{documentId: string; versionId: string}>();
   const [pendingLookupVersion, setPendingLookupVersion] = useState<string>();
-  const [pendingBootstrapRetry, setPendingBootstrapRetry] = useState(false);
   const [uncertainAction, setUncertainAction] = useState<PendingDraftAction>();
   const [outcomeUnverifiable, setOutcomeUnverifiable] = useState(false);
   const [staleNotice, setStaleNotice] = useState(false);
@@ -249,67 +247,8 @@ export function DraftReaderView({
     if (res.kind === "reader") {
       setPublishedTarget({documentId: res.documentId, versionId: res.versionId});
       setPendingLookupVersion(undefined);
-      setPendingBootstrapRetry(false);
     } else if (res.kind === "retry-lookup") {
       setPendingLookupVersion(res.publishedVersionId);
-      setPendingBootstrapRetry(false);
-    } else if (res.kind === "retry-bootstrap") {
-      setPendingLookupVersion(undefined);
-      setPendingBootstrapRetry(true);
-    }
-  }
-
-  async function resolvePublishedDraft(latest: LibraryDraft): Promise<PublishResolution> {
-    if (latest.published_version_id) {
-      return resolveDraftPublish(client, latest);
-    }
-    try {
-      const ac = new AbortController();
-      const boot = await readLibraryBootstrap(request, {workspace, page: "", draftId: latest.draft_id}, ac.signal);
-      if (boot.published_version_id && (boot.document_id || latest.document_id)) {
-        return resolveDraftPublish(client, {
-          ...latest,
-          ...(boot.document_id && !latest.document_id ? {document_id: boot.document_id} : {}),
-          published_version_id: boot.published_version_id,
-        });
-      }
-      if (boot.published_version_id) {
-        return {kind: "retry-lookup", publishedVersionId: boot.published_version_id};
-      }
-    } catch (err) {
-      if (err instanceof LibraryReadError && (err.status === 401 || err.status === 403 || err.status === 410)) {
-        throw err;
-      }
-      // Preserve explicit retry-bootstrap state instead of guessing latest_version_id.
-    }
-    return {kind: "retry-bootstrap"};
-  }
-
-  async function retryPublishedBootstrap() {
-    const current = draftRef.current;
-    if (!current || actionBusy) return;
-    const reqEpoch = accessEpochRef.current;
-    const expectedScope = scopeRef.current;
-    setActionBusy(true);
-    setError(undefined);
-    try {
-      const res = await resolvePublishedDraft(current);
-      if (reqEpoch !== accessEpochRef.current || (expectedScope && scopeRef.current !== expectedScope)) return;
-      applyPublishResolution(res);
-      if (res.kind === "retry-bootstrap") {
-        setError({message: "발행된 버전 정보를 조회하지 못했습니다. 다시 시도해 주세요."});
-      }
-    } catch (err) {
-      if (reqEpoch !== accessEpochRef.current || (expectedScope && scopeRef.current !== expectedScope)) return;
-      if (err instanceof LibraryReadError && (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410)) {
-        clearDraftState();
-      }
-      setError({
-        message: "초안을 불러오지 못했습니다.",
-        ...(err instanceof LibraryReadError && err.metadata ? {meta: err.metadata} : {}),
-      });
-    } finally {
-      setActionBusy(false);
     }
   }
 
@@ -374,7 +313,6 @@ export function DraftReaderView({
     setPatchUploadId("");
     setPublishedTarget(undefined);
     setPendingLookupVersion(undefined);
-    setPendingBootstrapRetry(false);
     clearDownloadBlob();
   }
 
@@ -391,8 +329,8 @@ export function DraftReaderView({
         lastAppliedSeqRef.current = reqSeq;
         applyDraftSnapshot(nextDraft, {markStale: true});
       }
-      if (nextDraft.state === "published") {
-        const res = await resolvePublishedDraft(nextDraft);
+      if (nextDraft.state === "published" && nextDraft.published_version_id) {
+        const res = await resolveDraftPublish(client, nextDraft);
         if (ticket !== seq.current || reqEpoch !== accessEpochRef.current) return;
         applyPublishResolution(res);
       }
@@ -463,7 +401,6 @@ export function DraftReaderView({
     setConfirmAction(undefined);
     setPublishedTarget(undefined);
     setPendingLookupVersion(undefined);
-    setPendingBootstrapRetry(false);
     setStaleNotice(false);
     setClearedStalePage(undefined);
     setPatchTitle("");
@@ -622,9 +559,11 @@ export function DraftReaderView({
       if (latest.state === "published") {
         clearPending();
         setError(undefined);
-        const res = await resolvePublishedDraft(latest);
-        if ((scope && scopeRef.current !== scope) || reqEpoch !== accessEpochRef.current) return "done";
-        applyPublishResolution(res);
+        if (latest.published_version_id) {
+          const res = await resolveDraftPublish(client, latest);
+          if ((scope && scopeRef.current !== scope) || reqEpoch !== accessEpochRef.current) return "done";
+          applyPublishResolution(res);
+        }
         onChanged();
         return "done";
       }
@@ -720,7 +659,7 @@ export function DraftReaderView({
       }
       if (pinned.action === "publish") {
         try {
-          const res = await resolvePublishedDraft(reply.data);
+          const res = await resolveDraftPublish(client, reply.data);
           if (reqEpoch !== accessEpochRef.current) return;
           applyPublishResolution(res);
         } catch (lookupErr) {
@@ -1148,10 +1087,17 @@ export function DraftReaderView({
           <button type="button" disabled={actionBusy} onClick={() => void retryPublishedVersionLookup()}>
             발행 버전 링크 다시 조회
           </button>
-        ) : pendingBootstrapRetry ? (
-          <button type="button" disabled={actionBusy} onClick={() => void retryPublishedBootstrap()}>
-            발행 버전 정보 다시 확인
-          </button>
+        ) : draft.document_id ? (
+          <a
+            href={`${base}/documents/${draft.document_id}/versions`}
+            onClick={e => {
+              if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onOpenPath(`/documents/${draft.document_id}/versions`);
+            }}
+          >
+            문서 버전 목록 보기
+          </a>
         ) : null}
       </div>
     )}
