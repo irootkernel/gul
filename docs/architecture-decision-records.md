@@ -1502,3 +1502,10 @@ etc.) to any local or remote browser.
 **Consequences:** `E30-T2`, `E30-T3`, `E30-T4`, and `E31-T1` share one audited
 correlation core, single §6.8 cadence/concurrency enforcement, and uniform §11
 browser handle exclusion without SQLite persistence or split-brain caches.
+Under the two-direction roadmap-anchor scoping rule, outgoing `LinksForRecord`
+`aq:aquarium:task:*`/`epic:*` anchors strictly require verified `rec.RepoRef != ""`
+(`StatusUnresolved` / `ReasonForeignScope` when empty, preventing cross-repo
+conflation from other workspaces or workspace-less views), while reverse
+`LinksForRef` lookup admits global-tool records (`rec.RepoRef == ""`) carrying
+an explicit matching strict 64-hex `aq:git:repo:<sha256>` in `ContextRefs` and
+matches workspace-scoped records strictly on `rec.RepoRef == repoFilter`.

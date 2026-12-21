@@ -23,6 +23,18 @@ const (
 	defaultRetryDelay  = 100 * time.Millisecond
 )
 
+// SpawnEvent describes one actually-started CLI subprocess lifetime interval
+// for test-only telemetry. Concurrency is derived strictly from [Start, End].
+type SpawnEvent struct {
+	Tool        domain.ToolID
+	ReadID      string
+	Targetless  bool
+	Argv        []string
+	WorktreeDir string
+	Start       time.Time
+	End         time.Time
+}
+
 // Runner coordinates all registered CLI tools in one cockpit. Share it across
 // callers so both the tool and physical worktree limits apply to every read.
 type Runner struct {
@@ -32,12 +44,22 @@ type Runner struct {
 	grace, retryDelay        time.Duration
 	stdoutLimit, stderrLimit int
 
-	mu      sync.Mutex
-	active  map[domain.ToolID]int
-	effects map[domain.ToolID]bool
-	roots   map[rootID]bool
-	changed chan struct{}
-	flights map[flightKey]*flight
+	mu            sync.Mutex
+	active        map[domain.ToolID]int
+	effects       map[domain.ToolID]bool
+	roots         map[rootID]bool
+	changed       chan struct{}
+	flights       map[flightKey]*flight
+	spawnObserver func(SpawnEvent)
+}
+
+// SetSpawnObserver installs an optional test-only callback invoked outside r.mu
+// after each actually-started CLI child exits. Non-test callers are forbidden
+// by internal/archtest.
+func (r *Runner) SetSpawnObserver(fn func(SpawnEvent)) {
+	r.mu.Lock()
+	r.spawnObserver = fn
+	r.mu.Unlock()
 }
 
 func New() *Runner {
@@ -433,6 +455,22 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 		}
 		return nil
 	})
+	if out.started {
+		t.runner.mu.Lock()
+		obs := t.runner.spawnObserver
+		t.runner.mu.Unlock()
+		if obs != nil {
+			obs(SpawnEvent{
+				Tool:        t.reg.ID,
+				ReadID:      call.policy.registration.ID,
+				Targetless:  call.targetless,
+				Argv:        slices.Clone(call.argv),
+				WorktreeDir: call.target.Root,
+				Start:       out.startTime,
+				End:         out.endTime,
+			})
+		}
+	}
 	if out.pendingGroup != 0 {
 		go t.runner.reapGroup(out.pendingGroup, release)
 		release = nil

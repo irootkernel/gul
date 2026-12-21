@@ -1,0 +1,23 @@
+Task: E30-T4 (Assembled Live E30 Correlation Qualification)
+Status: PASS (0 skips)
+Base HEAD: 14400bbe913b3dc146ea0f2d52e8002fbf73f5ad
+
+Summary of Delivered Verification Artifacts & Fixes:
+1. Non-intrusive telemetry seams:
+   - internal/cockpit/clirunner: added optional test-only SetSpawnObserver (nil by default, invoked outside r.mu with cloned argv and independent [Start, End] intervals; runProcess 6-arg signature untouched) + archtest guard TestSpawnObserverTestOnly forbidding non-_test callers.
+   - Zero-production-change UDS counting proxies in internal/host/cockpit_e30_live_helpers_test.go (zero edits to internal/dolgoraev2, internal/cockpit/serviceclient, or internal/host/cockpit_correlation.go).
+2. Live qualification defect found & fixed (with two-direction SOT alignment):
+   - internal/cockpit/correlation/graph.go + docs/architecture.md §15.3 + docs/required-specs.md REQ-COCKPIT-019 + docs/architecture-decision-records.md ADR-0062: reverse lookup (LinksForRef) admits global-tool records (rec.RepoRef == "") carrying an explicit matching strict 64-hex aq:git:repo:<sha256> in ContextRefs (while workspace-scoped records rec.RepoRef != "" match strictly on rec.RepoRef == repoFilter), whereas outgoing roadmap anchors on LinksForRecord strictly require verified rec.RepoRef != "" (staying StatusUnresolved / ReasonForeignScope when empty so cross-repo or no-workspace views never conflate tasks). Covered by TestGraphRoadmapAnchorIncludesGlobalRecordsWithMatchingRepoContextRef.
+3. Assembled live E30 qualification harness:
+   - internal/host/cockpit_e30_live_helpers_test.go & cockpit_e30_live_qualification_test.go
+   - frontend/browser/verify-e30-live.py (headless HeadlessChrome/159.0.0.0 against live assembled Gul HTTPS server on Mac-local and simulated Tailnet remote ingress via fixtureServe ServeInspector + loopback --host-resolver-rules MAP exercising router.Remote / local_ingress: false; physical_handset: unverified)
+   - Opt-in GUL_E30_LIVE_QUALIFICATION=1 cleanly excluded across all 5 Makefile/validator sites.
+4. Scope & explicit disclosures:
+   - Phase 1 fixtures: Gaori Scenario 4 (unreferenced + >187B R1-27 scoped run) and --context-ref filter ran against the Phase 1 Gaori CTXRF fixture (test/acceptance/checks/ctxrf.go), alongside live unreferenced checks on Dolgorae 2e5235a3 and Podway v0.2.20; Sorage Handoff/Memo list+detail context_refs and target-only Channel ran against the Phase 1 Sorage EPIC-028 fixture (test/acceptance/handoffs/epic028.go). Both await live cutover in Gaori CTXRF / Sorage EPIC-028 and Gul E31-T1 / E31-T2.
+   - Interval concurrency: with 2 registered live worktrees (Runner.acquire enforces global per-root exclusivity), live observed peak interval concurrency was Podway 1/1 (<=4/<=1) and Sanho 2/1 (<=2/<=1), while overall 4/2 cap queuing under >4/>2 distinct roots is covered by hermetic internal/cockpit/clirunner tests; Mulgae 10s/30s cadence floor queuing was exercised live (2 reads -> 1 spawn each).
+   - Handle exclusion: verified 0 leaks across live DOM + HTTP JSON responses (186 local + 184 remote RPC responses + Go HTTP sweep); complemented by internal/archtest TestBrowserContextRefsHandleCanarySweep covering PublicContextRefs, PublicWireContextRefs, BrowserLinkSet, ProjectCLIRead (Podway session.context & Gaori runs list), and ProjectRemote (Haeryong document & Sorage handoff.get), plus internal/cockpit/fanin TestPathWithoutRemoteDTOAndLocalHaepariProjection covering Haepari Watch/event frames (Podway Watch frames have no dedicated handle canary test yet).
+   - Physical handset: unverified (simulated Tailnet loopback Serve fixture used for remote ingress).
+5. Safety & isolation:
+   - GUL_TEST_HEADED unset (headless default; fail-closed if set).
+   - 13 immutable protected host trees + 8 sibling repos verified untouched (0 violations).
+   - 0/0/0 cleanup across all 11 tracked temp roots (0 leftover procs, 0 sockets, 0 temp dirs).

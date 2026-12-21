@@ -1,0 +1,39 @@
+# E30-T4 Redacted Qualification & Verification Logs
+
+## 1. Assembled Live E30 Qualification (0 skips, -race)
+Command:
+  env -u GUL_TEST_HEADED GUL_E30_LIVE_QUALIFICATION=1 GUL_E30_EVIDENCE_OUT="$PWD/evidence/aquarium/E30-T4" bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=20m ./internal/host -run '^TestCockpitE30LiveQualification$'
+
+Result: PASS (324.969s, 0 skips)
+  --- PASS: TestCockpitE30LiveQualification/ColdReverseLinksAndPostVisitAndAnchorClickThrough (7.65s)
+  --- PASS: TestCockpitE30LiveQualification/Scenario4UnreferencedAndOversizedGaoriFixture (1.83s)
+  --- PASS: TestCockpitE30LiveQualification/Scenario5GracefulDegradationAndFailClosed (0.73s)
+  --- PASS: TestCockpitE30LiveQualification/Scenario6FiltersCadenceConcurrencyAndIdleWindow (72.37s)
+  --- PASS: TestCockpitE30LiveQualification/LiveAssembledBrowserLocalAndRemote (80.83s)
+  --- PASS: TestCockpitE30LiveQualification/D50AndR225AndWorkspaceIsolation (1.37s)
+
+Key Observed Metrics:
+- All 6 isolated producer packets verified by SHA-256 and executed in /private/tmp/gul-e30-* (0 sibling repo mutations).
+- Live Haeryong K10 /aquarium/v1/describe confirmed features.context_refs; Draft read DTO confirmed 0 context_refs.
+- Live Sanho v0.2.11 pre-push hook produced real entries[].source.application_commit; SANHO_HOME remained byte-for-byte invariant during Gul reads.
+- Live Podway v0.2.20 6-session oracle: sel1=4 uncached context show + truncated=true; sel2=2 uncached + 4 cache hits; sel3=0; Watch resync=0 context show + 1 status --compact + 1 archive list.
+- Live Haepari v0.1.2 Go-core JoinRefs proof: record carrying solely aq:haepari:lock-request:<id> resolved mulgae-review lock with 0 leaked handles across live DOM + HTTP JSON responses (186 local + 184 remote RPC responses + Go HTTP sweep); complemented by internal/archtest TestBrowserContextRefsHandleCanarySweep covering PublicContextRefs, PublicWireContextRefs, BrowserLinkSet, ProjectCLIRead (Podway session.context & Gaori runs list), and ProjectRemote (Haeryong document & Sorage handoff.get), plus internal/cockpit/fanin TestPathWithoutRemoteDTOAndLocalHaepariProjection covering Haepari Watch/event frames (Podway Watch frames have no dedicated handle canary test yet).
+- Scenario 4: live unreferenced Dolgorae 2e5235a3 & Podway v0.2.20 sessions (0 links) + Phase 1 Gaori CTXRF fixture unreferenced run & 200-byte (>187B R1-27) scoped run (explicitly disclosed pending E31-T1/E31-T2).
+- Scenario 5: foreign Dolgorae not_indexed, repo-less Task anchor foreign_scope, D50 disabled Dolgorae tool_unavailable, short SHA HTTP 200 (0 spawns) on GetCorrelationLinks vs HTTP 400 (0 spawns) on Library Console, unregistered worktree HTTP 403, handle/scope injection HTTP 400 (0 upstream calls) on local & remote.
+- Scenario 6: live Dolgorae ?context_ref=, live Haeryong K10 Documents & Jobs ?context_ref=, Gaori CTXRF fixture --context-ref; with 2 registered live worktrees (Runner.acquire enforces global per-root exclusivity), live observed peak interval concurrency was Podway max_overall=1/max_per_worktree=1 (<=4/<=1) and Sanho max_overall=2/max_per_worktree=1 (<=2/<=1) while overall 4/2 cap queuing under >4/>2 distinct roots is covered by hermetic internal/cockpit/clirunner tests; Mulgae 10s/30s cadence floor queuing was exercised live (2 reads -> 1 spawn each: runs_list_30s=1, status_10s=1); 62s idle window active Podway Watch positive control=6 domain reads, all 7 inactive tools=0 domain_data_or_reverse calls (Dolgorae Manager 3s health loop=20 health/20 describe, 0 domain reads).
+- Live HeadlessChrome/159.0.0.0 (headless=true, channel=chrome) against live assembled Gul HTTPS server (physical_handset: unverified):
+  - Mac-local (local_ingress=true): 186 Gul RPC responses scanned, 9 correlation calls, 3 unresolved badges, 0 ErrorCard, 0 handle leaks, 0 S5 idle retries, 0 active Watch/Reviews/Checks extra corr calls, 1 reload corr call, 0 Usage corr calls.
+  - Simulated Tailnet remote ingress (fixtureServe ServeInspector + loopback --host-resolver-rules MAP exercising router.Remote; local_ingress=false, desktop_authority=false): 184 Gul RPC responses scanned, 9 correlation calls, 3 unresolved badges, 0 ErrorCard, 0 handle leaks, 0 S5 idle retries, 0 active Watch/Reviews/Checks extra corr calls, 1 reload corr call, 0 Usage corr calls.
+- D50 disabled Dolgorae: 0 Dolgorae UDS requests, ListSessions 400, other areas & cross-links unaffected, tool_unavailable badge rendered; R2-25 stopped Haepari isolated cleanly; workspace detach returned 403; D33 isolated dolgorae serve survived Host.Stop().
+- Cleanup audit: 11 tracked roots, 0 leftover procs, 0 leftover sockets, 0 leftover temp dirs (0/0/0 = true).
+- Protected host trees: 13 immutable trees checked with 0 violations; 8 sibling repos checked with 0 violations; ~/.haepari-release recorded 1 concurrent system mtime-only change (0 added, 0 removed, 0 non-mtime).
+
+## 2. Full Serial `make test`
+Command:
+  env -u GUL_TEST_HEADED -u GUL_E30_LIVE_QUALIFICATION bash scripts/with-test-go.sh make test
+
+Result: PASS (23m26s, exit 0)
+- toolchain-check: pass (Go 1.27.1, Bun 1.4.2, Node 26.7.0, Python 3.14.6, Wails 3.0.0-beta.24)
+- check: gofmt, go vet, tsc, frontend bundle reproducible, api-check, SOT checks (124 executable Tasks, 253 active requirements, 62 ADRs), Makefile/manifest fixtures, internal/archtest all passed.
+- test-unit: 557 Bun frontend/api tests passed; all Go -race packages passed (incl. internal/cockpit/correlation 2.24s, internal/cockpit/clirunner 39.52s, internal/delivery/api 207.67s, internal/host 625.08s, internal/storage 117.99s).
+- test-int & test-e2e: all 5 browser E2E campaigns passed (verify-settings.py, verify-operator.py, verify-session-management.py, verify-v2-acceptance.py, verify-push.py) plus internal/desktop tests.

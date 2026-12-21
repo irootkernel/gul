@@ -2690,3 +2690,113 @@ refresh memoization (0 extra `GetCorrelationLinks` calls), post-detail gating,
 keyboard/Escape focus return on anchor disclosures, normal unresolved/foreign
 badges with 0 `<ErrorCard>`, 0 private `lock-request`/`request_id`/`request_key`
 handles in DOM or request payloads, and 0 correlation calls on Usage.
+
+### E30-T4: Assembled live E30 qualification
+
+`E30-T4` qualifies the assembled `E30` correlation stack (`TestCockpitE30LiveQualification`
+in `internal/host/cockpit_e30_live_qualification_test.go` +
+`frontend/browser/verify-e30-live.py`) against **all 6 isolated producer packets**
+under `../.producer-packets/` (default `GUL_E30_PACKETS_DIR=../../../.producer-packets`,
+fail-closed on missing or SHA-256 mismatch), the **2 reusable Phase 1 fixtures**
+(`test/acceptance/checks/ctxrf.go` `Gaori CTXRF` and
+`test/acceptance/handoffs/epic028.go` `Sorage EPIC-028`), and real headless
+`HeadlessChrome/159.0.0.0` against the live assembled Gul HTTPS server on both
+Mac-local (`https://127.0.0.1:<port>`, `local_ingress: true`) and simulated
+Tailnet remote ingress (`https://gul.tail123.ts.net:<port>` via `fixtureServe`
+`ServeInspector` + loopback `--host-resolver-rules` MAP exercising Gul's
+`router.Remote` / `local_ingress: false` / `desktop_authority: false` path;
+`physical_handset: unverified`):
+
+| Producer / Fixture | Pin / Source | SHA-256 / Mode |
+| --- | --- | --- |
+| Dolgorae `2e5235a3` | `../.producer-packets/init07-bins/dolgorae-2e5235a3/dolgorae` | `5a6e7c780923a2cb0e7f13132ce08f526f38b9cf9d6ba0d8b7f55c2e306880d0` |
+| Podway `v0.2.20` (`d3237774`) | `../.producer-packets/init07-bins/podway-v0.2.20/podway` | `3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5` |
+| Sanho `v0.2.11` (`d3dca298`) | `../.producer-packets/init07-bins/sanho-v0.2.11/sanho` | `06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c` |
+| Mulgae `EPIC-022` (`f7032f49`) | `../.producer-packets/init05-bins/mulgae-epic022/mulgae` | `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0` |
+| Haepari `v0.1.2` (`ddea3fcc`) | `../.producer-packets/init05-bins/haepari-v0.1.2/haepari` | `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5` |
+| Haeryong K10 (`431e5bab`) | `../.producer-packets/k10-haeryong-epic018/haeryong` | `e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209` |
+| Gaori `CTXRF` fixture | `test/acceptance/checks/ctxrf.go` | Phase 1 fixture pending `E31-T1`/`E31-T2` live Gaori cutover |
+| Sorage `EPIC-028` fixture | `test/acceptance/handoffs/epic028.go` | Phase 1 fixture pending `E31-T1`/`E31-T2` live Sorage cutover |
+
+Run the opt-in live qualification campaign (0 skips; stripped from default
+`make test-unit` / `make test-serial` via `GUL_E30_LIVE_QUALIFICATION` so default
+`make test` stays deterministic and hermetic), followed by full serial `make test`
+and static guards:
+
+```sh
+# 1. Opt-in assembled live E30 qualification (headless; fail-closed if GUL_TEST_HEADED=1):
+env -u GUL_TEST_HEADED GUL_E30_LIVE_QUALIFICATION=1 \
+  GUL_E30_EVIDENCE_OUT="$PWD/evidence/aquarium/E30-T4" \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=20m \
+  ./internal/host -run '^TestCockpitE30LiveQualification$'
+
+# 2. Full serial make test (opt-in unset):
+env -u GUL_TEST_HEADED -u GUL_E30_LIVE_QUALIFICATION \
+  bash scripts/with-test-go.sh make test
+
+# 3. Static Makefile, SOT, diff, and archtest guards:
+node scripts/test-validate-product-makefile.mjs && \
+  bash scripts/check-sot.sh && node scripts/test-sot.mjs && \
+  git --no-pager diff --check && \
+  bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
+```
+
+Scope and isolation guarantees verified by the suite (bounded evidence in
+[evidence/aquarium/E30-T4/manifest.json](evidence/aquarium/E30-T4/manifest.json)):
+
+- **Cold selection-time reverse links & §7.2 anchors:** Dolgorae `2e5235a3` ↔
+  Podway `v0.2.20` (exact 6-session oracle: `sel1=4` uncached `context show` +
+  `truncated=true`, `sel2=2` + `4` cache hits, `sel3=0`, Watch resync `0`
+  `context show` + `1` `status --compact` + `1` `archive list`) ↔ Mulgae
+  `EPIC-022` ↔ Haeryong K10 (`features.context_refs` live describe,
+  Documents/Versions/Jobs + 0-ref Draft DTO) ↔ Haepari `v0.1.2` (Go-core
+  `JoinRefs` lock-request resolution with `0` leaked handles across live DOM +
+  HTTP JSON responses — 186 local + 184 remote RPC responses + Go HTTP sweep —
+  complemented by `internal/archtest` `TestBrowserContextRefsHandleCanarySweep`
+  covering `PublicContextRefs`, `PublicWireContextRefs`, `BrowserLinkSet`,
+  `ProjectCLIRead` (Podway `session.context` & Gaori `runs list`), and
+  `ProjectRemote` (Haeryong document & Sorage `handoff.get`), plus
+  `internal/cockpit/fanin` `TestPathWithoutRemoteDTOAndLocalHaepariProjection`
+  covering Haepari Watch/event frames; Podway Watch frames have no dedicated
+  handle canary test yet) ↔ Sanho
+  `v0.2.11` (live `pre-push` `application_commit` with byte-for-byte invariant
+  `SANHO_HOME`) + Gaori `CTXRF` and Sorage `EPIC-028` fixtures.
+- **Scenario 4 (explicit Phase 1 fixture disclosure):** verifies live unreferenced
+  Dolgorae `2e5235a3` and Podway `v0.2.20` sessions (0 links) alongside unreferenced
+  and `200`-byte (`>187B` `R1-27`) scoped runs on the Phase 1 `Gaori CTXRF` fixture
+  (pending `E31-T1`/`E31-T2` live Gaori cutover).
+- **Scenario 5 & fail-closed boundaries:** foreign Dolgorae `not_indexed`,
+  repo-less roadmap anchor `foreign_scope`, D50 disabled Dolgorae
+  `tool_unavailable`, short SHA HTTP `200` (0 spawns) on `GetCorrelationLinks` vs
+  HTTP `400` (0 spawns) on Library Console, unregistered worktree HTTP `403`, and
+  `scope_id`/`installation_id`/`lock-request` HTTP `400` (0 upstream calls) on
+  both local and remote ingresses.
+- **Scenario 6 (filters, §6.8 caps, 62s idle window, and live Chrome):** live
+  Dolgorae and Haeryong K10 Documents/Jobs `?context_ref=` filters + Gaori
+  fixture `--context-ref`; with 2 registered live worktrees (`Runner.acquire`
+  enforces global per-root exclusivity), live observed peak interval concurrency
+  measured via test-only `clirunner.SetSpawnObserver` was Podway `1/1`
+  (`<=4/<=1`) and Sanho `2/1` (`<=2/<=1`), while overall `4`/`2` cap queuing
+  under `>4`/`>2` distinct roots is covered by hermetic
+  `internal/cockpit/clirunner` tests and Mulgae 10s/30s cadence floor queuing
+  was exercised live (`2` reads -> `1` spawn each: `1` per 30s `runs list`, `1`
+  per 10s `status`); 62s idle window with active Podway Watch positive control
+  (`6` domain reads) and `0` domain/reverse polls across all 7 inactive tools;
+  real headless Chrome 159 across Mac-local (`186` RPC responses) and simulated
+  Tailnet remote ingress (`184` RPC responses, `fixtureServe` + loopback MAP;
+  `physical_handset: unverified`) with `0` `<ErrorCard>`, `0` handle leaks
+  across live DOM + HTTP JSON responses (complemented by `internal/archtest`
+  `TestBrowserContextRefsHandleCanarySweep` covering `PublicContextRefs`,
+  `PublicWireContextRefs`, `BrowserLinkSet`, `ProjectCLIRead` Podway
+  `session.context` & Gaori `runs list`, and `ProjectRemote` Haeryong document
+  & Sorage `handoff.get`, plus `internal/cockpit/fanin`
+  `TestPathWithoutRemoteDTOAndLocalHaepariProjection` covering Haepari
+  Watch/event frames; Podway Watch frames have no dedicated handle canary test
+  yet), `0` active-view refresh/S5-idle/Usage correlation calls, and `1` reload
+  correlation call.
+- **D50, R2-25, D33, protected trees & cleanup:** D50 disabled Dolgorae emits `0`
+  Dolgorae UDS requests while other areas and cross-links keep working; stopped
+  Haepari isolates cleanly; detached workspaces return `403`; isolated
+  `dolgorae serve` survives `Host.Stop()` before explicit test teardown; 13
+  immutable protected host trees and 8 sibling repos record `0` violations;
+  cleanup audit records `0/0/0` across all 11 tracked scratch roots.

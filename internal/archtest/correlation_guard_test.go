@@ -438,3 +438,50 @@ func TestBrowserContextRefsHandleCanarySweep(t *testing.T) {
 	}
 	assertClean("sorage.handoff.get", sorageOut)
 }
+
+func TestSpawnObserverTestOnly(t *testing.T) {
+	root := filepath.Join("..", "..")
+	var violations []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "frontend", "evidence", "docs", "test":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		if rel == "internal/cockpit/clirunner/runner.go" {
+			return nil
+		}
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		file, parseErr := parser.ParseFile(token.NewFileSet(), rel, raw, parser.SkipObjectResolution)
+		if parseErr != nil {
+			return parseErr
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if ok && sel.Sel.Name == "SetSpawnObserver" {
+				violations = append(violations, fmt.Sprintf("%s: non-test caller of SetSpawnObserver is forbidden", rel))
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(violations) > 0 {
+		t.Fatalf("SetSpawnObserver boundary violations:\n%s", strings.Join(violations, "\n"))
+	}
+}

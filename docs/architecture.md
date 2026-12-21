@@ -2441,9 +2441,16 @@ the uniform baseline for `E34-T3` tool-view migrations.
   `aq:git:worktree:<sha256>`, `ScopeMulgaeProject` by `aq:git:repo:<sha256>`,
   `ScopeHaeryongProfile`, `ScopeHaepariInstall` by `installation_id`,
   `ScopeSorageHome`, `ScopeSanhoWorktree` by `aq:git:worktree:<sha256>`).
-  `aq:aquarium:task:*` and `aq:aquarium:epic:*` require a non-empty `RepoRef`
-  (`ScopeAnchorRepo`); empty `RepoRef` never binds to `ScopeAnchorRepo("")` and
-  stays `StatusUnresolved` (`ReasonForeignScope`). Gaori never matches by
+  `aq:aquarium:task:*` and `aq:aquarium:epic:*` obey a strict two-direction
+  scoping rule: outgoing roadmap anchors on `LinksForRecord` strictly require a
+  verified non-empty `rec.RepoRef` (empty `RepoRef` never binds to
+  `ScopeAnchorRepo("")` and stays `StatusUnresolved` / `ReasonForeignScope`
+  even when a global record carries `aq:git:repo:*` in `ContextRefs`, preventing
+  cross-repo conflation from another workspace or workspace-less views);
+  reverse lookup (`LinksForRef`) admits global-tool records (`rec.RepoRef == ""`)
+  carrying an explicit matching strict 64-hex `aq:git:repo:<sha256>` in
+  `ContextRefs`, while workspace-scoped records (`rec.RepoRef != ""`) match
+  strictly on `rec.RepoRef == repoFilter`. Gaori never matches by
   `RepoRef` alone (missing worktree returns `ReasonAmbiguousWorktree`); >187B
   Gaori scoped runs remain indexed by `RecordID` with `SelfRef == ""` (`R1-27`).
   Dolgorae `aq:dolgorae:root-session:<id>` and `aq:dolgorae:session:<id>` match

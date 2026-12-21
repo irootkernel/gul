@@ -552,3 +552,92 @@ func TestGraphUpsertReplacementEvictionAndConcurrency(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestGraphRoadmapAnchorIncludesGlobalRecordsWithMatchingRepoContextRef(t *testing.T) {
+	g := NewGraph(GraphOptions{})
+	repoA := anchors.Ref("aq:git:repo:" + strings.Repeat("a", 64))
+	repoB := anchors.Ref("aq:git:repo:" + strings.Repeat("b", 64))
+	taskRef := anchors.Ref("aq:aquarium:task:E30-T4")
+
+	// Global records (Haeryong, Haepari, Sorage) set RepoRef == "" and carry repo in ContextRefs.
+	g.Upsert(Record{
+		Tool: domain.ToolHaeryong, Kind: "document",
+		Scope: ScopeKey{Kind: ScopeHaeryongProfile, ID: "lib-1"}, RecordID: "doc-repoA",
+		SelfRef:     anchors.Ref("aq:haeryong:document:11111111-1111-4111-8111-111111111111"),
+		ContextRefs: []anchors.Ref{repoA, taskRef},
+	})
+	g.Upsert(Record{
+		Tool: domain.ToolHaeryong, Kind: "document",
+		Scope: ScopeKey{Kind: ScopeHaeryongProfile, ID: "lib-1"}, RecordID: "doc-repoB",
+		SelfRef:     anchors.Ref("aq:haeryong:document:22222222-2222-4222-8222-222222222222"),
+		ContextRefs: []anchors.Ref{repoB, taskRef},
+	})
+	g.Upsert(Record{
+		Tool: domain.ToolHaeryong, Kind: "document",
+		Scope: ScopeKey{Kind: ScopeHaeryongProfile, ID: "lib-1"}, RecordID: "doc-multi",
+		SelfRef:     anchors.Ref("aq:haeryong:document:33333333-3333-4333-8333-333333333333"),
+		ContextRefs: []anchors.Ref{repoA, repoB, taskRef},
+	})
+	g.Upsert(Record{
+		Tool: domain.ToolSorage, Kind: "handoff",
+		Scope: ScopeKey{Kind: ScopeSorageHome, ID: "sr-1"}, RecordID: "ho-no-repo",
+		SelfRef:     anchors.Ref("aq:sorage:handoff:ho-no-repo"),
+		ContextRefs: []anchors.Ref{taskRef},
+	})
+	// Workspace-scoped record belonging to repoB MUST NOT spoof repoA via ContextRefs.
+	g.Upsert(Record{
+		Tool: domain.ToolPodway, Kind: "podway_session",
+		Scope: ScopeKey{Kind: ScopePodwayWorkspace, ID: "pw-uuid-b"}, RecordID: "pw-spoof",
+		SelfRef:     anchors.Ref("aq:podway:session:44444444-4444-4444-8444-444444444444"),
+		RepoRef:     repoB,
+		ContextRefs: []anchors.Ref{repoA, taskRef},
+	})
+
+	recordIDs := func(set BrowserLinkSet) []string {
+		ids := make([]string, 0, len(set.Links))
+		for _, l := range set.Links {
+			ids = append(ids, l.RecordID)
+		}
+		return ids
+	}
+
+	// (a) Reverse LinksForRef(task, repoA) matches doc-repoA and doc-multi only;
+	// excludes doc-repoB, ho-no-repo, and workspace-scoped pw-spoof (b).
+	resA := g.LinksForRef(taskRef, ScopeKey{Kind: ScopeAnchorRepo, ID: string(repoA)})
+	if got := recordIDs(resA); len(got) != 2 || got[0] != "doc-multi" || got[1] != "doc-repoA" {
+		t.Fatalf("LinksForRef(task, repoA) = %v, want [doc-multi doc-repoA]", got)
+	}
+	resB := g.LinksForRef(taskRef, ScopeKey{Kind: ScopeAnchorRepo, ID: string(repoB)})
+	if got := recordIDs(resB); len(got) != 3 || got[0] != "doc-multi" || got[1] != "doc-repoB" || got[2] != "pw-spoof" {
+		t.Fatalf("LinksForRef(task, repoB) = %v, want [doc-multi doc-repoB pw-spoof]", got)
+	}
+
+	// (c) LinksForRecord on a repo-less global record MUST keep outgoing aq:aquarium:task:*
+	// as StatusUnresolved (ReasonForeignScope) even when carrying aq:git:repo:* in ContextRefs,
+	// preventing cross-repo task conflation when viewed from another workspace or with no workspace.
+	for _, id := range []string{"doc-repoA", "doc-repoB", "doc-multi"} {
+		docLinks := g.LinksForRecord(ScopeKey{Kind: ScopeHaeryongProfile, ID: "lib-1"}, id)
+		var sawTaskForeign bool
+		for _, l := range docLinks.Links {
+			if l.Ref == string(taskRef) {
+				if l.Status != StatusUnresolved || l.Reason != ReasonForeignScope {
+					t.Fatalf("%s outgoing task anchor = %+v, want StatusUnresolved/ReasonForeignScope", id, l)
+				}
+				sawTaskForeign = true
+			}
+		}
+		if !sawTaskForeign {
+			t.Fatalf("%s missing outgoing task anchor link: %+v", id, docLinks.Links)
+		}
+	}
+	hoLinks := g.LinksForRecord(ScopeKey{Kind: ScopeSorageHome, ID: "sr-1"}, "ho-no-repo")
+	if len(hoLinks.Links) != 1 || hoLinks.Links[0].Status != StatusUnresolved || hoLinks.Links[0].Reason != ReasonForeignScope {
+		t.Fatalf("ho-no-repo outgoing task anchor = %+v, want ReasonForeignScope", hoLinks.Links)
+	}
+
+	// No-workspace LinksForRef on a roadmap anchor fails closed as ReasonForeignScope.
+	noWS := g.LinksForRef(taskRef, ScopeKey{})
+	if len(noWS.Links) != 1 || noWS.Links[0].Status != StatusUnresolved || noWS.Links[0].Reason != ReasonForeignScope {
+		t.Fatalf("LinksForRef(task, empty) = %+v, want ReasonForeignScope", noWS.Links)
+	}
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "gul.e30-t4-checks/v1",
+  "work_unit": "E30-T4",
+  "base_git_head": "14400bbe913b3dc146ea0f2d52e8002fbf73f5ad",
+  "checks": [
+    {
+      "name": "e30_live_qualification",
+      "command": "env -u GUL_TEST_HEADED GUL_E30_LIVE_QUALIFICATION=1 GUL_E30_EVIDENCE_OUT=\"$PWD/evidence/aquarium/E30-T4\" bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=20m ./internal/host -run '^TestCockpitE30LiveQualification$'",
+      "result": "pass",
+      "skips": 0,
+      "duration_seconds": 324.97,
+      "notes": "Executed on candidate-v1; Rework Round 1 reverted only the LinksForRecord outgoing roadmap-anchor branch on repo-less global records, which is never clicked by the live qualification path (confirmed by ee-e30) and is verified on the final tree by targeted_race_rework_1 and full_serial_make_test. The 4 disclosure metadata fields in scenarios.json (remote_mechanism, physical_handset, handle_exclusion_scope, concurrency_scope) are post-run CO/writer audit annotations added over the harness-emitted pass record.",
+      "subtests": {
+        "ColdReverseLinksAndPostVisitAndAnchorClickThrough": "pass (7.65s)",
+        "Scenario4UnreferencedAndOversizedGaoriFixture": "pass (1.83s)",
+        "Scenario5GracefulDegradationAndFailClosed": "pass (0.73s)",
+        "Scenario6FiltersCadenceConcurrencyAndIdleWindow": "pass (72.37s)",
+        "LiveAssembledBrowserLocalAndRemote": "pass (80.83s)",
+        "D50AndR225AndWorkspaceIsolation": "pass (1.37s)"
+      }
+    },
+    {
+      "name": "targeted_race_rework_1",
+      "command": "bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/correlation ./internal/cockpit/clirunner ./internal/archtest && bash scripts/with-test-go.sh go test -race -count=1 ./internal/host -run 'TestCockpitCorrelation'",
+      "result": "pass",
+      "duration_seconds": 112,
+      "packages": {
+        "internal/cockpit/correlation": "pass (2.66s)",
+        "internal/cockpit/clirunner": "pass (40.77s)",
+        "internal/archtest": "pass (55.84s)",
+        "internal/host (-run TestCockpitCorrelation)": "pass (39.47s)"
+      }
+    },
+    {
+      "name": "full_serial_make_test",
+      "command": "env -u GUL_TEST_HEADED -u GUL_E30_LIVE_QUALIFICATION bash scripts/with-test-go.sh make test",
+      "result": "pass",
+      "duration_seconds": 1714,
+      "highlights": {
+        "toolchain_check": "pass",
+        "check_gofmt_vet_tsc_frontend_api_sot": "pass",
+        "bun_frontend_api_tests": "557 pass, 0 fail",
+        "go_race_packages": "all pass on final Rework Round 1 tree",
+        "browser_e2e_campaigns": "5/5 pass (verify-settings.py, verify-operator.py, verify-session-management.py, verify-v2-acceptance.py, verify-push.py)"
+      }
+    },
+    {
+      "name": "final_static_guards",
+      "command": "node scripts/test-validate-product-makefile.mjs && bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check",
+      "result": "pass"
+    }
+  ]
+}

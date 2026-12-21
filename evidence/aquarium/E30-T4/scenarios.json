@@ -1,0 +1,295 @@
+{
+  "cleanup_audit": {
+    "tracked_roots": 11,
+    "leftover_procs": [],
+    "leftover_sockets": [],
+    "leftover_temp_dirs": [],
+    "zero_zero_zero": true
+  },
+  "d50_r225_workspace_and_d33": {
+    "d33_dolgorae_survived_stop": true,
+    "d50_dolgorae_uds_reqs": 0,
+    "d50_other_areas_working": true,
+    "d50_tool_unavailable_badge": true,
+    "pass": true,
+    "r225_haepari_stopped_ok": true,
+    "workspace_detach_403_verified": true
+  },
+  "gaori_mode": "phase1_ctxrf_fixture_pending_E31",
+  "headless": true,
+  "physical_handset": "unverified",
+  "remote_mechanism": "simulated_tailnet_loopback_serve_fixture",
+  "handle_exclusion_scope": "live DOM + HTTP JSON responses (186 local + 184 remote RPC responses + Go HTTP sweep); internal/archtest TestBrowserContextRefsHandleCanarySweep covering PublicContextRefs, PublicWireContextRefs, BrowserLinkSet, ProjectCLIRead (Podway session.context & Gaori runs list), and ProjectRemote (Haeryong document & Sorage handoff.get); internal/cockpit/fanin TestPathWithoutRemoteDTOAndLocalHaepariProjection covering Haepari Watch/event frames (Podway Watch frames have no dedicated handle canary test yet).",
+  "concurrency_scope": "With 2 registered live worktrees (Runner.acquire enforces global per-root exclusivity), live observed peak interval concurrency was Podway 1/1 (<=4/<=1) and Sanho 2/1 (<=2/<=1); overall 4/2 cap queuing under >4/>2 distinct roots is covered by hermetic internal/cockpit/clirunner tests, while Mulgae 10s/30s cadence floor queuing was exercised live (2 reads -> 1 spawn each).",
+  "live_browser_verification": {
+    "channel": "chrome",
+    "headless": true,
+    "local": {
+      "active_watch_extra_corr_calls": 0,
+      "browser_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "checks_idle_extra_corr_calls": 0,
+      "desktop_authority": false,
+      "error_cards": 0,
+      "handle_leaks": 0,
+      "headless": true,
+      "ingress": "local",
+      "local_ingress": true,
+      "reload_corr_calls": 1,
+      "reviews_idle_extra_corr_calls": 0,
+      "s5_idle_extra_corr_calls": 0,
+      "total_corr_calls": 9,
+      "total_gul_rpc_responses_scanned": 186,
+      "unresolved_badges_observed": 3,
+      "usage_extra_corr_calls": 0
+    },
+    "ok": true,
+    "remote": {
+      "active_watch_extra_corr_calls": 0,
+      "browser_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "checks_idle_extra_corr_calls": 0,
+      "desktop_authority": false,
+      "error_cards": 0,
+      "handle_leaks": 0,
+      "headless": true,
+      "ingress": "remote",
+      "local_ingress": false,
+      "reload_corr_calls": 1,
+      "reviews_idle_extra_corr_calls": 0,
+      "s5_idle_extra_corr_calls": 0,
+      "total_corr_calls": 9,
+      "total_gul_rpc_responses_scanned": 184,
+      "unresolved_badges_observed": 3,
+      "usage_extra_corr_calls": 0
+    }
+  },
+  "protected_trees": {
+    "immutable_trees_checked": 13,
+    "immutable_violations": [],
+    "haepari_system_notes": [
+      "concurrent-system-mtime-only: ~/.haepari-release: added=0 removed=0 non_mtime=0 mtime_only=1"
+    ],
+    "sibling_repos_checked": 8,
+    "sibling_violations": [],
+    "tree_entry_counts": {
+      "~/.config/mulgae": 0,
+      "~/.config/podway": 0,
+      "~/.config/sanho": 0,
+      "~/.dolgorae": 414,
+      "~/.haepari-release": 40835,
+      "~/.haepari-release-refs": 4,
+      "~/.mulgae": 3,
+      "~/.podway": 26,
+      "~/.sanho": 2215,
+      "~/.sorage": 753,
+      "~/Library/Application Support/Gul": 7,
+      "~/Library/Application Support/Haeryong": 3,
+      "~/Library/Application Support/Mulgae": 0,
+      "~/Library/Application Support/Podway": 2,
+      "~/Library/Application Support/Sanho": 0
+    }
+  },
+  "scenario_1_to_3_cold_and_post_visit": {
+    "cold1_classification": {
+      "dolgorae": {
+        "handshake_describe_ops": 1,
+        "health": 1,
+        "event_stream": 0,
+        "domain_data_or_reverse": 0
+      },
+      "gaori": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "haepari": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "haeryong": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "mulgae": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "podway": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 6
+      },
+      "sanho": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "sorage": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      }
+    },
+    "haepari_live_join_refs_ok": true,
+    "haeryong_describe_ctx_refs": true,
+    "haeryong_draft_zero_dto_refs": true,
+    "pass": true,
+    "podway_6session_oracle": {
+      "resync_archive": 1,
+      "resync_shows": 0,
+      "resync_status": 1,
+      "sel1_shows": 4,
+      "sel2_shows": 2,
+      "sel3_shows": 0
+    },
+    "remote_warm_podway_shows": 0,
+    "sanho_home_unchanged": true
+  },
+  "scenario_4_unreferenced_and_r1_27": {
+    "disclosure": "Gaori unreferenced and \u003e187B R1-27 scoped checks executed on Phase 1 Gaori CTXRF fixture pending E31-T1/E31-T2 live Gaori cutover; live unreferenced checks also verified on Dolgorae 2e5235a3 and Podway v0.2.20.",
+    "gaori_oversized_r1_27_len": 200,
+    "gaori_unreferenced_fixture": true,
+    "live_dolgorae_unreferenced": true,
+    "live_podway_unreferenced": true,
+    "pass": true
+  },
+  "scenario_5_and_fail_closed": {
+    "foreign_dolgorae_not_indexed": true,
+    "foreign_scope_verified": true,
+    "handle_scope_injection_400": true,
+    "pass": true,
+    "short_sha_corr_200_0_spawns": true,
+    "short_sha_lib_400_0_spawns": true,
+    "unregistered_worktree_403": true
+  },
+  "scenario_6_filters_cadence_and_idle": {
+    "dolgorae_live_filter_ok": true,
+    "gaori_fixture_filter_ok": true,
+    "haeryong_docs_jobs_filter_ok": true,
+    "idle_classification_table": {
+      "dolgorae": {
+        "handshake_describe_ops": 20,
+        "health": 20,
+        "event_stream": 0,
+        "domain_data_or_reverse": 0
+      },
+      "podway": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 6
+      }
+    },
+    "idle_window_seconds": 62,
+    "mulgae_floor_spawns": {
+      "runs_list_30s": 1,
+      "status_10s": 1
+    },
+    "pass": true,
+    "podway_interval_concurrency": {
+      "max_overall": 1,
+      "max_per_worktree": 1
+    },
+    "sanho_interval_concurrency": {
+      "max_overall": 2,
+      "max_per_worktree": 1
+    },
+    "trigger_diffs": {
+      "anchor_click": {
+        "dolgorae": {
+          "handshake_describe_ops": 1,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "gaori": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haepari": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haeryong": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "sorage": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        }
+      },
+      "record_selection": {
+        "dolgorae": {
+          "handshake_describe_ops": 1,
+          "health": 1,
+          "event_stream": 0,
+          "domain_data_or_reverse": 0
+        },
+        "gaori": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haepari": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haeryong": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "mulgae": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "podway": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 2
+        },
+        "sanho": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "sorage": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        }
+      },
+      "watch_resync_checks": {},
+      "watch_resync_reviews": {}
+    }
+  },
+  "sorage_mode": "phase1_epic028_fixture_pending_E31",
+  "task": "E30-T4"
+}

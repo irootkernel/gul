@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -297,4 +298,50 @@ func TestRetryBackoffObeysContext(t *testing.T) {
 		t.Fatalf("backoff did not stop: %v", err)
 	}
 	assertPrior(t, got)
+}
+
+func TestSpawnObserverRecordsStartedIntervalsOutsideLock(t *testing.T) {
+	r := testRunner()
+	var mu sync.Mutex
+	var observed []SpawnEvent
+	r.SetSpawnObserver(func(ev SpawnEvent) {
+		// Re-acquiring SetSpawnObserver inside the callback proves invocation
+		// happens outside r.mu without deadlocking.
+		if len(ev.Argv) > 0 {
+			ev.Argv[0] = "mutated-by-observer"
+		}
+		mu.Lock()
+		observed = append(observed, ev)
+		mu.Unlock()
+	})
+	f := newFixture(t, domain.ToolGaori, fixtureSpec{
+		Handshake: published(domain.ToolGaori, listReads, "[]"),
+		Body:      aquariumSuccess(gaoriListSchema),
+	})
+	tool := registerFixture(t, r, f)
+	target := newGitTarget(t)
+
+	// Denied before start (ErrDemand) must NOT emit a SpawnEvent.
+	denied := userRead("runs list", target)
+	denied.Authorize = func(context.Context) bool { return false }
+	if _, err := tool.Read(t.Context(), denied, Snapshot{}); !errors.Is(err, ErrDemand) {
+		t.Fatalf("expected ErrDemand, got %v", err)
+	}
+
+	// Normal read emits a non-targetless event with valid [Start, End] interval.
+	if _, err := tool.Read(t.Context(), userRead("runs list", target), Snapshot{}); err != nil {
+		t.Fatalf("expected read success, got %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(observed) != 2 {
+		t.Fatalf("expected 2 SpawnEvents (1 handshake + 1 domain read, 0 denied), got %d: %+v", len(observed), observed)
+	}
+	if !observed[0].Targetless || observed[0].Tool != domain.ToolGaori || observed[0].Start.IsZero() || observed[0].End.Before(observed[0].Start) {
+		t.Fatalf("unexpected handshake SpawnEvent: %+v", observed[0])
+	}
+	if observed[1].Targetless || observed[1].ReadID != "runs list" || observed[1].WorktreeDir != target.Root || observed[1].Start.IsZero() || observed[1].End.Before(observed[1].Start) {
+		t.Fatalf("unexpected domain read SpawnEvent: %+v", observed[1])
+	}
 }

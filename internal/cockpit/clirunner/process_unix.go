@@ -69,6 +69,9 @@ type processOutput struct {
 	stdout, stderr []byte
 	exit           int
 	pendingGroup   int
+	started        bool
+	startTime      time.Time
+	endTime        time.Time
 	overflow       bool
 	interruption   error
 	err            error
@@ -106,6 +109,7 @@ func (r *Runner) runProcess(ctx context.Context, binary string, argv, env []stri
 	if err := cmd.Start(); err != nil {
 		return processOutput{err: fmt.Errorf("start CLI: %w", err)}
 	}
+	startTime := time.Now()
 	stdoutChild.Close()
 	stderrChild.Close()
 
@@ -187,7 +191,9 @@ func (r *Runner) runProcess(ctx context.Context, binary string, argv, env []stri
 	if groupErr != nil {
 		pendingGroup = pgid
 	}
+	endTime := time.Now()
 	return processOutput{stdout: out.data.Bytes(), stderr: diag.data.Bytes(), exit: exit, pendingGroup: pendingGroup,
+		started: true, startTime: startTime, endTime: endTime,
 		overflow: out.overflow, interruption: cause, err: errors.Join(waitErr, groupErr, drainErr)}
 }
 

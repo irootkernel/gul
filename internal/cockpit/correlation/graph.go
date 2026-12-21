@@ -685,7 +685,13 @@ func (g *Graph) matchesRefScopeFilterLocked(rec Record, anchorScope ScopeKey, re
 
 func matchesAnchorFilter(rec Record, repoFilter, worktreeFilter anchors.Ref, requireRepo bool) bool {
 	if requireRepo {
-		return repoFilter != "" && rec.RepoRef == repoFilter
+		if repoFilter == "" || !isValidRepoRef(repoFilter) {
+			return false
+		}
+		if rec.RepoRef != "" {
+			return rec.RepoRef == repoFilter
+		}
+		return slices.Contains(rec.ContextRefs, repoFilter)
 	}
 	if worktreeFilter != "" {
 		return establishedWorktreeRef(rec) == worktreeFilter

@@ -1,0 +1,42 @@
+{
+  "schema": "aquarium.promoted-evidence/v1",
+  "purpose": "task-qualification",
+  "work_unit": {
+    "id": "E30-T4",
+    "kind": "task"
+  },
+  "source": {
+    "tool": "gul-e30-t4-live-qualification"
+  },
+  "target": {
+    "capture_kind": "gul-live-assembled-qualification",
+    "git_head": "14400bbe913b3dc146ea0f2d52e8002fbf73f5ad"
+  },
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E30-T4/pins.json",
+      "sha256": "sha256:c1fe637c5206b8d6236d93c4d91ea5a7a16d6d0bde7f7d20af63638e05bfa0b1"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E30-T4/checks.json",
+      "sha256": "sha256:4981757758206700e46fa1c005ee8d0d5a7a579b5983aaa489036dad007712ef"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E30-T4/scenarios.json",
+      "sha256": "sha256:4071204c686e380916f6f449194f804c7e17ebc2085400950c52c029c0f5a88c"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E30-T4/redacted-logs.txt",
+      "sha256": "sha256:f72192439f490ffef7d8a24e669b2cd0c8921f7bba8c65d469d74c014ec2797f"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E30-T4/test-verification-summary.txt",
+      "sha256": "sha256:37768364084f41989f7f436674326d3e43b7d03e599a18f0d1c6cd9ea0f5fd19"
+    }
+  ]
+}

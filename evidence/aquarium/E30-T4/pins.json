@@ -1,0 +1,62 @@
+{
+  "schema": "gul.e30-t4-pins/v1",
+  "work_unit": "E30-T4",
+  "base_git_head": "14400bbe913b3dc146ea0f2d52e8002fbf73f5ad",
+  "browser": {
+    "channel": "chrome",
+    "headless": true,
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "producer_binaries": [
+    {
+      "tool": "dolgorae",
+      "version": "v0.2.0 (commit 2e5235a3, api v2 / context_refs)",
+      "path": "../.producer-packets/init07-bins/dolgorae-2e5235a3/dolgorae",
+      "sha256": "sha256:5a6e7c780923a2cb0e7f13132ce08f526f38b9cf9d6ba0d8b7f55c2e306880d0"
+    },
+    {
+      "tool": "podway",
+      "version": "v0.2.20 (commit d3237774, Store gen 18, session.context)",
+      "path": "../.producer-packets/init07-bins/podway-v0.2.20/podway",
+      "sha256": "sha256:3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5"
+    },
+    {
+      "tool": "sanho",
+      "version": "v0.2.11 (commit d3dca298, non-dev, observation_reads_hardened)",
+      "path": "../.producer-packets/init07-bins/sanho-v0.2.11/sanho",
+      "sha256": "sha256:06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c"
+    },
+    {
+      "tool": "mulgae",
+      "version": "EPIC-022 (commit f7032f49)",
+      "path": "../.producer-packets/init05-bins/mulgae-epic022/mulgae",
+      "sha256": "sha256:b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0"
+    },
+    {
+      "tool": "haepari",
+      "version": "v0.1.2 (commit ddea3fcc, EPIC-011)",
+      "path": "../.producer-packets/init05-bins/haepari-v0.1.2/haepari",
+      "sha256": "sha256:cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5"
+    },
+    {
+      "tool": "haeryong",
+      "version": "Gate K10 (commit 431e5bab, EPIC-018, features.context_refs)",
+      "path": "../.producer-packets/k10-haeryong-epic018/haeryong",
+      "sha256": "sha256:e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209"
+    }
+  ],
+  "phase1_fixtures": [
+    {
+      "tool": "gaori",
+      "mode": "phase1_ctxrf_fixture_pending_E31",
+      "source": "test/acceptance/checks/ctxrf.go",
+      "notes": "Non-normative Phase 1 Gaori CTXRF fixture pending Gaori CTXRF-001/CTXRF-002 and Gul E31-T1/E31-T2 live cutover."
+    },
+    {
+      "tool": "sorage",
+      "mode": "phase1_epic028_fixture_pending_E31",
+      "source": "test/acceptance/handoffs/epic028.go",
+      "notes": "Non-normative Phase 1 Sorage EPIC-028 fixture (EnableEPIC028: true) pending Sorage EPIC-028 and Gul E31-T1/E31-T2 live cutover."
+    }
+  ]
+}
