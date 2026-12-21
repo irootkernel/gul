@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.6.0 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants`. Revision 1.5.1 (decision D52) resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read `action_class: "unavailable"` mapping for R1-40, and records `PATH` in §9 for Mulgae. Revision 1.6.0 (decisions D53–D55, 2026-12-18) establishes Gul Single-UI Ownership and Single External Gateway (standalone Gul Epic `E34`, `E34-T1`..`E34-T5`, outside Initiatives under D45/D53, amending D43/D45/D49 and closing R2-05/R3-05), introduces **I6 v2** under §1.3 (Master decision D54, breaking K2 I6 v1 and gated on K10 cutover in `E34-T4`) for Gul's single-gateway Opaque-Sandbox reverse proxy (`/r/`, `/rd/`, `/__haeryong/loader.js`) with strict `Aquarium-Origin` and response-header hygiene while preserving I1–I5 and I7 at v1 for all other tools, and promotes Haeryong Draft reads, attachment downloads, `/rd/` preview, publish, and dedicated `POST /api/v1/drafts/{id}/reject` into the §10 remote scope |
+| Document revision | 1.7.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants`. Revision 1.5.1 (decision D52) resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read `action_class: "unavailable"` mapping for R1-40, and records `PATH` in §9 for Mulgae. Revision 1.6.0 (decisions D53–D55, 2026-12-18) establishes Gul Single-UI Ownership and Single External Gateway (standalone Gul Epic `E34`, `E34-T1`..`E34-T5`, outside Initiatives under D45/D53, amending D43/D45/D49 and closing R2-05/R3-05), introduces **I6 v2** under §1.3 (Master decision D54, breaking K2 I6 v1 and gated on K10 cutover in `E34-T4`) for Gul's single-gateway Opaque-Sandbox reverse proxy (`/r/`, `/rd/`, `/__haeryong/loader.js`) with strict `Aquarium-Origin` and response-header hygiene while preserving I1–I5 and I7 at v1 for all other tools, and promotes Haeryong Draft reads, attachment downloads, `/rd/` preview, publish, and dedicated `POST /api/v1/drafts/{id}/reject` into the §10 remote scope. Revision 1.7.0 (decision D56, 2026-12-21; minor bump under §1.3 for additive correlation-cadence and reverse-lookup rules) adds §6.8 Podway `context show` (`route: "session.context"`) on-demand immutable-cache cadence, specifies §7.7 scoped selection-time reverse by-ref resolution and 1-hop graph edges, clarifies §7.4–§7.5 I1 explicit request-field carriers versus body-first header-merging services (`R1-28`), records Gaori's `status.json` (outside `status_hash` inputs) and `.running.json` ref storage (`R4-21`) plus §7.1's 187-byte native-id ref bound (`R1-27`/`R4-18`), clarifies Haeryong, Sorage and Haepari correlation participation in §7.7–§7.8, closes §12 item 16 (`R5-11`), and amends D40 so completed Initiatives archive into `docs/initiatives/README.md` §10 and retire their standalone plan files (`INIT-01`..`INIT-06` retired) |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -922,7 +922,7 @@ Gaebokchi's limits bind Gul from its first delivery (D23, D27, D28).
 
 | Tool | Limits |
 | --- | --- |
-| Podway | Focused worktree `status --compact` every 2 s or slower; other listed worktrees every 10 s or slower; `--timeout 250ms` on polls; one in-flight process per worktree and at most four overall; exponential backoff to 30 s on `WORKSPACE_BUSY`; 30–60 s while `WORKSPACE_MAINTENANCE` |
+| Podway | Focused worktree `status --compact` every 2 s or slower; other listed worktrees every 10 s or slower; `--timeout 250ms` on polls; `context show` (`route: "session.context"`, `local_effects: ["lock"]`) on demand only (never timer-polled), capped during reverse resolution at four uncached calls per selection across the worktree's active session and first-page archived sessions, fetched at most once per `(workspace.uuid, session)` and cached in memory because session refs are immutable after `start`; one in-flight process per worktree and at most four overall (including `context show`); exponential backoff to 30 s on `WORKSPACE_BUSY`; 30–60 s while `WORKSPACE_MAINTENANCE` |
 | Mulgae | `status --run` for one visible running review every 10 s or slower; `runs list` every 30 s or slower; back off to 60 s. Never poll `inspect`, `findings`, `read-finding` or `read-report`: fetch once after the terminal transition and cache by `publication_receipt`. `read-finding` and `read-report` are local-only reads; Gul fetches them only for a Mac-local view. Pass `--limit` 100 or less to `findings` |
 | Gaori | Lists on change markers; `runs estimate --elapsed-ms` on demand only |
 | Sanho | Until a Sanho release carries TASK-015 (D34): no background polling. `status`, `state` and any other read that opens the registry run only on an explicit user request, never polled or prefetched; `log`, `preview` and `sync --inspect` run on demand. Once TASK-015 ships: `status` for one visible worktree every 15 s or slower; other worktrees every 60 s or slower; `log`, `preview` and `sync --inspect` only on demand or after the status marker moves. Always: one process per worktree and at most two overall; back off on `registry_lock_timeout`. Gul sets `GIT_OPTIONAL_LOCKS=0` and never passes `--refresh` in the first release |
@@ -1032,9 +1032,22 @@ AQUARIUM_CONTEXT='{"v":1,"refs":["aq:dolgorae:session:sess-0193…","aq:dolgorae
 - A tool that records no refs never reads the variable and removes it from
   the provider programs it launches (Gaebokchi).
 - Explicit refs travel per request: repeatable `--context-ref` on the CLI,
-  `context_refs` on MCP start tools, and `Aquarium-Context` on I1 calls.
-  Work started through MCP carries refs only when the skill passes
-  `context_refs`.
+  `context_refs` on MCP start tools, and explicit request fields on I1
+  record-creating calls (`context_refs` in JSON request bodies or the declared
+  multipart form field on multipart creation routes; `R1-28`, D56). Dolgorae session creation is the only write to which Gul itself attaches
+  explicit `context_refs` (caller-supplied explicit refs plus Workspace,
+  commit, and roadmap anchors, sent in the JSON request body and never via
+  `Aquarium-Context`); other Gul mutations send no `context_refs`. Direct I1 callers may also send
+  `Aquarium-Context`: services that declare and document header intake
+  (Dolgorae `POST /v2/sessions` and Haeryong K10's five ref-bearing creation
+  operations) merge valid header refs after body refs within the 16-ref
+  pre-deduplication cap, whereas services that forbid copying I2 headers into
+  persistent records (Sorage under `SVC-009`, and Haepari observer) treat
+  `Aquarium-Context` strictly as advisory audit metadata (§4.1). An I1
+  record-creating endpoint that persists explicit refs validates them
+  fail-closed before any domain record effect (recording a cockpit audit row
+  prior to rejection, as Haeryong does, is permitted). Work started through MCP
+  carries refs only when the skill passes `context_refs`.
 - The short-lived `dolgorae session start` CLI reads the ambient variable and
   records it on the new session, which links a session to the one that
   launched it.
@@ -1046,11 +1059,13 @@ AQUARIUM_CONTEXT='{"v":1,"refs":["aq:dolgorae:session:sess-0193…","aq:dolgorae
   keeping only the first occurrence of each ref.
 - The `Aquarium-Context` header and `AQUARIUM_CONTEXT` JSON each have a
   4,096-byte limit on the received and serialized values. Count the raw
-  bytes before parsing, including separators and whitespace. The record
-  can keep all refs from a valid header even when those refs would exceed
-  the limit as JSON.
+  bytes before parsing, including separators and whitespace. Where a service
+  persists `Aquarium-Context` (§7.4), the record can keep all refs from a valid
+  header within the 16-ref cap even when those refs would exceed 4,096 bytes if
+  re-serialized as JSON.
 - A malformed explicit ref, or more than 16 explicit refs, fails closed with
-  the tool's usage error (exit 2 in Gaori and Haepari) before any effect.
+  the tool's usage error (exit 2 in Gaori and Haepari) before any domain record
+  effect.
 - A tool that adds refs of its own to what a caller supplies may accept
   fewer explicit refs, and documents that bound. Mulgae accepts at most 14
   explicit review refs and rejects more: its Haepari lock attribution adds
@@ -1089,16 +1104,42 @@ AQUARIUM_CONTEXT='{"v":1,"refs":["aq:dolgorae:session:sess-0193…","aq:dolgorae
 ### 7.7 Recording, direction and scope
 
 - Each tool stores `context_refs[]` on its primary records and returns them
-  in JSON. Primary records are Dolgorae sessions, Podway sessions (at `start`
-  only), Gaori runs, Mulgae runs, Sorage handoffs and memos, Haeryong imports,
-  versions and jobs, and Haepari jobs and lock requests.
+  in JSON. Primary records are Dolgorae sessions, Podway sessions (recorded at
+  `start` only and read via `podway context show [--session <UUID> [--archived]] --json`,
+  `route: "session.context"`, `podway.session-context-result/v1`), Gaori runs,
+  Mulgae runs, Sorage handoffs and memos (on both list and detail DTOs),
+  Haeryong import intents, versions and jobs (returned on document, version and
+  job read DTOs), and Haepari jobs and lock requests.
 - Sanho and Gaebokchi record no refs. Sanho's primary records are commits in
   a shared docs repository; a ref there would change the commit identity and
   publish a machine-local identifier. Gaebokchi has no primary records.
-- A tool that stores refs on immutable content keeps them in service
-  metadata, outside the payload digest (Haeryong versions).
-- Tools may filter by ref, for example `gaori runs list --context-ref` or
-  Dolgorae's `?context_ref=`.
+- A tool that stores refs on immutable or hash-sealed artifacts keeps them in
+  service or status metadata outside any payload, summary, or status digest
+  (Haeryong versions; Gaori refs stored in `status.json` outside the
+  `status_hash` inputs, and in `.running.json`, leaving `summary.json` and
+  `summary_sha256` byte-for-byte invariant under D11 and `R4-21`).
+- Tools may filter by ref, for example `gaori runs list --context-ref`,
+  Haeryong's `?context_ref=` on Documents and Jobs lists, or Dolgorae's
+  `?context_ref=`. Gul indexes refs from active-view reads and Watch
+  invalidations, and when the user selects a record (or clicks a §7.2 anchor
+  badge, which counts as one selection) Gul performs bounded on-demand reverse
+  resolution within that record's Workspace or worktree scope: at most one read
+  per non-Podway inactive participating tool per selection (using server-side
+  `context_ref` filters where supported, or reusing cached / §6.8-admitted
+  first-page list reads where no ref filter exists), and for Podway reusing
+  cached or §6.8-admitted worktree active status plus first-page `archive list`
+  followed by at most four uncached `context show` calls per selection (cached
+  immutably per `(workspace.uuid, session)` within §6.8 concurrency limits;
+  older archived sessions or records beyond the first fetched page join when
+  the user opens that area or paginates). Gul runs zero timer-driven background
+  domain data, list, or reverse-lookup reads on inactive areas (excluding
+  `settings.listTools` registration health checks, cached/initial handshakes,
+  and UDS socket liveness dials) and zero calls violating §6.8 consumer cadence
+  floors (including the 10 s `status` and 30 s `runs list` §6.8 floors for
+  Mulgae). Graph links represent direct 1-hop stored `context_refs` edges in
+  both directions across primary-record nodes (such as
+  `aq:podway:session:<uuid>`) and §7.2 anchor nodes (such as
+  `aq:git:commit:<sha>` and `aq:aquarium:task:<id>`).
 - **Link direction.** Later records point at earlier ones. Gaori, Mulgae and
   Dolgorae records carry `aq:podway:session` and `aq:podway:attempt`. A Podway
   session carries the task, epic, root-session and commit anchors known at
@@ -1135,12 +1176,12 @@ handles, such as Gaori MCP run handles, are never refs.
 | Tool | Ref forms | Scope and notes |
 | --- | --- | --- |
 | Dolgorae | `aq:dolgorae:session:sess-<uuidv7>`, `aq:dolgorae:root-session:sess-<uuidv7>` | One daemon instance. The ref does not name the instance. Immutable across resume |
-| Podway | `aq:podway:session:<uuid>`, `aq:podway:attempt:<uuid>`, `aq:podway:group-execution:<uuid>` | Worktree-local. Gul keys them by `workspace.uuid`, which changes on reset |
-| Gaori | `aq:gaori:run:<UTC-stamp>[-NNN]`, for example `aq:gaori:run:20261129T014755-001`; `aq:gaori:run:scoped.<run-id>.<command-id>` | Unique per worktree, not per repository: Gaori allocates run names and scoped slots under each checkout's own `.gaori/runs`, and linked worktrees share one project ref (§7.3). Gul keys them by worktree, through the worktree ref or the registered target root, and uses the project ref for grouping only. A Gaori ref whose worktree Gul cannot establish stays unresolved. A scoped ref names a rerunnable slot, and `attempt_id` in `data` tells attempts apart. `--output-dir` runs have no ref (D4). The native id is the operand of `runs show` and run-addressed `excerpt` |
-| Mulgae | `aq:mulgae:run:r_<uuidv7>` | Per project root |
-| Sorage | `aq:sorage:handoff:<uuid>`, `aq:sorage:memo:<uuid>`, `aq:sorage:channel:<uuid>`, `aq:sorage:exchange:<uuid>` | One Sorage home |
-| Haeryong | `aq:haeryong:document:<uuid>`, `aq:haeryong:version:<uuid>`, `aq:haeryong:job:<uuid>`, `aq:haeryong:draft:<uuid>`, `aq:haeryong:question:<uuid>` | One Haeryong profile |
-| Haepari | `aq:haepari:job:<job-id>`, `aq:haepari:lock-request:<request-id>`, `aq:haepari:resource:<id>` | One installation, named by `installation_id`. Grant ids are never refs. A lock-request ref contains a handle; Gul keeps it on the Mac side (§11) |
+| Podway | `aq:podway:session:<uuid>`, `aq:podway:attempt:<uuid>`, `aq:podway:group-execution:<uuid>` | Worktree-local. Gul keys them by `workspace.uuid`, which changes on reset, and reads stored session refs via I4 `route: "session.context"` (`podway context show [--session <UUID> [--archived]] --json`, `podway.session-context-result/v1`, delivered in `Podway v0.2.20` `XREFS`) |
+| Gaori | `aq:gaori:run:<UTC-stamp>[-NNN]`, for example `aq:gaori:run:20261129T014755-001`; `aq:gaori:run:scoped.<run-id>.<command-id>` | Unique per worktree, not per repository: Gaori allocates run names and scoped slots under each checkout's own `.gaori/runs`, and linked worktrees share one project ref (§7.3). Gul keys them by worktree, through the worktree ref or the registered target root, and uses the project ref for grouping only. A Gaori ref whose worktree Gul cannot establish stays unresolved. A scoped ref names a rerunnable slot, and `attempt_id` in `data` tells attempts apart. `--output-dir` runs (D4) and any `scoped.<run-id>.<command-id>` whose `<native-id>` exceeds §7.1's 187-byte grammar bound (`R1-27`/`R4-18`, D56) emit no `aq:gaori:run` ref, while native `runs list`/`runs show` observation and caller-supplied `context_refs` on the run remain intact. The native id is the operand of `runs show` and run-addressed `excerpt` |
+| Mulgae | `aq:mulgae:run:r_<uuidv7>` | Per project root (`Mulgae EPIC-021`/`EPIC-022`) |
+| Sorage | `aq:sorage:handoff:<uuid>`, `aq:sorage:memo:<uuid>`, `aq:sorage:channel:<uuid>`, `aq:sorage:exchange:<uuid>` | One Sorage home. Persistent `context_refs` are stored on Handoffs and Memos only and returned on both list and detail DTOs (`Sorage EPIC-028`); `aq:sorage:channel:<uuid>` resolves target-only into Gul's read-only Channels view (`E29-T2`) when referenced by another record, and `aq:sorage:exchange:<uuid>` has no HTTP or Gul surface (D56) |
+| Haeryong | `aq:haeryong:document:<uuid>`, `aq:haeryong:version:<uuid>`, `aq:haeryong:job:<uuid>`, `aq:haeryong:draft:<uuid>`, `aq:haeryong:question:<uuid>` | One Haeryong profile. Persistent `context_refs` are stored on import intents, versions, and jobs and returned on document, version, and job reads (`EPIC-014`/`EPIC-017`/`EPIC-018`; `?context_ref=` filters apply to Documents and Jobs lists). Drafts retain internal refs for publish inheritance, while Draft read DTOs expose no `context_refs`, so Drafts join correlation in Gul through their originating job or published version (`aq:haeryong:draft:<uuid>` resolves target-only when referenced) |
+| Haepari | `aq:haepari:job:<job-id>`, `aq:haepari:lock-request:<request-id>`, `aq:haepari:resource:<id>` | One installation, named by `installation_id` (`Haepari v0.1.2` `EPIC-011`). Public `context_refs` on `jobs.list`, `inspect`, and `locks.list` (`attribution=1`) resolve bidirectionally in Resources; grant ids are never refs, and `aq:haepari:lock-request:<request-id>` contains a handle that is never sent to any browser (neither Mac-local nor remote, enforced by `publicContextRefs` under §11) and is used only inside Gul's Go core for graph joining |
 | Sanho | None | Records join only through `log --json` `entries[].source.application_commit`, the one supported cross-tool join. Other object ids are not join keys, and each belongs to the repository its field names: `preview` `tip` is the application branch commit and `sync --inspect` `head` is the application HEAD, while canonical base and target ids belong to the docs repository named by `canonical.publication_url` and `publication_branch`. Gul labels an id by its field and never assumes the docs repository |
 | Gaebokchi | None | No primary records and no workspace scope. Usage is global |
 
@@ -1518,7 +1559,7 @@ owner and any decision already made.
     `remote` and blocks dispatch if step-up is missing or expired. Mac-local
     answers follow existing policy. Implementation owner is Gul E18-T7.
 13. **Remote AI spending (R2-07).** Master resolved this in
-    [INIT-02](../initiatives/README.md#102-init-02-library).
+    [Initiatives §10.2](../initiatives/README.md#102-init-02-library).
     Haeryong's manifest marks AI-spending operations with `cost: "provider"` and
     `requires: features.ai`. Gul gates remote AI spending through a Mac-local
     Settings toggle that defaults to `false`. Implementation owners are Gul
@@ -1528,27 +1569,37 @@ owner and any decision already made.
     `WEB-019`) do not move to Gul and retire with Sorage's Web UI under an
     explicit CLI/MCP/agent disposition (`sorage send` / MCP `handoff_send`).
     D16's first-release remote scope stays unchanged. Recorded in
-    [INIT-06 §7](../initiatives/README.md#106-init-06-handoffs-and-memos);
+    [Initiatives §10.6](../initiatives/README.md#106-init-06-handoffs-and-memos);
     Gul E28-T1, Sorage TASK-177 and Gul E29-T3's parity record carry the
     disposition.
 15. **Requirement ownership (R2-26).** Resolved by D49. E18-T1 rebaselines
     shipped v2 first, then owns the shared bridge, E18/E19 details and the
     four Podway requirement transfers. Each E20–E33 Epic's first Task owns
     its detailed area requirements and contract changes.
-16. **Skill-side explicit refs (R5-11).** Who owns the skills that pass
-    `--context-ref` or `context_refs` (§1.2, §7.4): the Aquarium plugin, or a
-    Gul deferred entry until the correlation Epics. Owner: Gul E30-T1.
+16. **Skill-side explicit refs (R5-11), resolved (D56).** Tool-level
+    capability-gated `--context-ref` and `context_refs` skill guidance is owned
+    by each producer's paired `skills/use-*` inside its own producer Epic
+    (`skills/use-podway` delivered in `Podway XREFS-005` / `v0.2.20`;
+    `skills/use-mulgae` delivered in `Mulgae EPIC-021`/`EPIC-022`;
+    `skills/use-haeryong` `v1.4.1` delivered in Gate K10; `skills/use-gaori` in
+    `Gaori CTXRF-002`; `skills/use-sorage` in `Sorage TASK-193`). Workflow-level
+    cross-tool ref propagation across `$aquarium:*` host skills is owned by
+    `irootkernel/aquarium` (not yet registered in Aquarium's roadmap or
+    Initiatives; Master registers it separately, and it is neither a member nor
+    a gate of `Gul INIT-07`). `Gul E31-T2` verifies the full correlation chain
+    directly against isolated producer binaries passing explicit `--context-ref`,
+    explicit request-body `context_refs`, and ambient `AQUARIUM_CONTEXT`.
 17. **MCP tool results (R3-17), resolved.** A tool result shown to a model
     counts as forwarding under D11 and §7.6. Dolgorae omits `context_refs`
     from model-facing MCP session snapshots. See Dolgorae ADR-003 §4 at
-    the K1 commit pinned in [INIT-01 §9](../initiatives/README.md#101-init-01-cockpit-foundation).
+    the K1 commit pinned in [Initiatives §10.1](../initiatives/README.md#101-init-01-cockpit-foundation).
 
 ## Appendix A: Decision record
 
 Master's decisions, recorded as made. They are final for v1. D31–D39 were
 made after an independent review of the ten registration commits and are
 applied in this text. D40–D46 organize the delivery of the work into
-Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics. D52 resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read R1-40 mapping exception, and records `PATH` in §9 for Mulgae. D53–D55 (Revision 1.6.0, 2026-12-18) establish Gul Single-UI Ownership, Single External Gateway, standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, outside Initiatives ahead of `INIT-07`), I6 v2 single-gateway Opaque-Sandbox delivery and `Aquarium-Origin` hygiene, and §10 remote Haeryong Draft reads/download/preview/publish/reject promotion.
+Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics. D52 resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read R1-40 mapping exception, and records `PATH` in §9 for Mulgae. D53–D55 (Revision 1.6.0, 2026-12-18) establish Gul Single-UI Ownership, Single External Gateway, standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, outside Initiatives ahead of `INIT-07`), I6 v2 single-gateway Opaque-Sandbox delivery and `Aquarium-Origin` hygiene, and §10 remote Haeryong Draft reads/download/preview/publish/reject promotion. D56 (Revision 1.7.0, 2026-12-21) revises `INIT-07` pre-execution: accepts `Podway XREFS` (`v0.2.20`) pre-completion and consumes its `session.context` route in `E30` (`E30-T1`..`E30-T4`), adds §6.8 `context show` cadence and §7.7 scoped selection-time reverse by-ref resolution across the nine cockpit areas, closes §12 item 16 (`R5-11`), and locks Phase 2 Handoff rules for `Gaori CTXRF` (`R4-21`, `R1-27`/`R4-18`) and `Sorage EPIC-028` (`R1-28`, `R3-09`, list DTO `context_refs`, conditional `SVC-007` re-pin).
 
 | ID | Date | Decision |
 | --- | --- | --- |
@@ -1607,6 +1658,7 @@ Initiatives. D47–D49 settle the step-up window, protected answers and requirem
 | D53 | 2026-12-18 | Gul Single-UI Ownership, Single External Gateway, standalone Gul Epic `E34` (`E34-T1`..`E34-T5`), D45/D49 amendments, and `INIT-08` update: Gul owns its unified design system and all 9 Aquarium tool UIs natively (including Haeryong Library, Published Reader, Local/Remote Draft Reader, and upcoming `EPIC-012` Wiki Manager), retiring `vendor/haeryong-k2` / `frontend/consumable` and closing specification item 11 (`R2-05`/`R3-05`, zero `EPIC-015` screen-source handover). Only Gul exposes an external port (Tailscale Serve); Haeryong and all sibling tools run Mac-local only (`network.remote_enabled: false`). Amends D43 and D45 while preserving the eight-Initiative registry (`INIT-01`..`INIT-08`) and all existing permanent IDs (`E18`..`E33`): registers one standalone Gul Epic **`E34`** (`E34-T1`..`E34-T5`, outside every Initiative under D45) between Completed `INIT-06` (`E29`) and Planned `INIT-07` (`E30`), while Haeryong executes `EPIC-017` (Completed `ff385c1`) and `EPIC-018` independently offline outside Initiatives (zero D44 conflict because no Initiative is active). Within `E34`, `K10`-independent Tasks `E34-T1`..`E34-T3` may execute ahead of Gate K10; `E34-T4` requires whole-Epic Gate K10 (`Haeryong EPIC-017` + `EPIC-018` Completed) before entry, and no other Gul Epic may interleave while `E34` is open. Extends D49 requirement/ADR/architecture ownership to `E34` (`E34-T1` for external access/diagnostics/errors and `E34` baseline; `E34-T2` for design system; `E34-T4` for Gate K10 I6 v2 contract and `REQ-COCKPIT-014`/`015` updates). Amends `INIT-08` (`E32-T1` and Gate `K8`) so `EPIC-012` delivers backend API/CLI/schema/manifest only and `E32-T1` builds Gul's native Wiki Manager UI |
 | D54 | 2026-12-18 | **I6 v2** (§1.3 breaking I6 cutover gated on K10, while I1–I5 and I7 stay `v1`): single-gateway Opaque-Sandbox rendering, `Aquarium-Origin` & proxy response hygiene, and `libraryPort` (`17425`) Branch A/B disposition. Replaces I6 v1 per-version multi-origin `content_origins` / `origin_bindings.remote` / `/__haeryong/handoff` form-POST with Gul's HTTPS streaming reverse proxy (`/r/{token}/...`, `/rd/{token}/...`, `/__haeryong/loader.js`), verifying live UDS peer UID and registration binding, stripping `Cookie`/`Authorization`/`Aquarium-*`/`X-Gul-*`/`X-Forwarded-*` upstream, reconstructing trusted `Aquarium-Shell-Origin`, emitting `Aquarium-Origin` once (`principal-end` omits `Aquarium-Origin: remote`), enforcing a strict response-header allowlist (blocking `Set-Cookie`/`Location`/`Refresh`/redirects) plus `CSP: sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Sec-Fetch-Dest: document` top-level deflection, and `ViewerChannel` v3 (`event.origin === "null"`, `session_proof`, nonce/generation, `N1` nested relative iframes, trusted-parent logical new-tab with stripped capability tokens, 5-case lease recovery separating recoverable vs permanently unrecoverable `session_id`). Admits Haeryong's optional strict `Aquarium-Origin` validation (`400`) and generic `!op.Remote` refusal (`403`) under §4.1. Directs `E34-T4` to resolve the macOS `WKWebView` spike into Branch A (unified `https://127.0.0.1:<port>`, retiring `17425`/`X-Gul-Library-Grant`) or Branch B (mounting `/r/`, `/rd/`, `/__haeryong/loader.js` directly on `http://127.0.0.1:17425` with same-origin `frame-ancestors 'self'`, grant-stripped subframes, and updated `library_darwin.m` subframe policy) |
 | D55 | 2026-12-18 | §10 Haeryong Remote Draft policy promotion: admits Draft reads (list/detail/files/history/linked jobs via §11 allowlist DTOs), Draft candidate file attachment downloads (`get-drafts-id-file`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, zero inline HTML), Draft render sessions (`/rd/{token}/...` open/renew/close), `POST /api/v1/drafts/{id}/publish`, and dedicated `POST /api/v1/drafts/{id}/reject` (`class: "action"`, `remote: true`, `If-Match` + `Idempotency-Key`, closed `{}` body) on `remote` origin under D16/§10. Keeps candidate replace (`PATCH /api/v1/drafts/{id}`), `uploads*`, `imports`, all `admin_config` (`configuration/plans`, `/commit`, `shell_origins`), `providers`, and `session revoke` strictly Mac-local (`remote: false`) |
+| D56 | 2026-12-21 | Interface Set v1 Rev 1.7.0 and `INIT-07` pre-execution plan alignment: (1) **Delivered `Podway v0.2.20` intake & `E30` four-Task split (`E30-T1`..`E30-T4`):** accepts `Podway XREFS` (`ADR-0046`, closed `cba95690` under Master's `2026-12-07` delegated Podway envelope, released in `Podway v0.2.20` `d3237774` post-`DIRWS` `83a52a01` Store generation `18`, tag `contract_manifest_digest` `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`) as an approved exception to Initiative Rules 2 and 7 (no start Handoff sent), splits `E30` into `E30-T1`..`E30-T4` (graph core & isolated packets; 5-producer intake + fixtures; cross-link & filter views; isolated live `E30` qualification), and consumes real delivered refs from Dolgorae (`v0.2.0` `2e5235a3`), Podway (`v0.2.20` 36th I4 read row `route: "session.context"` / `podway context show --json` -> `podway.session-context-result/v1` in `podway.output/v4`, Store `<= 16` refusal check; Git-backed Gul Workspaces stay on `podway.workspace/v1`–`v3` while standalone non-Git `v4` directories remain outside Gul Workspace scope), Mulgae (`EPIC-021`/`EPIC-022`), Haeryong (Gate K10 `EPIC-017`/`EPIC-018` document/version/capability `context_refs` projection and Documents/Jobs `?context_ref=` filter), and Haepari (`v0.1.2` `EPIC-011` `jobs.list`/`inspect`/`locks.list` `attribution=1`), plus Sanho (`d3dca298`) `application_commit` joins and reusable Gaori/Sorage fixtures, leaving only `Gaori CTXRF` and `Sorage EPIC-028` to close Gate K7 for `E31-T1`; (2) **Nine-area correlation scope, 1-hop edges & bounded selection-time reverse lookup:** bidirectional 1-hop `context_refs` links span seven areas — Sessions (Dolgorae), Library (Haeryong document, version, job reads; Draft read DTOs expose no `context_refs` so Drafts join via originating job or published version), Workflows (Podway), Checks (Gaori), Reviews (Mulgae), Resources (Haepari clickable public refs in `resources-view.tsx`, while `aq:haepari:lock-request:*` handle refs are withheld from all local and remote browsers by `publicContextRefs` under §11 and used only in Gul's Go core for graph joins), and Handoffs & Memos (Sorage list + detail DTOs) — while Channels (`E29-T2`) resolves `aq:sorage:channel:<uuid>` target-only (`aq:sorage:exchange:<uuid>` has no HTTP/Gul surface), Docs Sync (Sanho) joins `aq:git:commit:<sha>` via `log --json` `entries[].source.application_commit`, and Usage (Gaebokchi) is excluded; Gul runs zero timer-driven background collection on inactive areas and, on record selection (or §7.2 anchor click), performs at most one Workspace/worktree-scoped reverse read per non-Podway inactive participating tool (server `context_ref` filter where available, or cached / §6.8-admitted first-page list read otherwise) plus at most four uncached Podway `context show` calls over the worktree's active session and first-page archived sessions (cached immutably per `(workspace.uuid, session)` under §6.8 concurrency limits) with zero §6.8 cadence violations; (3) **§12 Item 16 (`R5-11`) closed:** producer paired `skills/use-*` own tool-level `--context-ref` / `context_refs` guidance (`use-podway` in `v0.2.20`, `use-mulgae` in `EPIC-021`/`022`, `use-haeryong` `v1.4.1` in K10, `use-gaori` in `CTXRF-002`, `use-sorage` in `TASK-193`), while workflow-level `$aquarium:*` cross-tool propagation is owned by `irootkernel/aquarium` (not yet registered in Aquarium; Master registers it separately outside `INIT-07`); (4) **Phase 2 Handoff rules for `Gaori CTXRF` & `Sorage EPIC-028`:** pre-decides the `R4-21` storage outcome (`context_refs` in `status.json` outside the `status_hash` inputs and in `.running.json`, keeping `summary.json`/`summary_sha256` invariant) and the `R1-27`/`R4-18` rule (omitting `aq:gaori:run` when a `scoped.<run-id>.<command-id>` native id exceeds §7.1's 187-byte bound) that Gaori's `ADR-0026` records in `CTXRF-001` citing D56; clarifies §7.4–§7.5 I1 carriers (`R1-28`: Dolgorae session creation is the only write to which Gul itself attaches explicit `context_refs`; Dolgorae and Haeryong K10 merge valid `Aquarium-Context` after body refs within 16, while Sorage `EPIC-028` persists explicit JSON/multipart request fields only under `SVC-009` and keeps `Aquarium-Context` audit-only), specifies Sorage list-DTO `context_refs`, `R3-09` verbatim producer return with Gul's `publicContextRefs` as the single browser handle filter, and `skills/use-sorage` guidance, conditionally re-pins Sorage contract digests under `SVC-007` in `E31-T1` if `EPIC-028` changes contract bytes; (5) **Completed Initiative plan retirement (amending D40):** archives completed `INIT-01`..`INIT-06` records and promoted evidence links in `docs/initiatives/README.md` §10 and retires their standalone `INIT-01`..`INIT-06` plan files (`INIT-07` and `INIT-08` follow the same retirement rule upon completion) |
 
 D11 stands for explicit refs as well: Podway accepted excluding them from its
 request identity. The area order of Gul's cockpit Epics (replaced by the
@@ -1739,6 +1791,50 @@ unchanged and v1-compatible for all eight other tools:
   (`If-Match` + `Idempotency-Key`, closed `{}` body) on `remote` origin, while
   keeping `PATCH /api/v1/drafts/{id}`, `uploads*`, `imports`, `admin_config`,
   `providers`, and `session revoke` strictly Mac-local (`remote: false`).
+
+### Revision 1.7.0 (D56, `INIT-07` pre-execution plan review)
+
+Master decision D56 (2026-12-21; minor revision bump under §1.3 for additive
+§6.8 and §7.7 rules) aligns `INIT-07` (`E30`/`E31`, Gate K7) and §6–§7/§12 with
+the delivered post-`E34` codebase and sibling tool repositories while keeping
+I1–I5 and I7 at v1 and I6 at v2:
+
+- **Delivered `Podway v0.2.20` (`XREFS`), §6.8 `context show` cadence & 5-producer
+  live `E30` (`E30-T1`..`E30-T4`):** Accepts `Podway XREFS` (`ADR-0046`,
+  `cba95690`, released in `Podway v0.2.20` `d3237774` at Store generation `18`
+  post-`DIRWS` `83a52a01`) as an exception to Initiative Rules 2 and 7, adds
+  on-demand immutable-cache cadence for I4 `route: "session.context"` (`podway
+  context show [--session <UUID> [--archived]] --json` ->
+  `podway.session-context-result/v1`) in §6.8, and pairs it in `E30` with
+  delivered Dolgorae `v0.2.0` (`2e5235a3`), Mulgae `EPIC-021`/`EPIC-022`,
+  Haeryong Gate K10 `EPIC-017`/`EPIC-018`, Haepari `v0.1.2` `EPIC-011`, and
+  Sanho `EPIC-004` (`d3dca298`), leaving only `Gaori CTXRF` and `Sorage
+  EPIC-028` open in Gate K7.
+- **Nine-area correlation rules, 1-hop edges & bounded selection-time reverse
+  lookup (§7.7–§7.8):** Defines 1-hop bidirectional `context_refs` navigation
+  across seven areas, Workspace/worktree-scoped on-demand reverse resolution
+  (at most one read per non-Podway inactive participating tool per selection,
+  at most four uncached Podway `context show` calls over active and first-page
+  archived sessions, anchor click counted as one selection, zero timer-driven
+  background collection on inactive areas, zero §6.8 cadence violations), browser-wide omission of `aq:haepari:lock-request:*` handles
+  (used only in Gul's Go core), Haeryong Documents/Jobs `?context_ref=` filter
+  scope and Draft read-DTO ref omission, Sorage list+detail Handoff/Memo refs
+  and target-only `aq:sorage:channel:<uuid>` resolution, Sanho
+  `entries[].source.application_commit` joins, and Gaebokchi exclusion.
+- **§12 Item 16 (`R5-11`) closure & I1/Gaori/Sorage clarifications (`R1-28`,
+  `R4-21`, `R1-27`/`R4-18`, `R3-09`, `SVC-007`):** Records paired
+  `skills/use-*` ownership (`use-podway`, `use-mulgae`, `use-haeryong`,
+  `use-gaori`, `use-sorage`) alongside separate unregistered `irootkernel/aquarium`
+  workflow propagation ownership; distinguishes body-first header-merging I1
+  services (Dolgorae, Haeryong K10) from explicit-field-only services (Sorage
+  JSON/multipart under `SVC-009`, Haepari); keeps Gaori `summary.json` /
+  `summary_sha256` invariant by storing refs in `status.json` outside the
+  `status_hash` inputs and in `.running.json`; and documents Gaori's >187-byte
+  scoped native-id omission under §7.1.
+- **Completed Initiative plan-file retirement (amending D40):** Retires
+  completed standalone plan files `docs/initiatives/INIT-01`..`INIT-06` after
+  archiving their acceptance commits, promoted evidence links, Handoff IDs,
+  and settled §7 decisions in `docs/initiatives/README.md` §10.
 
 ## Appendix B: Changes from the direction draft
 

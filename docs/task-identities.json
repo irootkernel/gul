@@ -159,6 +159,8 @@
     { "id": "E29-T3", "roadmapPresence": "required" },
     { "id": "E30-T1", "roadmapPresence": "required" },
     { "id": "E30-T2", "roadmapPresence": "required" },
+    { "id": "E30-T3", "roadmapPresence": "required" },
+    { "id": "E30-T4", "roadmapPresence": "required" },
     { "id": "E31-T1", "roadmapPresence": "required" },
     { "id": "E31-T2", "roadmapPresence": "required" },
     { "id": "E32-T1", "roadmapPresence": "required" },

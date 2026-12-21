@@ -5,9 +5,9 @@
 | Role | Index, model, rules and registry of the cockpit Initiatives (D40) |
 | Status | Registered on 2026-11-29 under D40–D46; amended on 2026-12-18 under D53–D55 to register standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10) between INIT-06 and INIT-07 outside Initiatives and amend INIT-08 for Gul Single-UI Ownership. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Completed on 2026-12-04 after E21-T5 acceptance on K2 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 Completed on 2026-12-08 after E23-T4 acceptance on K3 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 Completed on 2026-12-08 after E25-T2 acceptance on K4 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 Completed on 2026-12-16 after E27-T5 acceptance on K5 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 Completed on 2026-12-17 after E29-T3 acceptance on K6 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)); standalone Gul Epic `E34` Completed on 2026-12-21 after E34-T5 acceptance on Gate K10 ([E34-T5 evidence](../../evidence/aquarium/E34-T5/manifest.json)), Whole-Epic Validation (`c4a3de20`), unified `make test` (`5e61321`), and Master Tailscale acceptance |
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
-| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.6.0, I6 v2, D53–D55); decisions in its Appendix A |
+| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2, D53–D56); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md); [Overhaul](../todo/GUL-OVERHAUL.md) (standalone `E34`) |
-| Active Initiative | None (INIT-06 Completed on 2026-12-17 and standalone Gul Epic `E34` Completed on 2026-12-21 under D53; ready for INIT-07 activation) |
+| Active Initiative | None (INIT-06 Completed on 2026-12-17 and standalone Gul Epic `E34` Completed on 2026-12-21 under D53; INIT-07 plan revised pre-execution on 2026-12-21 under D56, ready for INIT-07 activation) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -29,12 +29,12 @@ they keep their own Epics, Tasks and gates (D41).
 
 ## 2. Rules (D40–D46)
 
-1. **Home and lifecycle retirement (D40).** Initiatives live here: this
-   index (`README.md`) and one standalone plan file `INIT-<nn>-<slug>.md`
-   for each `Planned` or `Active` Initiative. Once an Initiative is
-   `Completed` and accepted, its acceptance pins, promoted evidence
-   manifest links, Handoff IDs, and settled decisions are archived in
-   [Section 10](#10-completed-initiative-archive) (alongside
+1. **Home and lifecycle retirement (D40, amended by D56).** Initiatives live
+   here: this index (`README.md`) and one standalone plan file
+   `INIT-<nn>-<slug>.md` for each `Planned` or `Active` Initiative. Once an
+   Initiative is `Completed` and accepted, its acceptance pins, promoted
+   evidence manifest links, Handoff IDs, and settled decisions are archived
+   in [Section 10](#10-completed-initiative-archive) (alongside
    [roadmap](../roadmap.md) gates K1–K10 and [Cockpit](../todo/GUL-COCKPIT.md)
    Sections 9–10), and its standalone `INIT-<nn>-<slug>.md` file is retired.
 2. **Gul only (D41).** Only Gul records Initiatives. Initiative files cite
@@ -106,7 +106,7 @@ they keep their own Epics, Tasks and gates (D41).
 | 4 | [INIT-04 Docs sync and Usage](#104-init-04-docs-sync-and-usage) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Completed |
 | 5 | [INIT-05 Resources and Reviews](#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Completed |
 | 6 | [INIT-06 Handoffs and Memos](#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Completed |
-| 7 | [INIT-07 Cross-tool correlation](INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Planned |
+| 7 | [INIT-07 Cross-tool correlation](INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS (Completed `v0.2.20`); Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Planned |
 | 8 | [INIT-08 Web UI retirement](INIT-08-web-ui-retirement.md) | E32 (ends with the Gul release) | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 | Planned |
 
 A semicolon separates tool Epics that may overlap if Master chooses; an
@@ -129,7 +129,7 @@ sequence yet.
 | INIT-04 | E24 carries D27, D28 and D34 on the installed tools | E25 integrates Sanho and Gaebokchi together | Not needed |
 | INIT-05 | E26 builds the final Haepari observer and Mulgae I4 adapters and views on reusable non-normative contract fixtures (`test/acceptance/resources/`, `test/acceptance/reviews/`), paired with env- and SHA-256-gated checks against isolated `haepari v0.1.1` (`cc50d76`, `unavailable` plus test-harness decoder/projection checks) and Mulgae `027e31a` (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased; fail-closed `incompatible` checks) | E27 integrates Haepari and both Mulgae Epics together | Not needed: under D46, Mulgae EPIC-022 enters after Haepari EPIC-011 and Mulgae EPIC-021 complete |
 | INIT-06 | E28 builds the Handoff and Memo views and the recovery logic on the current `/api/v1` | E29: one tool | Not needed |
-| INIT-07 | E30 builds the correlation graph and cross-links directly on top of the unified design system delivered by standalone Gul Epic `E34` (preventing UI rework) | E31 integrates three tools together | Not needed |
+| INIT-07 | E30 (`E30-T1`..`E30-T4`) prepares isolated packets, builds the correlation graph with bounded selection-time reverse by-ref resolution, and delivers unified-design-system cross-links (`E34`) over real delivered refs from five tools (Dolgorae `v0.2.0`, Podway `v0.2.20` `XREFS`, Mulgae `EPIC-022`, Haeryong Gate K10, Haepari `v0.1.2`), Sanho `application_commit` joins, and reusable fixtures for `Gaori CTXRF` and `Sorage EPIC-028` (D56) | E31 integrates delivered Gaori `CTXRF` and Sorage `EPIC-028` (conditional `SVC-007` re-pin) and verifies the full cockpit correlation chain | Not needed |
 | INIT-08 | E32 builds the Gul-native `EPIC-012` Wiki Manager UI (no consumable screen package, D53), runs parity preflights, and cuts the Gul release the tool Epics run against | E33 verifies both retirements together | Not needed |
 
 ## 5. Cross-repository linear timeline
@@ -155,7 +155,7 @@ Master chooses (rule 4). Non-member predecessors are in brackets.
 7. [Outside Initiatives (D45, D53)] Gul standalone Epic `E34`
    (`E34-T1`..`E34-T5`, with `E34-T4` gated on K10: Haeryong `EPIC-017`
    Completed `ff385c1` + `EPIC-018` Completed).
-8. INIT-07: Gul E30 → Podway XREFS; Gaori CTXRF; Sorage EPIC-028 → Gul E31.
+8. INIT-07: Podway XREFS (member Completed in `v0.2.20` ahead of `E30`, accepted as a Rule 2 and Rule 7 exception under D56) → Gul E30 (`E30-T1`..`E30-T4`) → Gaori CTXRF; Sorage EPIC-028 → Gul E31.
 9. INIT-08: [Haeryong EPIC-012, backend API/CLI/schema/manifest only (D53)] →
    Gul E32 → Haeryong EPIC-015; Sorage EPIC-027 → Gul E33.
 
@@ -205,8 +205,8 @@ and follows these steps. Each step's authority stays with its owner.
    use those pins.
 5. **Accept.** The closing integration Epic's last Task runs the file's
    Section 5 scenarios.
-6. **Complete and archive (D40).** When every member Epic is complete and
-   the acceptance Task passed, set the registry status to `Completed`,
+6. **Complete and archive (D40, D56).** When every member Epic is complete
+   and the acceptance Task passed, set the registry status to `Completed`,
    archive the acceptance candidate, promoted evidence manifest link,
    Handoff IDs, and settled Section 7 decisions in
    [Section 10](#10-completed-initiative-archive), retire the standalone
@@ -245,11 +245,11 @@ order. Content, acceptance and review items carried over by phase.
 | E25-T2, E25-T3 | E24-T3, E24-T4 |
 | E25-T4 | E25-T1 (handshakes); E25-T2 (acceptance) |
 | E26-T1 | E19-T1 |
-| E26-T2 | E30-T2 (views); E31-T1 (delivered refs) |
+| E26-T2 | E30-T2..T4 (intake, views and E30 qualification under D56); E31-T1 (delivered refs) |
 | E26-T3 | E31-T2 |
-| E27-T1 | E32-T1 (screen refresh); E32-T2 (parity preflights) |
+| E27-T1 | E32-T1 (native Wiki Manager UI under D53); E32-T2 (parity preflights) |
 | E27-T2 | E33-T1 |
-| None | E30-T1 (graph, from E18-T9); E32-T3 (Gul release) |
+| None | E30-T1 (graph core & packets, from E18-T9); E32-T3 (Gul release) |
 
 ## 9. Open items for the index
 
@@ -274,7 +274,7 @@ order. Content, acceptance and review items carried over by phase.
 ## 10. Completed Initiative archive
 
 Completed Initiatives (`INIT-01`..`INIT-06`) retired their standalone plan
-files under D40 after archiving their acceptance records, promoted evidence
+files under D56 after archiving their acceptance records, promoted evidence
 manifests, producer registration/Handoff coordinates, and settled Section 7
 decisions below (full per-Task logs live in [Cockpit Section 9](../todo/GUL-COCKPIT.md#9-progress-log),
 gate pins live in [roadmap Section 2.3](../roadmap.md#23-cockpit-gates-registered-2026-11-29),

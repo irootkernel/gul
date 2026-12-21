@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Shared implementation dossier for roadmap Epics E18..E33 |
-| Status | Adopted in E18-T1. INIT-01 (E18, E19) is Completed and accepted by Master; INIT-02 awaits authorization |
+| Status | Adopted in E18-T1. `INIT-01`..`INIT-06` (`E18`..`E29`) and standalone Gul Epic `E34` ([Overhaul](GUL-OVERHAUL.md), D53) are Completed and accepted by Master; `INIT-07` (`E30`, `E31`) revised pre-execution on 2026-12-21 under D56 and awaits activation |
 | Authority | Planning and acceptance reference. The [roadmap](../roadmap.md) owns IDs, order, status and activation. The five source-of-truth documents govern implementation |
-| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md), accepted by Master on 2026-11-29. Its Appendix A records D1–D50 |
+| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2), accepted by Master on 2026-11-29 and updated through 2026-12-21. Its Appendix A records D1–D56 |
 | Initiatives | [Cockpit Initiatives](../initiatives/README.md) INIT-01..INIT-08 (D40–D46): the packages of whole Epics that set the Epic order, the acceptance Tasks and the Handoffs at each tool Epic start |
 | Active task | None |
 
@@ -91,9 +91,9 @@ Initiative index records that evaluation.
 | E27 | INIT-05 integration | Haepari observer and Mulgae observation contracts with attribution and operator system-Haepari registration docs (D52); INIT-05 acceptance on isolated temporary installations | K5: Haepari EPIC-011, Mulgae EPIC-021 and EPIC-022 (Q7 resolved by D52) | 5 |
 | E28 | INIT-06 preparation | Handoff and Memo views and recovery on the current `/api/v1` | None | 3 |
 | E29 | INIT-06 integration | Sorage service profile and Channel reads; parity gate and INIT-06 acceptance | K6: Sorage EPIC-026 | 3 |
-| E30 | INIT-07 preparation | Correlation graph and cross-link views on delivered and fixture refs | None | 2 |
-| E31 | INIT-07 integration | Delivered refs everywhere; assembled and INIT-07 acceptance | K7: Podway XREFS, Gaori CTXRF, Sorage EPIC-028 with the D35 chain | 2 |
-| E32 | INIT-08 preparation | Haeryong screen package refresh, parity preflights, the Gul release | K8: Haeryong EPIC-012 | 3 |
+| E30 | INIT-07 preparation | Isolated packets, 1-hop correlation graph with bounded selection-time reverse lookup, and unified-design-system cross-link views over 5 delivered ref producers (Dolgorae `v0.2.0`, Podway `v0.2.20` `XREFS`, Mulgae `EPIC-022`, Haeryong K10, Haepari `v0.1.2`), Sanho commit joins, and Gaori/Sorage fixtures (D56) | None (`E34` Completed) | 4 |
+| E31 | INIT-07 integration | Delivered Gaori `CTXRF` and Sorage `EPIC-028` (conditional `SVC-007` re-pin) integrated across participating areas; assembled and INIT-07 acceptance | K7: Gaori CTXRF, Sorage EPIC-028 (joining Completed Podway XREFS `v0.2.20` and the D35 chain) | 2 |
+| E32 | INIT-08 preparation | Gul-native `EPIC-012` Wiki Manager UI (D53), parity preflights, the Gul release | K8: Haeryong EPIC-012 backend/schema/manifest | 3 |
 | E33 | INIT-08 integration | Gul-only acceptance after the web UIs retire | K9: Haeryong EPIC-015, Sorage EPIC-027 | 1 |
 
 Tool Epic names are those proposed in the Phase 1 replies. Each owning
@@ -673,33 +673,95 @@ E25-T2 is the INIT-04 acceptance.
 ### 4.8 E19, E30 and E31: Correlation and assembled acceptance
 
 - Dolgorae sessions gain `context_refs`, a workspace filter and a
-  `context_ref` filter, which E19-T1 consumes in INIT-01. Gul shows the default instance only; a ref to another
-  instance stays unresolved, which is a normal state.
-- Each completed area renders the refs its tool returns as links in both
-  directions, keyed by tool scope. Lineage appears only as the owning tool
-  returns it.
-- E30 builds the correlation graph and cross-link views on the refs already
-  delivered by Dolgorae, Mulgae and Haeryong and on fixtures of the other
-  native forms.
-- E31 starts only after its gate K7: the D35 minimum chain as whole Epics,
-  Dolgorae EPIC-036 and Mulgae EPIC-021 from earlier Initiatives, and Podway
-  `XREFS` and Gaori `CTXRF`, with Sorage EPIC-028.
-- The acceptance scenario follows one piece of work from a Dolgorae session
-  through its Task, workflow, check and review, across those four tools.
-  Another tool joins only where its ref-recording delivery exists. A missing
-  ref on one record is no link, never an error.
-- A Dolgorae session stores up to 16 refs. Its exported context carries the
-  session's own two Dolgorae refs and at most 14 others.
+  `context_ref` filter, which E19-T1 consumes in INIT-01. Gul shows the
+  registered default instance only; a ref to another instance stays unresolved,
+  which is a normal state.
+- Under D56 (Interface Set Rev 1.7.0), all nine completed cockpit areas have an
+  explicit 1-hop correlation contract:
+  - **Bidirectional `context_refs` graph and clickable cross-links (7 areas):**
+    Sessions (Dolgorae `v0.2.0` `2e5235a3`), Library (Haeryong Gate K10
+    `431e5bab`: persistent refs stored on import intents, versions and jobs and
+    returned on document, version and job reads, with `?context_ref=` filtering
+    on Documents and Jobs lists; Draft read DTOs expose no `context_refs`, so
+    Drafts join through their originating job or published version and
+    `aq:haeryong:draft:<uuid>` resolves target-only), Workflows (Podway
+    `v0.2.20` `XREFS` via 36th I4 read row `route: "session.context"` /
+    `podway context show`), Checks (Gaori `CTXRF`), Reviews (Mulgae
+    `EPIC-021`/`EPIC-022`), Resources (Haepari `v0.1.2` `EPIC-011` public
+    `context_refs` on `jobs.list`, `inspect`, and `locks.list` with
+    `attribution=1`, upgrading `ContextRefList` in `resources-view.tsx` while
+    `aq:haepari:lock-request:*` handle refs are withheld from every local and
+    remote browser by `publicContextRefs` under §11 and used only inside Gul's
+    Go core), and Handoffs & Memos (Sorage `EPIC-028` list and detail DTOs).
+  - **Target-only & commit-join areas:** Sorage read-only Channels (`E29-T2`)
+    resolves `aq:sorage:channel:<uuid>` target-only (`aq:sorage:exchange:<uuid>`
+    has no HTTP/Gul surface); Sanho Docs Sync (`EPIC-004` `d3dca298`) records
+    no `context_refs` and joins `aq:git:commit:<sha>` nodes via `sanho log
+    --json` `entries[].source.application_commit`; Gaebokchi Usage (`EPIC-016`)
+    is excluded as a global aggregate.
+- Graph population combines active-view reads and Watch invalidations with
+  bounded selection-time reverse by-ref lookup within the selected record's
+  Workspace or worktree scope (clicking a §7.2 anchor badge also counts as one
+  selection): 0 timer-driven background domain data, list, or reverse-lookup
+  calls on inactive areas (excluding `settings.listTools` registration health
+  checks, cached/initial handshakes, and UDS socket liveness dials), at most 1
+  read per non-Podway inactive participating tool per selection (server
+  `context_ref` filter where available, or cached / §6.8-admitted first-page
+  list read otherwise), at most 4 uncached Podway `context show` calls per
+  selection across the worktree's active session and first-page archived
+  sessions (cached immutably per `(workspace.uuid, session)`), and 0 violations
+  of §6.8 consumer cadence floors (including the 10 s `status` and 30 s `runs
+  list` §6.8 floors for Mulgae). Lineage appears only as the owning tool returns
+  it.
+- `E30` (`E30-T1`..`E30-T4`) enters after standalone Gul Epic `E34` (`E34-T5`,
+  D53), materializes commit-built release-mode `../.producer-packets/` binaries
+  for Dolgorae (exact commit `2e5235a3`, not tag `v0.2.0`, clean-archive release
+  build reporting `v0.2.0` and `api_version: "v2"`), Podway (`v0.2.20`
+  `d3237774`, `CARGO_INCREMENTAL=0 cargo build --release --locked -p podway-cli --bin podway`
+  reporting `v0.2.20`), and Sanho (exact commit `d3dca298`, `make build
+  VERSION=v0.2.11` reporting `v0.2.11`, non-`-dev`) and records their newly
+  produced SHA-256 digests, adopts
+  the `Podway v0.2.20` tag `contract_manifest_digest` (`sha256:313a71b0...`)
+  and Store `<= 16` refusal verification, completes `haeryong_projection.go`
+  document/version/capability `context_refs` projections and Documents/Jobs
+  `?context_ref=` filtering in the native Library UI, upgrades Resources links,
+  wires Sanho `application_commit` joins, and validates reusable fixtures for
+  `Gaori CTXRF` and `Sorage EPIC-028`.
+- `E31` starts only after Gate K7 closes its two remaining producer Epics —
+  `Gaori CTXRF` (refs stored in `status.json` outside the `status_hash` inputs
+  and in `.running.json` keeping `summary_sha256` invariant under `R4-21`;
+  >187-byte scoped-id omission under §7.1 and `R1-27`/`R4-18`) and `Sorage
+  EPIC-028` (explicit JSON/multipart request-field authority under
+  `R1-28`/`SVC-009`, list+detail DTO `context_refs`, `R3-09` verbatim return
+  filtered solely by Gul `publicContextRefs`, and conditional `SVC-007` SHA-256
+  re-pin in `E31-T1` if contract bytes change) — joining already-Completed
+  `Podway XREFS` (`v0.2.20`), `Dolgorae EPIC-036`, and `Mulgae
+  EPIC-021`/`EPIC-022` (D35).
+- `E31-T2` verifies Scenarios 1–7 headlessly (`GUL_TEST_HEADED=1` opt-in)
+  across all four unified-shell viewports (`1440x900`, `1280x900`, `834x1194`,
+  `390x844`) and `Gul Candidate.app` against isolated `../.producer-packets/`
+  binaries performing explicit `--context-ref` / request-body `context_refs`
+  and ambient `AQUARIUM_CONTEXT` propagation (D56; both Sorage Handoff and Memo
+  in Scenario 3 are created via isolated `sorage` CLI `--context-ref`, while
+  Dolgorae session creation remains the only write to which Gul itself attaches
+  explicit `context_refs`). A missing ref on one record is no
+  link, never an error.
+- A Dolgorae session stores up to 16 refs and exports its own two Dolgorae refs
+  plus at most 14 others; Mulgae accepts at most 14 explicit review refs and,
+  when ambient refs fill 16 stored slots, preserves project and run refs on
+  Haepari lock attribution while truncating trailing overflow with one
+  diagnostic (D37).
 
 ### 4.9 E32 and E33: Web UI retirement (Haeryong, Sorage)
 
 - E32 is INIT-08's preparation Epic. Sorage EPIC-027 and Haeryong EPIC-015
   then remove the web UIs and the Companion; Gul builds no replacement
   authority and keeps every rule of Sections 4.2 and 4.3.
-- E32-T1 refreshes the mounted Haeryong screen package to the delivered build
-  that includes the EPIC-012 surfaces (K8: Haeryong EPIC-012 complete), and
-  records the answer to the deferred Master question R2-05/R3-05 (Section 10,
-  specification item 11) before Haeryong EPIC-015 starts.
+- Under D53 (`E34` retired `vendor/haeryong-k2` / `frontend/consumable` and
+  closed `R2-05`/`R3-05`, specification item 11), `E32-T1` builds Gul's native
+  `EPIC-012` Wiki Manager UI in the reserved Library slot against Haeryong's
+  delivered Gate K8 (`EPIC-012`) backend API, schema, and `operation-manifest.json`
+  surfaces before Haeryong `EPIC-015` starts.
 - E32-T2 runs Gul's parity preflights: for Haeryong, the preflight its
   EPIC-015 requires before TASK-015-01 (Library, search and Reader, Review and
   Notes, import and download, Drafts and Maintenance, the EPIC-012
@@ -828,6 +890,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-17 | E29-T1 switched Gul's Sorage adapter to the delivered Gate K6 (`Sorage EPIC-026`) Unix domain socket service profile (`openapi-v1.json` `sha256:3e2aa9ae...`, `aquarium-operations.json` `sha256:81cd77c5...`, 74 operations, 76 static error codes): extended `contracts/manifest.go` with OpenAPI `not.required` / `not.anyOf` mutual-exclusion validation for `handoff.revise.*` disjoint shapes, added API-base path resolution in `serviceclient` (`client.go`/`events.go`), switched Sorage discovery to live UDS `/aquarium/v1/describe` + `/aquarium/v1/operations` (`peer_check: "path-permissions"` `0700`/`0600` + Darwin `LOCAL_PEERCRED` + `daemon.json` `installationId == describe.instance_id` + `<= 103B` `SorageSocketPath` save/connect validation + fresh UDS `health()` dial), retired E28 interim loopback/token-file code (`ConnectSorageV1`, `Config.SorageCredentialPath`, `sorageInodePins`), enforced K6 preconditions (`expectedRowVersion` on `pin`/`unpin`/`archive`/`unarchive`/`deletion_request`/`deletion_reject`, `If-Match` + `expectedRevision` on `config.update`), server-side `?disposition=attachment` injection on `handoff.content`, `Aquarium-Passive-Read: 1` on background reads, and D16 ceiling (keeping Item 14 retired ops and E29-T2 Channels unbound), switched Watch polling to `runtime.changes` (`sorage.changes`, zero query params, dotted `data.marker`, `data.epoch` rotation -> `resync`, domain-scoped `HandoffsWatch` refresh), settled `E28-FB-001` (fixture deletion lifecycle) and `E28-FB-002` (`handleStepUp` catch recheck), refreshed `test/acceptance/handoffs/` and opt-in real-binary tests (`GUL_E29_SORAGE_BIN` `sorage-epic026` `1ee60019` + `GUL_E29_SORAGE_V016_BIN` fail-closed `31e2a3ec`, `0` skips), synced all 5 Makefile/validator sites, and rebuilt the verified frontend bundle. See [TESTING.md](../../TESTING.md#e29-t1-sorage-gate-k6-uds-adapter-and-contract). |
 | 2026-12-17 | E29-T2 added strictly read-only Sorage Channels (`REQ-SORAGE-008`): admitted `channel.list`, `channel.get`, and `channel.messages` onto the browser read budget with explicit `channels.read` capability gating (`Policy.Requires` in `router/router.go` & `router/sorage.go`), exact K6 OpenAPI query allowlists (`channel.list` `state`/`limit`/`cursor` with `Result.Page.NextCursor`; `channel.messages` `all`/`after`/`from`/`kind`/`limit` with integer `after` sequence continuation and `Page == nil`, refusing `wait`/`timeout`/`interval`/`asUser` and all Channel writes/acks with zero upstream calls), closed local+remote DTO projections (`sorage_projection.go`) stripping `bodyPath` (`mac_only`) unconditionally and redacting embedded host paths on all untrusted free-text fields while preserving `body: null` and `bodyPending: true`, static & policy `archtest` guards (`internal/archtest/sorage_policy_test.go`), the read-only **"채널"** (`channels`) sub-view inside `"handoffs-memos"` (`frontend/src/channels-{model,client,view}.ts(x)`) sharing one single `sorage.changes` Watch stream per tab across Handoffs and Channels (`domains.channels` invalidation + `resync`, non-clobbering `newUpdates`, roving 3-tab accessibility, mobile focus restore, zero write/wait/ack controls, zero browser storage, zero unsafe HTML), extended `test/acceptance/handoffs/` fixture + `TestCockpitSorageChannelsReadOnlyAndCapabilityGate` + live `sorage-epic026` Channel verification in `TestSorageEPIC026RealUDSAdapter` (`0` skips), canonical docs, and rebuilt verified frontend bundle. See [TESTING.md](../../TESTING.md#e29-t2-read-only-sorage-channels). |
 | 2026-12-18 | E29-T3 passed all 9 isolated live INIT-06 scenario groups (`test/acceptance/init06/`, 409.225s) against the packaged `Gul Candidate.app` (`adb93230`, bound to `bdddc71c` with zero production diffs) and all five pinned Gate K6 artifacts (`sorage-epic026` `1ee60019`, `openapi-v1.json` `3e2aa9ae`, `aquarium-operations.json` `81cd77c5`, `aquarium-describe.json` `6bdbf818`, and pre-EPIC-026 `sorage-v0.1.6` `31e2a3ec`). The campaign verified S1 (all 10 live retiring Sorage Web UI routes probed on `sorage-epic026` and all 14 journeys — 13 retiring Web UI journeys plus 1 additive read-only Channel journey — mapped to verified Gul journeys or Master-approved dispositions incl. Item 14 Option A for `WEB-007`/`WEB-008`/`WEB-019`), S2 (zero `handoff.content` calls on detail open, explicit body click records `firstFetchedAt` and blocks sender `sorage withdraw` with exit `65` `HANDOFF_ALREADY_FETCHED`), S3 (all 10 remote Handoff actions individually probed with `409 ROW_VERSION_CONFLICT`/`REVISION_CONFLICT` on stale versions and zero state mutation, followed by current-version `200`, plus all 3 destructive operations individually probed for unstepped `403`, unconfirmed `403`, and stepped-up confirmed `200`, plus `confirmPinned` on pinned deletion), S4 (all 5 Memo mutations, live wire-dropped `POST /api/v1/memos` recovery via `Idempotency-Mode: replay-only` with identical key and zero duplicates, unresolved write gate persisting across reload, sparse edit draft preserved across reload, concurrent conflict handling, and zero domain lists in browser storage), S5 (read-only Channels `channel.list` `nextCursor`, `channel.get` roster, `channel.messages` `all=false`/`all=true`/`after`, escaped XSS canary, zero `bodyPath`, zero write/wait/ack controls), S6 (HTML & binary downloads via `/gul.v2.Cockpit/Download` with `?disposition=attachment`, `Content-Disposition: attachment`, `nosniff`, `no-store`, sandbox CSP, Range `206`/`416`, zero inline HTML), S7 (structured [Parity Record JSON](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.json) and [Parity Record Markdown](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.md) covering all Sorage `ADR-0043` Web UI retirement requirements plus `MEM-014`/`HPR-014` for Sorage `EPIC-027`), §5.3 security/privacy (208 cumulative campaign-wide UDS calls audited with 100% `Aquarium-Actor: user`, 0 `Authorization` headers, `state/api-token` `chmod 0000`, 0 `/api/v1/diagnostics` calls, 0 remote host-path leaks, D16 unbound ops incl. `handoff.revise.{upload,path,no_change}` HTTP `403` with 0 non-passive upstream calls, widened manifest fail-closed `incompatible`, D33 `admin_config` `runtime.reload`, `runtime.restart` remote/unstepped/unconfirmed `403`, and `config.update` with `If-Match` + `expectedRevision` local stepped-up confirmed `200`), and §5.4 absence/incompatibility/bidirectional D50 (Sorage stop -> `unavailable`/HTTP `502` with zero auto-restart while Dolgorae & Workspaces stay unaffected; Dolgorae disabled -> `SETTINGS_HEALTH_CODE_DISABLED`/HTTP `400` with `0` Dolgorae UDS requests while Sorage Handoffs/Memos/Channels work; pre-EPIC-026 `sorage-v0.1.6` fails closed `unavailable`/HTTP `502`). Strict native packaged `Candidate.app AX` (`Settings`, `Handoffs`, `Memos`, `Channels`), desktop Chrome 159 (`1440x900`, `local_ingress: true`), and remote Chrome 159 (`390x844`, `desktop_authority: false`) all passed; honest `unverified` disclosure is limited to `physical_handset`. Cleanup was `0/0/0`, Seatbelt write-denial booleans were derived from a live preflight write-denial canary probe and logical+resolved `.sb` inspection, and all immutable protected trees plus full `~/.sorage` (638 entries, 0 changes, 0 traced refs across 439 scanned artifacts) matched pre-run snapshots. See [promoted evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json) and [TESTING.md](../../TESTING.md#e29-t3-init-06-sorage-parity-gate-and-acceptance-campaign). |
+| 2026-12-21 | Following completion of standalone Gul Epic `E34` ([Overhaul](GUL-OVERHAUL.md), `c4a3de20` / `5e61321` / `3de32c23`), cross-audited `gul` and sibling repositories ahead of `INIT-07` activation and recorded Master decision D56 (Interface Set Rev 1.7.0): accepted already-Completed `Podway v0.2.20` (`XREFS` `cba95690` / `v0.2.20` `d3237774`, Store generation 18 post-`DIRWS` `83a52a01`, 36th I4 read row `route: "session.context"` / `podway context show`) as a Rule 2/7 pre-completion exception and moved it into `E30` (`E30-T1`..`E30-T4`) alongside isolated `../.producer-packets/` builds for Dolgorae `v0.2.0` (`2e5235a3`), Mulgae `EPIC-022` (`f7032f49`), Haeryong Gate K10 (`431e5bab` document/version/capability `context_refs` projections & Documents/Jobs `?context_ref=` filter), Haepari `v0.1.2` (`ddea3fcc` clickable public refs with browser-wide omission of `lock-request` handles), and Sanho `EPIC-004` (`d3dca298` `application_commit` joins); defined 1-hop correlation rules across all 9 areas, bounded selection-time reverse by-ref lookup, and §6.8 `context show` cadence; closed §12 item 16 (`R5-11`); and locked Phase 2 Handoff rules for `Gaori CTXRF` (`D56` pre-deciding `R4-21` and `R1-27`/`R4-18` for `ADR-0026` in `CTXRF-001`) and `Sorage EPIC-028` (`R1-28` JSON/multipart fields, list+detail DTO `context_refs`, `R3-09`, `skills/use-sorage`, conditional `SVC-007` re-pin in `E31-T1`), and archived/retired completed standalone plan files `INIT-01`..`INIT-06` into `docs/initiatives/README.md` §10. |
 
 ## 10. Review items for first Tasks
 
@@ -860,7 +923,7 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R1-34 | E18-T3 retains unknown policy key paths for local diagnosis. E18-T7 reports the registration as `incompatible` and blocks dispatch to the tool | E18-T3, E18-T7 | None |
 | R2-06 | D48 checks the current five-minute step-up grant before a protected Dolgorae answer and again before an OCC retry. Non-local requests with missing or expired grants receive `permission_denied`. Verified Mac-local and desktop requests follow the existing policy | E18-T7 | Item 12 resolved |
 | R1-36 | Settled in E18-T8 (generic bare marker consumer), Haepari `v0.1.2` TASK-049, and Gul E27-T1 (live qualification in E27-T3): `/v1/changes/wait` uses the `haepari.envelope/v1` envelope (`#/$defs/changes_wait_response`, `{epoch: <32 lowercase hex>, generation: <uint64>}`), unwrapped on Gul's Haepari wait path while keeping `DecodeChangeMarker` strictly bare for non-Haepari callers, with `after`/`timeout`-only queries, 1 s post-fault recovery wait (`E26-FB-001`), and epoch-change resync across outages | E18-T8 (consumer), E27-T1 / Haepari TASK-046, TASK-049 (settled); E27-T3 (live) | None |
-| R1-26 | Gul resolved the carrier bounds, ambient diagnostics and prefix export in E18-T9. Dolgorae TASK-138 and TASK-139 are already `COMPLETED`. Haepari's CLI ambient carrier bounds remain open in Phase 2 Handoff (see Haepari table below) | E18-T9, Dolgorae TASK-138 and TASK-139; Haepari TASK-046, TASK-047 open | None |
+| R1-26 | Resolved across Gul, Dolgorae and Haepari. Gul resolved the carrier bounds, ambient diagnostics and prefix export in E18-T9; Dolgorae TASK-138 and TASK-139 settled in Gate K1; and Haepari `v0.1.2` (`EPIC-011`, TASK-046 and TASK-047) settled Haepari's CLI ambient carrier bounds in Gate K5 (see E26/E27 table below) | E18-T9, Dolgorae TASK-138 and TASK-139, Haepari TASK-046 and TASK-047 (settled) | None |
 | R2-17 | Resolved. E18-T9 introduced Git and roadmap anchors. E19-T1 sends them at creation and consumes stored `context_refs`. Storage allows 16 refs. Dolgorae exports its two own refs and up to 14 external refs. If 10 or more explicit refs plus the five anchors yield more than 14 unique non-Dolgorae refs, the trailing overflow remains stored and is omitted from export. | E18-T9 (helper), E19-T1 (integration) | None |
 
 #### E18-T5 output limit verification
@@ -990,9 +1053,11 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R5-11 | The specification names skills as propagators of explicit refs, but no registration owns the skill side | E30-T1 | Item 16: the Aquarium plugin, or a Gul deferred entry until the correlation Epics |
-| R1-28 | Resolved for Gul and Dolgorae. Gul sends only JSON `context_refs`. When a direct caller sends both carriers on creation, Dolgorae caps the raw combined count at 16 before deduplication, stores body refs first and appends unseen header refs. On other routes the header is advisory audit metadata. Haepari's carrier behavior remains open in TASK-046 (see Haepari table above). | E19-T1, Dolgorae TASK-137. Haepari TASK-046 remains open | None |
+| R5-11 | Resolved by D56 (Interface Set Rev 1.7.0, §12 item 16 closed). Producer paired `skills/use-*` own tool-level capability-gated `--context-ref` / `context_refs` guidance inside their producer Epics (`skills/use-podway` delivered in `Podway XREFS-005` / `v0.2.20`; `skills/use-mulgae` delivered in `Mulgae EPIC-021`/`022`; `skills/use-haeryong` `v1.4.1` delivered in Gate K10; `skills/use-gaori` in `Gaori CTXRF-002`; `skills/use-sorage` in `Sorage TASK-193`). Workflow-level `$aquarium:*` cross-tool ref propagation is owned by `irootkernel/aquarium` (not yet registered in Aquarium; Master registers it separately outside `INIT-07`), and `Gul E31-T2` Scenario 1 verifies the full chain directly against isolated producer binaries | E30-T1, E31-T2 (settled by D56) | Item 16 resolved |
+| R1-28 | Resolved across Gul, Dolgorae, Haeryong K10, Haepari (`v0.1.2` `EPIC-011` TASK-046/047) and Interface Set Rev 1.7.0 §7.4–§7.5 (D56). Gul sends explicit refs only in request fields. Dolgorae (`POST /v2/sessions`) and Haeryong K10 (`post-imports`, `post-generations`, `post-scans`, `post-versions-id-questions`, `post-drafts-id-retry`) merge valid `Aquarium-Context` header refs after body refs within the 16-ref pre-dedup cap, while Sorage `EPIC-028` (`SVC-009`, TASK-189/192) persists explicit JSON/multipart request fields only and keeps `Aquarium-Context` audit-only. Dolgorae session creation is the only write to which Gul itself attaches explicit `context_refs` (caller-supplied explicit refs plus Workspace, commit, and roadmap anchors). For `R3-09`, Sorage returns stored grammar-valid refs verbatim and Gul's `publicContextRefs` is the single browser handle filter; `E31-T1` verifies Sorage `EPIC-028` bounds, list+detail DTOs, and conditionally re-pins Sorage contract digests under `SVC-007` if contract bytes change | E19-T1, Dolgorae TASK-137, Haepari TASK-046, Haeryong K10 (settled); Sorage TASK-189/TASK-192 and E31-T1 (D56) | None |
 | R1-15 | Resolved in Dolgorae ADR-003 §4. The local provider process receives `AQUARIUM_CONTEXT`. Refs are excluded from prompts, model API requests, model-facing MCP results, identity digests and idempotency keys. E19-T2 retains direct provider environment observation. | E19-T1, Dolgorae TASK-139 | Item 17 resolved |
+| R5-05, R5-09, R5-10 | Settled on the producer side in `Podway XREFS` (`ADR-0046`, Completed `cba95690`, shipped in `Podway v0.2.20` `d3237774` at Store generation 18 post-`DIRWS` `83a52a01`): 36th I4 read row `route: "session.context"` (`podway context show [--session <UUID> [--archived]] --json` -> `podway.session-context-result/v1` in `podway.output/v4`) returns stored `session_ref` and `context_refs` without widening `status`, and handle-bearing refs are withheld from all local and remote browsers (`publicContextRefs`, `R2-09`, §11). `E30-T2` adopts the `v0.2.20` tag manifest digest pin (`sha256:313a71b0...`) and verifies Store `<= 16` refusal | Podway XREFS (settled `v0.2.20`), E30-T2 | None |
+| R4-21, R1-27, R4-18 | Pre-decided by D56 for `Gaori CTXRF-001` (which still writes `ADR-0026` and records Master's acceptance citing D56): Gaori stores `context_refs` in `status.json` outside the `status_hash` inputs and in `.running.json` so `summary.json` and `summary_sha256` stay byte-for-byte invariant (`R4-21`); any `scoped.<run-id>.<command-id>` whose `<native-id>` exceeds §7.1's 187-byte bound emits no self `aq:gaori:run` ref while keeping native `runs list`/`runs show` observation and caller-supplied `context_refs` intact (`R1-27`/`R4-18`) | Gaori CTXRF-001/CTXRF-002, E30-T2 (fixture), E31-T1 (live) | None |
 
 Minor findings fixed at registration and not carried here: R1-33, R1-35,
 R1-42, R2-19, R2-27, R5-19 and R5-25.
