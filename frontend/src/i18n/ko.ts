@@ -540,6 +540,9 @@ export const workflowsCopy = {
 export const checksCopy = {
   runs: "실행 목록", stats: "통계", list: "실행 조회", liveList: "관측 목록", nextRuns: "다음 실행 페이지",
   scope: "실행 범위", all: "전체", standalone: "독립 실행", scoped: "범위 지정 실행", runId: "Run ID",
+  contextRef: "컨텍스트 참조 (context_ref)",
+  contextRefPlaceholder: "aq:podway:session:... 또는 aq:git:commit:...",
+  contextRefInvalid: "올바른 공개 컨텍스트 참조(aq:<tool>:<kind>:<id>)만 사용할 수 있습니다. Git 커밋은 40/64자 소문자 16진수여야 하며 비공개 핸들은 허용되지 않습니다.",
   observedAt: "Gul 관측 시각", liveness: "실행 관측(참고용)", unnamedRun: "ID 없는 실행",
   noRuns: "표시할 실행이 없습니다", noWorkspaces: "선택할 워크스페이스가 없습니다",
   skippedRuns: "건너뛴 실행 수", firstRuns: "첫 페이지 다시 읽기",

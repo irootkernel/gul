@@ -656,7 +656,7 @@ func (f *Fixture) ResetCalls() {
 }
 
 // SetCapabilities overrides the capabilities advertised by /aquarium/v1/describe
-// (pass nil to restore the default ["handoffs", "memos", "channels.read"]).
+// (pass nil to restore the default ["handoffs", "memos", "channels.read", "context_refs"]).
 func (f *Fixture) SetCapabilities(caps []string) {
 	f.mu.Lock()
 	if caps == nil {
@@ -747,9 +747,13 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && r.URL.Path == "/aquarium/v1/describe" {
 		f.mu.Lock()
 		caps := f.capabilities
+		epic028 := f.enableEPIC028
 		f.mu.Unlock()
 		if caps == nil {
 			caps = []string{"handoffs", "memos", "channels.read"}
+			if epic028 {
+				caps = append(caps, "context_refs")
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"schema":       "aquarium.describe/v1",

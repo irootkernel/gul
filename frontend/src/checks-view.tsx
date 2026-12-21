@@ -7,7 +7,7 @@ import {SplitPane} from "./components/split-pane";
 import {SubTabs} from "./components/sub-tabs";
 import {WorkspacePicker} from "./components/workspace-picker";
 import {WorktreePicker} from "./components/worktree-picker";
-import type {CorrelationClient} from "./correlation-client";
+import {isStrictPublicContextRef, type CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import type {ChecksClient, ChecksData, ChecksTarget, GaoriReads} from "./checks-client";
@@ -139,6 +139,8 @@ export function ChecksRuns({client, target, snapshot, targetRunId, correlationCl
 }) {
   const [scope, setScope] = useState<NonNullable<GaoriReads["runs list"]["Scope"]>>("all");
   const [runId, setRunId] = useState("");
+  const [contextRef, setContextRef] = useState("");
+  const [contextRefInvalid, setContextRefInvalid] = useState(false);
   const [selected, select] = useState<RunSelection>();
   const appliedRunRef = useRef("");
   const list = useChecksRead(client, target);
@@ -148,11 +150,26 @@ export function ChecksRuns({client, target, snapshot, targetRunId, correlationCl
     select({nativeId: targetRunId, attemptId: ""});
   }, [targetRunId]);
   const explicit = !!(list.pending || list.error || list.result);
-  const reset = () => {list.reset(); select(undefined);};
+  const reset = () => {list.reset(); select(undefined); setContextRefInvalid(false);};
   const load = (cursor?: string) => {
     select(undefined);
     const id = scope === "standalone" ? "" : runId.trim();
-    void list.load({operation: "runs list", cli: {Scope: scope, IncludeRunning: true, ...(id ? {RunID: id} : {}), ...(cursor ? {Cursor: cursor} : {})}});
+    const ref = contextRef.trim();
+    if (ref !== "" && !isStrictPublicContextRef(ref)) {
+      setContextRefInvalid(true);
+      return;
+    }
+    setContextRefInvalid(false);
+    void list.load({
+      operation: "runs list",
+      cli: {
+        Scope: scope,
+        IncludeRunning: true,
+        ...(id ? {RunID: id} : {}),
+        ...(ref ? {ContextRef: ref} : {}),
+        ...(cursor ? {Cursor: cursor} : {}),
+      },
+    });
   };
   const cursor = list.result?.page?.next_cursor;
   return <>
@@ -169,9 +186,15 @@ export function ChecksRuns({client, target, snapshot, targetRunId, correlationCl
       </select></label>
       <label className="read-field">{copy.runId} <input value={runId} maxLength={4096} disabled={scope === "standalone"}
         onChange={event => {setRunId(event.target.value); reset();}} /></label>
+      <label className="read-field">{copy.contextRef} <input value={contextRef} maxLength={256}
+        placeholder={copy.contextRefPlaceholder} aria-invalid={contextRefInvalid || undefined}
+        onChange={event => {setContextRef(event.target.value); reset();}} /></label>
       <button type="submit" disabled={list.pending}>{copy.list}</button>
       {explicit && <button type="button" onClick={reset}>{copy.liveList}</button>}
     </form>
+    {contextRefInvalid && <p className="gul-corr-filter-error" role="status" data-checks-context-filter-error="true">
+      {copy.contextRefInvalid}
+    </p>}
     {explicit && <ChecksReadNotice read={list} />}
     {list.error?.code === "cursor_invalid" && <button type="button" onClick={() => load()}>{copy.firstRuns}</button>}
     <ChecksRunList data={explicit ? list.result?.data : snapshot?.state === "current" || snapshot?.state === "stale" ? snapshot.data : undefined}

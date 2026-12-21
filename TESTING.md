@@ -408,7 +408,14 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
-### E29-T1 Sorage Gate K6 UDS adapter and contract
+### E29-T1 Sorage Gate K6 UDS adapter and contract (live suite superseded by E31-T1)
+
+> **Superseded live suite (`E31-T1`, `SVC-007`):** After `E31-T1` re-pinned
+> `contracts.SorageContractPin` to Sorage `EPIC-028` (`sha256:5db6253e...`),
+> `GUL_E29_SORAGE_BIN` (`sorage-epic026`) exercises the pre-`EPIC-028`
+> pin-mismatch fail-closed refusal (`TestSorageEPIC026PreEPIC028PinMismatchFailClosed`),
+> while the full live UDS compatibility + Channels + correlation suite moved to
+> `TestCockpitE31SorageEPIC028` under [E31-T1](#e31-t1-live-gaori-ctxrf-and-sorage-epic-028-integration).
 
 Run from the Gul repository root with prepared dependency caches, loopback and
 Unix domain sockets enabled, and external network access blocked. Default
@@ -476,7 +483,12 @@ GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-
   ./internal/host -run 'TestSorageEPIC026|TestSorageV016'
 ```
 
-### E29-T2 Read-only Sorage Channels
+### E29-T2 Read-only Sorage Channels (live suite superseded by E31-T1)
+
+> **Superseded live suite (`E31-T1`):** Live Channel UDS verification
+> (`channel.list`, `channel.get`, `channel.messages`, `domains.channels` Watch
+> bumps, header audits) now runs in `TestCockpitE31SorageEPIC028` under
+> [E31-T1](#e31-t1-live-gaori-ctxrf-and-sorage-epic-028-integration).
 
 E29-T2 admits strictly read-only Sorage Channels (`channel.list`,
 `channel.get`, `channel.messages` under `REQ-SORAGE-008`) gated explicitly on
@@ -2800,3 +2812,94 @@ Scope and isolation guarantees verified by the suite (bounded evidence in
   `dolgorae serve` survives `Host.Stop()` before explicit test teardown; 13
   immutable protected host trees and 8 sibling repos record `0` violations;
   cleanup audit records `0/0/0` across all 11 tracked scratch roots.
+
+
+### E31-T1: Live Gaori CTXRF and Sorage EPIC-028 integration
+
+`E31-T1` re-pins `internal/cockpit/contracts/sorage/openapi-v1.json` under
+`SVC-007` to Sorage `EPIC-028` (`e7be1108e4bf4db96a87cc35f1584646a2562099`,
+`sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c`) while
+keeping `aquarium-operations.json` unchanged
+(`sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922`),
+adds strict public `ContextRef` filtering to Checks (`ChecksRuns` ->
+`runs list --context-ref`), and integrates env- and SHA-256-gated live tests
+in `internal/host/cockpit_e31_live_test.go` and
+`internal/host/cockpit_sorage_real_test.go`.
+
+| Opt-in variable | Binary path | Producer identity | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E31_GAORI_BIN` | `../.producer-packets/init07-bins/gaori-ctxrf/gaori` | Gaori `CTXRF` (`1f81b5d9`, reports `version: "v0.1.20"` with `capabilities: ["context_refs"]`, 9 `read_schemas[]`, 14 `errors[]`) | `45a8ab7770d0b371ef14d4831b273ab0d67d836cd4cdc606fba999f7a5099d63` |
+| `GUL_E31_SORAGE_BIN` | `../.producer-packets/init07-bins/sorage-epic028/sorage` | Sorage `EPIC-028` (`e7be1108`, OpenAPI `5db6253e...`, manifest `81cd77c5...`, `describe.capabilities` includes `"context_refs"`) | `285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4` |
+| `GUL_E29_SORAGE_BIN` | `../.producer-packets/init06-bins/sorage-epic026/sorage` | Sorage `EPIC-026` (pre-`EPIC-028` pin-mismatch fail-closed: `ToolIncompatible` / HTTP `409` / zero fallback) | `1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1` |
+| `GUL_E29_SORAGE_V016_BIN` | `../.producer-packets/init06-bins/sorage-v0.1.6/sorage` | Sorage `v0.1.6` (pre-service-profile fail-closed: `ToolUnavailable` / HTTP `502` / zero fallback) | `31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228` |
+
+`Makefile` (`test-unit` and `test-serial`), `scripts/validate-product-makefile.mjs`,
+and `scripts/test-validate-product-makefile.mjs` unset `GUL_E31_GAORI_BIN` and
+`GUL_E31_SORAGE_BIN` alongside `GUL_E29_SORAGE_BIN` and `GUL_E29_SORAGE_V016_BIN`,
+so default unit/serial runs stay self-contained.
+
+Focused default & frontend verification:
+
+```sh
+bun run typecheck && bun test
+bash scripts/with-test-go.sh make generate-frontend && bash scripts/with-test-go.sh make frontend-check
+env -u GUL_E31_GAORI_BIN -u GUL_E31_SORAGE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN \
+  bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/... ./internal/settings ./internal/delivery/api ./internal/delivery/web \
+  ./internal/archtest ./test/acceptance/checks/... ./test/acceptance/handoffs/...
+env -u GUL_E31_GAORI_BIN -u GUL_E31_SORAGE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN \
+  bash scripts/with-test-go.sh go test -race -count=1 ./internal/host \
+  -run 'TestCockpitCorrelation|TestCockpitGaori|TestCockpitSorage|TestSorage|TestCockpitE28|TestCockpitE31|TestCockpitPlatformAcceptance'
+```
+
+Opt-in live 0-skip integration verification (copies Sorage binaries into short
+`0700` `/private/tmp/e31-*` roots keeping `<root>/run/daemon.sock <= 103` bytes,
+re-hashes copies, leaves zero protected-tree mutations and `0/0/0` leftovers):
+
+```sh
+GUL_E31_GAORI_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init07-bins/gaori-ctxrf/gaori \
+GUL_E31_SORAGE_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init07-bins/sorage-epic028/sorage \
+GUL_E29_SORAGE_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage \
+GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-v0.1.6/sorage \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=5m ./internal/host \
+  -run 'TestCockpitE31|TestSorageEPIC026|TestSorageV016'
+```
+
+- `TestCockpitE31GaoriPreCTXRFFailClosed` verifies non-CTXRF handshakes refuse
+  `runs list --context-ref` fail-closed (`HTTP 400`, zero spawn).
+- `TestCockpitE31GaoriCTXRF` verifies live `gaori-ctxrf` registration
+  (`capabilities: ["context_refs"]`, 9 `read_schemas[]`, 14 `errors[]`),
+  `R4-21` invariant `summary.json` (zero `context_refs` field; identical
+  normalized content modulo per-run execution metadata `attempt_id`, timestamps,
+  `duration_ms`, and `raw_log`; `summary_sha256` matching exact raw
+  `summary.json` bytes) with `context_refs` stored in `status.json` (verified by
+  recomputing Gaori's exact 10-input `status_hash` excluding `context_refs`) and
+  live `.running.json`, `runs list --context-ref` + cold reverse lookup via
+  `GetCorrelationLinks`, `>187`-byte scoped runs (`R1-27`/`R4-18`) observable
+  with caller refs and omitted `run_ref`, unreferenced runs (0 links, 0 errors),
+  `aq:haepari:lock-request:*` handle stripping on local & remote DTOs, and
+  fail-closed `>16` explicit refs before domain record creation.
+- `TestCockpitE31SorageEPIC028` verifies live `sorage-epic028` UDS discovery
+  (`describe.capabilities` includes `"context_refs"`, `5db6253e...` OpenAPI,
+  `81cd77c5...` manifest, zero `Authorization`, `Aquarium-Actor: user`,
+  `Aquarium-Actor-Via: gul`, `Aquarium-Client` non-empty across discovery,
+  Invoke, Channels, Download, and Watch), full Handoffs/Memos/Channels
+  (including `handoff.artifact`, `handoff.events`, `pin`/`unpin`/`accept`,
+  omitted `expectedRowVersion` `400`, all 5 Memo mutations, `channel.get`,
+  `channel.messages` filters, `wait=true` `400`, `channel.post` `403`, and
+  string + explicit `null` `nextCursor` across `handoff.list`/`memo.list`/`channel.list`),
+  Watch/Download/`admin_config`/stop-restart checks, `R1-28`/`SVC-009` explicit
+  JSON & multipart request-field persistence on both Handoffs and Memos with
+  audit-only `Aquarium-Context`, `>16` explicit ref `422` refusal, D11 Memo
+  `key-replay-only` invariance with altered refs (verifying preserved original
+  `context_refs`), `R3-09` verbatim producer return on list+detail DTOs, and Gul
+  `PublicContextRefs` handle stripping on both local and remote browser DTOs.
+- `TestCockpitE31CrossToolLiveLinks` wires live `gaori-ctxrf` and
+  `sorage-epic028` into one Gul host (building on `E30-T4`'s live 6-binary
+  baseline; `E31-T2` owns the assembled 8-producer live campaign) and verifies
+  live cross-links across Handoff, Memo, target-only `aq:sorage:channel:<uuid>`,
+  Task anchors, and live Gaori runs across both local and remote ingresses with
+  zero handle leakage.
+- `TestSorageEPIC026PreEPIC028PinMismatchFailClosed` and
+  `TestSorageV016RealFailClosed` verify pre-`EPIC-028` (`409` / `incompatible`)
+  and pre-service-profile (`502` / `unavailable`) fail-closed refusals.

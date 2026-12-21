@@ -2200,8 +2200,9 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
 
 - **Discovery, liveness, and binding (`D33`).** Sorage is registered by its
   explicit `<SORAGE_HOME>` root (`LocatorRoot`) and pinned OpenAPI 3.1
-  `PinDigest` (`contracts.SorageContractPin`,
-  `sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e`).
+  `PinDigest` (`contracts.SorageContractPin`, re-pinned in Gate K7 / `E31-T1`
+  under `SVC-007` to Sorage `EPIC-028`
+  `sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c`).
   `SaveTool` (`internal/settings/tool_registry.go`) and
   `serviceclient.SorageSocketPath` resolve the physical root with `EvalSymlinks`
   and enforce `<physical>/run/daemon.sock <= 103` bytes (macOS `sun_path`
@@ -2227,7 +2228,8 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
   same-UID UDS `client` context with zero `Authorization` headers and zero
   reads of `<SORAGE_HOME>/state/api-token` (§11).
 - **Operation set, disjoint shapes, closed DTOs, and pagination (`R3-09`,
-  `R1-41`).** The embedded K6 `openapi-v1.json` and `aquarium-operations.json`
+  `R1-41`).** The embedded Gate K7 / `EPIC-028` `openapi-v1.json` and unchanged
+  `aquarium-operations.json`
   declare 74 operations (39 `remote: true`, 76 static error codes) validated
   against OpenAPI 3.1 mutual-exclusion constraints (`not.required` /
   `not.anyOf` in `contracts/manifest.go` covering `handoff.revise.path` vs

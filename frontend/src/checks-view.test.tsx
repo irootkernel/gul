@@ -388,6 +388,63 @@ test("busy tool health preserves the sibling selection, Watch and pending excerp
   `);
 });
 
+test("ChecksRuns validates ContextRef strictly client-side and forwards valid public refs", () => {
+  runChecksHooks(`
+    const {ChecksRuns} = await import("./frontend/src/checks-view.tsx");
+    const calls = [];
+    const client = createChecksClient(async (method, input) => {
+      assert.equal(method, "Invoke");
+      calls.push(input);
+      return Response.json({
+        data: {runs: [{native_id: "ctx-run-1"}], skipped_runs: 0},
+        page: {next_cursor: input.cli.Cursor ? null : "ctx-page-2"},
+      });
+    });
+    const target = {workspace: "work", ref: "main"};
+    const app = react.createElement(ChecksRuns, {client, target});
+    await draw(app);
+
+    // Reject private handle refs and malformed refs with 0 upstream calls.
+    const refLabel = copy.contextRef + " ";
+    for (const bad of [
+      "aq:haepari:lock-request:req-secret-1",
+      "aq:git:commit:abc1234",
+      "not-a-ref",
+      "/Users/secret/path",
+    ]) {
+      fill(refLabel, bad);
+      await draw(app);
+      submit();
+      const html = await draw(app);
+      assert.ok(html.includes(copy.contextRefInvalid), "expected invalid notice for " + bad);
+      assert.equal(controls.get(refLabel)["aria-invalid"], true);
+      assert.equal(calls.length, 0, "expected 0 upstream calls for " + bad);
+    }
+
+    // Valid public ContextRef forwards ContextRef to Invoke and preserves it across pagination.
+    const validRef = "aq:podway:session:11111111-1111-4111-8111-111111111111";
+    fill(refLabel, "  " + validRef + "  ");
+    let page = await draw(app);
+    assert.ok(!page.includes(copy.contextRefInvalid));
+    submit();
+    page = await draw(app);
+    assert.ok(page.includes("ctx-run-1"));
+    assert.deepEqual(calls.at(-1).cli, {Scope: "all", IncludeRunning: true, ContextRef: validRef});
+
+    click(copy.nextRuns);
+    await draw(app);
+    assert.deepEqual(calls.at(-1).cli, {Scope: "all", IncludeRunning: true, ContextRef: validRef, Cursor: "ctx-page-2"});
+
+    // Clearing the filter omits ContextRef cleanly.
+    fill(refLabel, "");
+    await draw(app);
+    submit();
+    await draw(app);
+    assert.deepEqual(calls.at(-1).cli, {Scope: "all", IncludeRunning: true});
+    assert.equal(Object.hasOwn(calls.at(-1).cli, "ContextRef"), false);
+  `);
+});
+
 test("an incompatible attached checkout leaves the healthy sibling selectable", () => {
   runChecksHooks(`${workspaceHarness}
     await draw(app);

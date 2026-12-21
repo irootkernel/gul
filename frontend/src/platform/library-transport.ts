@@ -25,7 +25,7 @@ export type CockpitRead = {
   [K in keyof PodwayReads]: {operation: K; cli: PodwayReads[K]};
 }[keyof PodwayReads];
 export type GaoriReads = {
-  "runs list": {Scope?: "standalone" | "scoped" | "all"; RunID?: string; IncludeRunning?: boolean; Limit?: number; Cursor?: string};
+  "runs list": {Scope?: "standalone" | "scoped" | "all"; RunID?: string; ContextRef?: string; IncludeRunning?: boolean; Limit?: number; Cursor?: string};
   "runs show": {RunID: string; AttemptID?: string};
   "excerpt": {RunID: string; FindingID: string; AttemptID: string};
   "runs stats": {CommandID: string; Limit?: number};

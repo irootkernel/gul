@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,35 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"bad","allowExternalSource":true}`)) {
 		t.Fatal("handoff.revise.no_change shape match mismatch")
 	}
-	// Verify memo.add / memo.update JSON and multipart shapes bind cleanly.
+	// Verify EPIC-028 OpenAPI schemas explicitly declare context_refs (L1):
+	// required on response DTOs (HandoffView, MemoSummary, MemoDetail) and optional on
+	// creation requests (HandoffImportPathRequest, HandoffUploadRequest, MemoAddJson),
+	// absent on MemoUpdate.
+	var oaDoc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Required   []string       `json:"required"`
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(contract.Document, &oaDoc); err != nil {
+		t.Fatalf("unmarshal Sorage OpenAPI document: %v", err)
+	}
+	for _, name := range []string{"HandoffView", "MemoSummary", "MemoDetail"} {
+		s, ok := oaDoc.Components.Schemas[name]
+		if !ok || s.Properties["context_refs"] == nil || !slices.Contains(s.Required, "context_refs") {
+			t.Fatalf("OpenAPI schema %s must require context_refs", name)
+		}
+	}
+	for _, name := range []string{"HandoffImportPathRequest", "HandoffUploadRequest", "MemoAddJson"} {
+		s, ok := oaDoc.Components.Schemas[name]
+		if !ok || s.Properties["context_refs"] == nil {
+			t.Fatalf("OpenAPI schema %s must declare optional context_refs", name)
+		}
+	}
+	// Verify memo.add JSON/multipart shapes (with and without optional context_refs)
+	// and memo.update JSON/multipart shapes bind cleanly.
 	for _, id := range []string{"memo.add", "memo.update"} {
 		op := ops[id]
 		if !MatchRequestShape(contract, op, "application/json", []byte(`{"projectId":"11111111-1111-4111-8111-111111111111","title":"t","expectedRowVersion":1}`)) ||
@@ -91,6 +120,9 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 			MatchRequestShape(contract, mp, "application/json", []byte(`{}`)) {
 			t.Fatalf("%s multipart shape mismatch", id)
 		}
+	}
+	if !MatchRequestShape(contract, ops["memo.add"], "application/json", []byte(`{"projectId":"11111111-1111-4111-8111-111111111111","title":"t","context_refs":["aq:podway:session:11111111-1111-4111-8111-111111111111"]}`)) {
+		t.Fatal("memo.add JSON with context_refs shape mismatch")
 	}
 	// Every Gul-projected remote JSON operation must be remote:true in the manifest;
 	// local_only and admin_config operations must remain remote:false.

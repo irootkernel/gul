@@ -47,4 +47,4 @@ Prepared during Gul `E30-T2` (`ctxrf.go`, `ctxrf_test.go`, `cmd/gaori-fixture`) 
   - `>187B` `scoped.<run-id>.<command-id>` rows omit `run_ref` while preserving caller `context_refs` (`R1-27`/`R4-18`, `OversizedScopedNativeID`).
   - Private handle canaries in `context_refs` are stripped by Gul's single `contracts.PublicContextRefs` guard.
 
-When the live `Gaori CTXRF` binary arrives in Phase 2 (`E31-T1`), verify its handshake capability and CLI flags against `internal/cockpit/contracts/documents.go` and `internal/cockpit/clirunner/policy.go`, add an opt-in isolated live-binary test (stripped from default `Makefile` `test-unit`/`test-serial`), and retain these fast deterministic fixture tests for CI regression coverage.
+In `E31-T1`, live `Gaori CTXRF` verification (`TestCockpitE31GaoriCTXRF`, `GUL_E31_GAORI_BIN`) was completed; these fast deterministic fixture tests remain for hermetic CI regression coverage.

@@ -95,4 +95,4 @@ Prepared during Gul `E30-T2` (`Options{EnableEPIC028: true}`, `epic028.go`, `epi
 - Gul's `router.SoragePolicies()["memo.add"]` remains strictly 3-field (D56; Gul does not send `context_refs` on `memo.add` until Phase 2).
 - `aq:sorage:channel:<uuid>` resolves target-only via passive indexing without cold `channel.get` calls (`docs/architecture.md` §15.3).
 
-When the live `Sorage EPIC-028` binary arrives in Phase 2 (`E31-T1`), verify live UDS list+detail `context_refs` DTOs and D11 idempotency against `internal/cockpit/contracts/sorage_projection.go` and `internal/host/cockpit_correlation.go`, add an opt-in isolated live-binary test (stripped from default `Makefile` `test-unit`/`test-serial`), and retain these deterministic `EPIC-026` and `EPIC-028` fixture tests for CI regression coverage.
+In `E31-T1`, live `Sorage EPIC-028` UDS verification (`TestCockpitE31SorageEPIC028`, `GUL_E31_SORAGE_BIN`) and the Gate K7 `SVC-007` OpenAPI re-pin (`sha256:5db6253e...`) were completed; these deterministic `EPIC-026` and `EPIC-028` fixture tests remain for fast hermetic CI regression coverage.

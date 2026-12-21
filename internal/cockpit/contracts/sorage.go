@@ -11,10 +11,11 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// The Sorage Gate K6 contract pins the embedded OpenAPI 3.1 contract and
-// operation manifest bytes delivered by Sorage EPIC-026.
+// The Sorage contract pins the embedded OpenAPI 3.1 contract (re-pinned in
+// Gate K7 / E31-T1 under SVC-007 to Sorage EPIC-028 commit e7be1108) and the
+// unchanged Gate K6 operation manifest bytes.
 const (
-	SorageContractPin  = "sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e"
+	SorageContractPin  = "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c"
 	SorageManifestPin  = "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922"
 	SorageBase         = "/api/v1"
 	SorageKind         = "openapi-3.1"
