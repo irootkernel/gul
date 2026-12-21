@@ -1,14 +1,49 @@
-import {useEffect, useRef, useState} from "react";
-import {libraryConsoleCopy as copy} from "../i18n/ko";
+import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
+import {CorrelationLinks} from "../components/correlation-links";
+import {isStrictPublicContextRef, type CorrelationClient} from "../correlation-client";
+import {correlationCopy, libraryConsoleCopy as copy} from "../i18n/ko";
 import {k2Id} from "../read-router";
 import {LibraryReadError, type ConsoleClient} from "./client";
 import type {LibraryRefresh} from "./notes";
-import type {ConsoleJob} from "./types";
+import type {ConsoleJob, LibraryFeatures} from "./types";
 
 const terminal = (state: string) => state === "completed" || state === "failed" || state === "cancelled";
 
-export function LibraryJobs({client, register}: {client: ConsoleClient; register: LibraryRefresh}) {
+export function LibraryJobs({
+  client,
+  register,
+  features,
+  workspace = "",
+  contextRef = "",
+  onContextRefChange,
+  selectedJobId,
+  onSelectJob,
+  correlationClient,
+  navigate,
+}: {
+  client: ConsoleClient;
+  register: LibraryRefresh;
+  features?: LibraryFeatures | undefined;
+  workspace?: string | undefined;
+  contextRef?: string | undefined;
+  onContextRefChange?: ((next: string) => void) | undefined;
+  selectedJobId?: string | undefined;
+  onSelectJob?: ((jobId: string | undefined) => void) | undefined;
+  correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const [rows,setRows] = useState<ConsoleJob[]>([]);
+  const [offListJob, setOffListJob] = useState<ConsoleJob>();
+  const [localSelectedId, setLocalSelectedId] = useState("");
+  const [localContextRef, setLocalContextRef] = useState("");
+  const controlledFilter = onContextRefChange !== undefined;
+  const activeContextRef = features?.context_refs === true
+    ? (controlledFilter
+      ? (contextRef && isStrictPublicContextRef(contextRef) ? contextRef : "")
+      : localContextRef)
+    : "";
+  const [filterInput, setFilterInput] = useState(activeContextRef);
+  const [filterInvalid, setFilterInvalid] = useState(false);
   const [busy,setBusy] = useState(new Set<string>());
   const [error,setError] = useState("");
   const [cancelFailed,setCancelFailed] = useState(new Set<string>());
@@ -17,6 +52,21 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
   const trailing = useRef(false);
   const lastLoadedAt = useRef(0);
   const debounceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const activeContextRefLatest = useRef(activeContextRef);
+  activeContextRefLatest.current = activeContextRef;
+
+  const activeJobId = selectedJobId ?? localSelectedId;
+  const activeJob = activeJobId
+    ? (rows.find(row => row.job_id === activeJobId) ?? (offListJob?.job_id === activeJobId ? offListJob : undefined))
+    : undefined;
+
+  const prevContextRef = useRef(activeContextRef);
+  if (prevContextRef.current !== activeContextRef) {
+    prevContextRef.current = activeContextRef;
+    setFilterInput(activeContextRef);
+    setFilterInvalid(false);
+  }
+
   function replace(job: ConsoleJob) {
     setRows(previous => previous.some(row => row.job_id===job.job_id) ?
       previous.map(row => row.job_id===job.job_id ? job : row) : [...previous,job]);
@@ -60,7 +110,9 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
       do {
         trailing.current = false;
         lastLoadedAt.current = Date.now();
-        const {items} = await client.read<{items:ConsoleJob[]}>("/jobs");
+        const ref = activeContextRefLatest.current;
+        const path = ref ? "/jobs?" + new URLSearchParams({context_ref: ref}) : "/jobs";
+        const {items} = await client.read<{items:ConsoleJob[]}>(path);
         lastLoadedAt.current = Date.now();
         setRows(previous => [...items,...previous.filter(row => pending.current.has(row.job_id) && !items.some(item=>item.job_id===row.job_id))]);
         for (const [id, cancel] of pending.current) {
@@ -100,7 +152,47 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
       }
       unregister();
     };
-  }, [client, register]);
+  }, [client, register, activeContextRef]);
+
+  // Amendment 3: off-list GET /api/v1/jobs/<id> fallback for deep-linked /maintenance/jobs/<id>.
+  useEffect(() => {
+    if (!selectedJobId || !k2Id(selectedJobId)) {
+      setOffListJob(undefined);
+      return;
+    }
+    if (rows.some(row => row.job_id === selectedJobId)) {
+      setOffListJob(undefined);
+      return;
+    }
+    let active = true;
+    void client.read<ConsoleJob>("/jobs/" + encodeURIComponent(selectedJobId)).then(job => {
+      if (active) setOffListJob(job);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [client, selectedJobId, rows]);
+
+  function selectJob(jobId: string | undefined) {
+    if (onSelectJob) onSelectJob(jobId);
+    else setLocalSelectedId(jobId ?? "");
+  }
+
+  function applyFilter(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = filterInput.trim();
+    if (!trimmed) {
+      setFilterInvalid(false);
+      if (controlledFilter) onContextRefChange?.("");
+      else setLocalContextRef("");
+      return;
+    }
+    if (!isStrictPublicContextRef(trimmed)) {
+      setFilterInvalid(true);
+      return;
+    }
+    setFilterInvalid(false);
+    if (controlledFilter) onContextRefChange?.(trimmed);
+    else setLocalContextRef(trimmed);
+  }
 
   function cancel(job: ConsoleJob) {
     if (!k2Id(job.job_id) || terminal(job.state) || pending.current.has(job.job_id)) return;
@@ -129,13 +221,70 @@ export function LibraryJobs({client, register}: {client: ConsoleClient; register
     setError("");
   }
 
+  const showFilter = Boolean(onContextRefChange) && features?.context_refs === true;
+
   return <section className="library-panel"><h2>{copy.jobs}</h2>
     <button type="button" onClick={() => void load().catch(() => setError(copy.jobsFailed))}>{copy.refreshJobs}</button>
+    {showFilter && <form className="gul-corr-filter" onSubmit={applyFilter} data-library-context-filter="jobs">
+      <label className="read-field">
+        <span>{correlationCopy.libraryFilter.label}</span>
+        <input
+          type="text"
+          value={filterInput}
+          placeholder={correlationCopy.libraryFilter.placeholder}
+          aria-invalid={filterInvalid || undefined}
+          onChange={e => { setFilterInput(e.target.value); setFilterInvalid(false); }}
+        />
+      </label>
+      <button type="submit">{correlationCopy.libraryFilter.apply}</button>
+      {(filterInput !== "" || Boolean(activeContextRef)) && (
+        <button type="button" onClick={() => {
+          setFilterInput("");
+          setFilterInvalid(false);
+          if (controlledFilter) onContextRefChange?.("");
+          else setLocalContextRef("");
+        }}>
+          {correlationCopy.libraryFilter.clear}
+        </button>
+      )}
+      {filterInvalid && <p className="gul-corr-filter-error" role="status" data-context-filter-error="true">
+        {correlationCopy.libraryFilter.invalid}
+      </p>}
+    </form>}
     {error && <p role="alert">{error}</p>}
-    <ul>{rows.map(job => <li key={job.job_id}>{job.kind} · {copy.jobState[job.state] ?? copy.jobsFailed}{" "}
-      {cancelFailed.has(job.job_id) && <span role="alert">{copy.cancelFailed} </span>}
-      {busy.has(job.job_id) ? <span role="status">{copy.awaitingCancel}</span> :
-        !terminal(job.state) && !job.cancel_requested && <button type="button" onClick={() => void cancel(job)}>{copy.cancelJob}</button>}
-    </li>)}</ul>
+    <ul>{rows.map(job => {
+      const selected = activeJobId === job.job_id;
+      if (!correlationClient) {
+        return <li key={job.job_id}>{job.kind} · {copy.jobState[job.state] ?? copy.jobsFailed}{" "}
+          {cancelFailed.has(job.job_id) && <span role="alert">{copy.cancelFailed} </span>}
+          {busy.has(job.job_id) ? <span role="status">{copy.awaitingCancel}</span> :
+            !terminal(job.state) && !job.cancel_requested && <button type="button" onClick={() => void cancel(job)}>{copy.cancelJob}</button>}
+        </li>;
+      }
+      return <li key={job.job_id} data-library-job-id={job.job_id} className={selected ? "gul-corr-highlight" : undefined}>
+        <button type="button" aria-expanded={selected} onClick={() => selectJob(selected ? undefined : job.job_id)}>
+          {job.kind} · {copy.jobState[job.state] ?? copy.jobsFailed}
+        </button>{" "}
+        {cancelFailed.has(job.job_id) && <span role="alert">{copy.cancelFailed} </span>}
+        {busy.has(job.job_id) ? <span role="status">{copy.awaitingCancel}</span> :
+          !terminal(job.state) && !job.cancel_requested && <button type="button" onClick={() => void cancel(job)}>{copy.cancelJob}</button>}
+      </li>;
+    })}</ul>
+    {activeJob && correlationClient && <div data-library-job-detail={activeJob.job_id}>
+      <p className="gul-corr-note">{activeJob.kind} · {copy.jobState[activeJob.state] ?? activeJob.state} · <span className="gul-corr-mono">{activeJob.job_id}</span></p>
+      <CorrelationLinks
+        client={correlationClient}
+        request={{
+          tool: "haeryong",
+          kind: "job",
+          record_id: activeJob.job_id,
+          ...(workspace ? {workspace_id: workspace} : {}),
+          active_tool: "haeryong",
+        }}
+        enabled={true}
+        navigate={navigate}
+        currentLibraryWorkspace={workspace}
+      />
+    </div>}
   </section>;
 }

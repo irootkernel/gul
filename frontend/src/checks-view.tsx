@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type FormEvent} from "react";
+import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
@@ -7,6 +7,7 @@ import {SplitPane} from "./components/split-pane";
 import {SubTabs} from "./components/sub-tabs";
 import {WorkspacePicker} from "./components/workspace-picker";
 import {WorktreePicker} from "./components/worktree-picker";
+import type {CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import type {ChecksClient, ChecksData, ChecksTarget, GaoriReads} from "./checks-client";
@@ -15,6 +16,7 @@ import {ChecksWatch, checksWorktreePageSize, initialChecksWatch, type ChecksWatc
 import {checksCopy as copy, cockpitCopy, workflowsCopy as worktreeCopy} from "./i18n/ko";
 import {object, rows, text} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
+import type {CockpitDeepLink} from "./read-router";
 import {workspacesKey} from "./settings";
 import {useToolHealth} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
@@ -42,14 +44,19 @@ export function ChecksWorktrees({view, select}: {view: ChecksWatchState; select:
   </section>;
 }
 
-function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: string}) {
+function WorkspaceChecks({client, workspace, target: deepLink, correlationClient, navigate}: {
+  client: ChecksClient; workspace: string; target?: CockpitDeepLink | undefined;
+  correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const [view, setView] = useState(initialChecksWatch);
   const watch = useRef<ChecksWatch>(undefined);
   const documentFocus = useDocumentFocus();
   const focusRef = useRef(documentFocus);
   focusRef.current = documentFocus;
+  const preferredWorktreeRef = useRef(deepLink?.worktree ?? "");
+  preferredWorktreeRef.current = deepLink?.worktree ?? "";
   useEffect(() => {
-    const controller = new ChecksWatch(client, workspace, focusRef.current, setView);
+    const controller = new ChecksWatch(client, workspace, focusRef.current, setView, preferredWorktreeRef.current);
     watch.current = controller;
     controller.start();
     return () => {
@@ -60,6 +67,9 @@ function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: 
   useEffect(() => {
     watch.current?.focus(documentFocus);
   }, [documentFocus]);
+  useEffect(() => {
+    if (deepLink?.worktree) watch.current?.setPreferredWorktree(deepLink.worktree);
+  }, [deepLink?.worktree]);
 
   const [tab, setTab] = useState<"runs" | "stats">("runs");
   const entry = view.observations.get(view.selected);
@@ -67,6 +77,7 @@ function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: 
   const target = {workspace, ref: view.selected};
   const retry = view.status === "unavailable" || view.status === "reattach" || view.status === "incompatible";
   const runReads = view.status === "ready" && !["empty", "missing", "disabled", "target_missing", "target_incompatible", "incompatible", "unavailable", "resync"].includes(entry?.state ?? "");
+  const effectiveRunTarget = !deepLink?.worktree || view.selected === deepLink.worktree ? deepLink?.run : undefined;
   return <>
     {view.status !== "ready" && (retry
       ? <ErrorCard message={Object.hasOwn(copy.state, view.status) ? copy.state[view.status]! : copy.state.unavailable} error={view.error}>
@@ -90,7 +101,8 @@ function WorkspaceChecks({client, workspace}: {client: ChecksClient; workspace: 
         />
         {tab === "stats"
           ? view.status === "ready" && <ChecksStats key={view.selected} client={client} target={target} sibling={view.selected !== view.inventory?.current} />
-          : runReads ? <ChecksRuns key={view.selected} client={client} target={target} snapshot={snapshot} />
+          : runReads ? <ChecksRuns key={view.selected} client={client} target={target} snapshot={snapshot}
+              targetRunId={effectiveRunTarget} correlationClient={correlationClient} navigate={navigate} />
           : entry?.state === "empty" ? <ChecksState state="empty" />
           : snapshot && <ChecksRunList data={snapshot.state === "stale" ? snapshot.data : undefined} observedAt={snapshot.observed_at} />}
       </section>
@@ -121,13 +133,20 @@ export function ChecksRunList({data, observedAt, select}: {data: ChecksData | un
   </>;
 }
 
-export function ChecksRuns({client, target, snapshot}: {
+export function ChecksRuns({client, target, snapshot, targetRunId, correlationClient, navigate}: {
   client: ChecksClient; target: ChecksTarget; snapshot?: {state: string; data: ChecksData | undefined; observed_at: string} | undefined;
+  targetRunId?: string | undefined; correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
   const [scope, setScope] = useState<NonNullable<GaoriReads["runs list"]["Scope"]>>("all");
   const [runId, setRunId] = useState("");
   const [selected, select] = useState<RunSelection>();
+  const appliedRunRef = useRef("");
   const list = useChecksRead(client, target);
+  useEffect(() => {
+    if (!targetRunId || appliedRunRef.current === targetRunId) return;
+    appliedRunRef.current = targetRunId;
+    select({nativeId: targetRunId, attemptId: ""});
+  }, [targetRunId]);
   const explicit = !!(list.pending || list.error || list.result);
   const reset = () => {list.reset(); select(undefined);};
   const load = (cursor?: string) => {
@@ -159,7 +178,8 @@ export function ChecksRuns({client, target, snapshot}: {
       observedAt={(explicit ? list.result?.observed_at : snapshot?.observed_at) ?? ""} select={select} />
     {cursor && <button type="button" onClick={() => load(cursor)}>{copy.nextRuns}</button>}
     {selected && <ChecksDetail key={JSON.stringify([selected.nativeId, selected.attemptId])}
-      client={client} target={target} selection={selected} close={() => select(undefined)} />}
+      client={client} target={target} selection={selected} close={() => select(undefined)}
+      correlationClient={correlationClient} navigate={navigate} />}
   </>;
 }
 
@@ -218,8 +238,10 @@ export function ChecksStats({client, target, sibling}: {client: ChecksClient; ta
   </>;
 }
 
-export function ChecksView({clients, client, workspace, onWorkspaceChange}: {
-  clients: ReadClients; client: ChecksClient; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
+export function ChecksView({clients, client, workspace, target, navigate, onWorkspaceChange}: {
+  clients: ReadClients; client: ChecksClient; workspace: string | undefined;
+  target?: CockpitDeepLink | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  onWorkspaceChange: (value: string) => void;
 }) {
   const wide = useWideLayout();
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false});
@@ -253,6 +275,7 @@ export function ChecksView({clients, client, workspace, onWorkspaceChange}: {
       : <ChecksState state={state} />)}
     {workspaces.isError && <ErrorCard message={copy.state.unavailable} error={extractConnectErrorMetadata(workspaces.error, "gul.v2.WorkspaceService/List")} />}
     {(blocked || workspaces.isError) && <div className="gul-toolbar"><button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{worktreeCopy.retry}</button></div>}
-    {selected && !blocked && !tools.isPending && <WorkspaceChecks key={selected} workspace={selected} client={client} />}
+    {selected && !blocked && !tools.isPending && <WorkspaceChecks key={selected} workspace={selected} client={client}
+      target={target} correlationClient={clients.correlation} navigate={navigate} />}
   </section>;
 }

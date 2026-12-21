@@ -20,11 +20,18 @@ export class WorkflowWatch {
   private run: AbortController | undefined;
   private cursor = "";
   private focusValue: CockpitFocus;
+  private preferredWorktree: string;
   private sendFocus: (() => void) | undefined;
 
   constructor(private readonly client: WorkflowsClient, private readonly workspace: string,
-    focus: CockpitFocus, private readonly update: (state: WorkflowWatchState) => void) {
+    focus: CockpitFocus, private readonly update: (state: WorkflowWatchState) => void, preferredWorktree = "") {
     this.focusValue = focus;
+    this.preferredWorktree = preferredWorktree;
+  }
+
+  setPreferredWorktree(ref: string) {
+    this.preferredWorktree = ref;
+    if (ref && this.state.status === "ready") this.select(ref);
   }
 
   start() { this.restart(true); }
@@ -74,7 +81,7 @@ export class WorkflowWatch {
     try {
       const inventory = await this.client.list(this.workspace, signal);
       signal.throwIfAborted();
-      this.applyInventory(inventory, this.state.selected, this.state.status);
+      this.applyInventory(inventory, this.state.selected || this.preferredWorktree, this.state.status);
     } catch (error) {
       if (signal.aborted || error instanceof Error && error.name === "AbortError") throw error;
       // The ListWorktrees boundary masks attachment loss as denied. During

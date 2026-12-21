@@ -2661,3 +2661,32 @@ bash scripts/with-test-go.sh make check && make api-check && \
   node scripts/test-validate-product-makefile.mjs && \
   bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
 ```
+
+### E30-T3: Cross-tool correlation UI and 4-viewport browser verification
+
+`E30-T3` verifies the shared `<CorrelationLinks>` / `<AnchorCorrelationTrigger>`
+UI primitives, canonical-key memoization and refcounted in-flight deduplication,
+strict vs wire `context_ref` validation, 9-area correlation wiring (7
+bidirectional areas, target-only Channels and Draft Reader, Docs Sync
+`application_commit` commit-join, and excluded Usage), and headless 4-viewport
+(`1440x900`, `1280x900`, `834x1194`, `390x844`) browser fidelity across light
+and dark themes:
+
+```sh
+bun run typecheck
+bun test frontend/src/correlation-client.test.tsx frontend/src/reviews-source-guard.test.ts frontend/src/resources-view.test.tsx frontend/src/reviews-view.test.tsx
+make generate-frontend && make frontend-check
+env -u GUL_TEST_HEADED python3 -B frontend/browser/verify-correlation.py
+GOTOOLCHAIN=local bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+`frontend/browser/verify-correlation.py` runs headless by default (unset
+`GUL_TEST_HEADED`; set `GUL_TEST_HEADED=1` to inspect interactively) against an
+isolated HTTPS fixture mounting the real `ReadApp` (`frontend/browser/correlation-setup.tsx`)
+and asserts zero horizontal overflow across all four viewports in light and dark
+themes, Back/Forward `popstate`, workspace-switch deep-link cleanup, active-view
+refresh memoization (0 extra `GetCorrelationLinks` calls), post-detail gating,
+keyboard/Escape focus return on anchor disclosures, normal unresolved/foreign
+badges with 0 `<ErrorCard>`, 0 private `lock-request`/`request_id`/`request_key`
+handles in DOM or request payloads, and 0 correlation calls on Usage.

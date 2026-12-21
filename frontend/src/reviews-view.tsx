@@ -1,12 +1,14 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice} from "./cockpit-observation";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {PageHeader} from "./components/page-header";
+import type {CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {reviewsCopy as copy, workflowsCopy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
+import type {CockpitDeepLink} from "./read-router";
 import type {ContentSelector, ReviewsClient} from "./reviews-client";
 import {composeReviewsArea, reviewsAttr, reviewsHealth, type AreaState, type ReviewsHealth, type WorkspaceChoice} from "./reviews-model";
 import {ReviewsRunPanel, RunRowView} from "./reviews-run-panel";
@@ -42,6 +44,8 @@ export function WorkspaceSelect({choices, selected, onChange}: {
 
 export type ReviewsObservationProps = {
   area: AreaState; state: ReviewsState; mapping: WorkspaceRefs | undefined; wide: boolean; selector: ReactNode;
+  workspace?: string | undefined; correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
   workspacesError?: ObservedErrorMetadata | undefined;
   toolsError?: ObservedErrorMetadata | undefined;
   onRefresh?: (() => void) | undefined; onRetryWorkspaces?: (() => void) | undefined;
@@ -68,6 +72,7 @@ export function ReviewsObservation(props: ReviewsObservationProps) {
   const omitted = runs.omitted + runs.extraOmitted;
   const stale = runs.stale || state.connection === "outage" || state.connection === "waiting";
   const panel = state.panel && <ReviewsRunPanel panel={state.panel} content={state.content} local={local} mapping={mapping} cadence={cadence}
+    workspace={props.workspace} correlationClient={props.correlationClient} navigate={props.navigate}
     onClose={() => onSelect(undefined)} onMoreFindings={props.onMoreFindings} onRead={props.onRead} onContinue={props.onContinue}
     onCloseContent={props.onCloseContent} />;
   const selected = state.panel?.run;
@@ -124,8 +129,10 @@ const choicesOf = (data: {workspaces: readonly {workspaceId: string; displayName
   data?.workspaces.filter(row => !row.hidden).map(row => ({workspaceId: row.workspaceId, displayName: row.displayName})) ?? [];
 
 /** The Reviews area: one Workspace at a time (T4-D1). */
-export function ReviewsView({clients, workspace, onWorkspaceChange}: {
-  clients: ReadClients; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
+export function ReviewsView({clients, workspace, target, navigate, onWorkspaceChange}: {
+  clients: ReadClients; workspace: string | undefined;
+  target?: CockpitDeepLink | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  onWorkspaceChange: (value: string) => void;
 }) {
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false,
     refetchOnWindowFocus: false, refetchOnReconnect: false});
@@ -138,7 +145,8 @@ export function ReviewsView({clients, workspace, onWorkspaceChange}: {
   else if (workspaces.isPending) choice = "pending";
   else if (!selected) choice = workspace ? "unknown" : "none";
   if (choice === "selected" && selected) {
-    return <WorkspaceReviews key={selected} clients={clients} client={clients.reviews!} workspace={selected} selector={selector} wide={wide} />;
+    return <WorkspaceReviews key={selected} clients={clients} client={clients.reviews!} workspace={selected}
+      targetRunId={target?.run} navigate={navigate} selector={selector} wide={wide} />;
   }
   const area = composeReviewsArea(choice, "loading", {connection: "idle", incompatible: false, sawFrame: false, empty: false});
   const workspacesError = workspaces.isError
@@ -193,13 +201,16 @@ function useReviewsHealth(clients: ReadClients, workspace: string) {
   };
 }
 
-function WorkspaceReviews({clients, client, workspace, selector, wide}: {
-  clients: ReadClients; client: ReviewsClient; workspace: string; selector: ReactNode; wide: boolean;
+function WorkspaceReviews({clients, client, workspace, targetRunId, navigate, selector, wide}: {
+  clients: ReadClients; client: ReviewsClient; workspace: string;
+  targetRunId?: string | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  selector: ReactNode; wide: boolean;
 }) {
   const queue = clients.cockpitQueue!;
   const {health, healthError, watchHealth, unscopedFailed, generation, refetch} = useReviewsHealth(clients, workspace);
   const [state, setState] = useState<ReviewsState>(initialReviews);
   const [clicked, setClicked] = useState<number>();
+  const appliedRunRef = useRef("");
   const lastHealth = useRef(Number.NEGATIVE_INFINITY);
   const checkHealth = useCallback(() => {
     const now = Date.now();
@@ -229,6 +240,15 @@ function WorkspaceReviews({clients, client, workspace, selector, wide}: {
     else watch.current!.focusChanged();
   }, [docFocus]);
   useEffect(() => { watch.current!.setHealth(watchHealth, generation); }, [watchHealth, generation]);
+  // Amendment 4: gate deep-link run selection on usable health to preserve stop-state zero-Invoke invariant.
+  useEffect(() => {
+    if (!targetRunId || watchHealth !== "usable") return;
+    const token = `${workspace}:${targetRunId}`;
+    if (appliedRunRef.current === token) return;
+    appliedRunRef.current = token;
+    setClicked(undefined);
+    watch.current!.select(targetRunId);
+  }, [workspace, targetRunId, watchHealth]);
 
   const repoRefs = useMemo(() => {
     const refs = new Set<string>();
@@ -259,7 +279,8 @@ function WorkspaceReviews({clients, client, workspace, selector, wide}: {
     empty: state.runs.rows.length === 0,
   });
   const current = watch.current;
-  return <ReviewsObservation area={area} state={state} mapping={mapping} toolsError={toolsError} wide={wide} selector={selector} onRefresh={refresh}
+  return <ReviewsObservation area={area} state={state} mapping={mapping} workspace={workspace} correlationClient={clients.correlation} navigate={navigate}
+    toolsError={toolsError} wide={wide} selector={selector} onRefresh={refresh}
     selectedIndex={clicked} onSelect={(run, index) => { setClicked(run === undefined ? undefined : index); current.select(run); }} onMoreRuns={() => void current.moreRuns()} onMoreFindings={() => void current.moreFindings()}
     onRead={selector => void current.readContent(selector)} onContinue={() => void current.continueContent()}
     onCloseContent={() => current.closeContent()} />;

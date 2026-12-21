@@ -1,7 +1,9 @@
-import {useEffect, useState, type ReactNode} from "react";
+import {useEffect, useRef, useState, type MouseEvent, type ReactNode} from "react";
+import {CorrelationLinks} from "./components/correlation-links";
 import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, type ObservedErrorMetadata} from "./components/error-card";
 import {SubTabs} from "./components/sub-tabs";
+import type {CorrelationClient} from "./correlation-client";
 import {workflowsCopy as copy} from "./i18n/ko";
 import type {CockpitRead, PodwayReads} from "./platform/library-transport";
 import {UntrustedText} from "./untrusted-text";
@@ -325,7 +327,9 @@ export function ArchiveNotice({data}: {data: PodwayData}) {
   </>;
 }
 
-function ArchivedSession({reader, entry}: {reader: Reader; entry: PodwayData}) {
+function ArchivedSession({reader, entry, correlationClient, navigate}: {
+  reader: Reader; entry: PodwayData; correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const id = text(entry.session_id);
   return <Load {...reader} read={{operation: "archive show", cli: {SessionID: id}}}>{data => {
     const archive = object(data.archive);
@@ -336,17 +340,21 @@ function ArchivedSession({reader, entry}: {reader: Reader; entry: PodwayData}) {
     return <>
       <Fields data={archive} fields={archiveFields} />
       <Fields data={object(data.disposition)} fields={["kind", "reason", "summary", "recorded_at", "successor_session_id"]} />
-      <SessionDetails key={sessionKey(scope)} reader={reader} scope={scope} observe={observe!} dag={undefined} />
+      <SessionDetails key={sessionKey(scope)} reader={reader} scope={scope} observe={observe!} dag={undefined}
+        correlationClient={correlationClient} navigate={navigate} />
     </>;
   }}</Load>;
 }
 
-function Archives({reader}: {reader: Reader}) {
+function Archives({reader, targetSessionId, correlationClient, navigate}: {
+  reader: Reader; targetSessionId?: string | undefined; correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const {client, target} = reader;
   const [selected, setSelected] = useState("");
   const [cursor, setCursor] = useState("");
   const [page, setPage] = useState<{data: PodwayData; nextCursor: string}>();
   const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata}>();
+  const autoExpandedRef = useRef("");
   useEffect(() => {
     const controller = new AbortController();
     void client.archives(target, cursor, controller.signal).then(result => {
@@ -359,6 +367,14 @@ function Archives({reader}: {reader: Reader}) {
     });
     return () => controller.abort();
   }, [client, cursor]);
+
+  useEffect(() => {
+    if (!targetSessionId || !page || autoExpandedRef.current === targetSessionId) return;
+    if (rows(page.data.sessions).some(entry => text(entry.session_id) === targetSessionId)) {
+      autoExpandedRef.current = targetSessionId;
+      setSelected(targetSessionId);
+    }
+  }, [targetSessionId, page]);
 
   function load(next: string) {
     setSelected("");
@@ -376,20 +392,21 @@ function Archives({reader}: {reader: Reader}) {
     <ArchiveNotice data={data} />
     {rows(data.sessions).length ? <ul className="workflows-records">{rows(data.sessions).slice(0, 256).map((entry, index) => {
       const id = text(entry.session_id);
-      return <li key={index}>
+      return <li key={index} className={targetSessionId && id === targetSessionId ? "gul-corr-highlight" : undefined}>
         <Fields data={entry} fields={archiveFields} />
         {id && <button type="button" aria-expanded={selected === id} onClick={() => setSelected(selected === id ? "" : id)}>
           <UntrustedText text={text(entry.task_title) || id} />
         </button>}
-        {id && selected === id && <ArchivedSession reader={reader} entry={entry} />}
+        {id && selected === id && <ArchivedSession reader={reader} entry={entry} correlationClient={correlationClient} navigate={navigate} />}
       </li>;
     })}</ul> : <p>{copy.none}</p>}
     {nextCursor && <button type="button" onClick={() => load(nextCursor)}>{copy.archiveNext}</button>}
   </>;
 }
 
-function SessionDetails({reader, scope, observe, dag, snapshot}: {reader: Reader; scope: SessionScope; observe: PodwayData;
-  dag: PodwayData | undefined; snapshot?: Snapshot}) {
+function SessionDetails({reader, scope, observe, dag, snapshot, correlationClient, navigate}: {reader: Reader; scope: SessionScope; observe: PodwayData;
+  dag: PodwayData | undefined; snapshot?: Snapshot; correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const [tab, setTab] = useState<Tab | undefined>(scope.archived ? undefined : "graph");
   const tabs: Tab[] = ["graph", "trace", "goals", "blockers", "groups"];
   function graph(data: PodwayData | undefined) {
@@ -401,6 +418,19 @@ function SessionDetails({reader, scope, observe, dag, snapshot}: {reader: Reader
   }
   return <>
     <Observation {...(snapshot ? {snapshot} : {})} observe={observe} />
+    <CorrelationLinks
+      client={correlationClient}
+      request={{
+        tool: "podway",
+        kind: "podway_session",
+        record_id: scope.session,
+        workspace_id: reader.target.inventory.workspace,
+        worktree_ref: reader.target.ref,
+        active_tool: "podway",
+      }}
+      enabled={Boolean(correlationClient && scope && observe)}
+      navigate={navigate}
+    />
     <SubTabs
       label={copy.current}
       activeId={tab ?? ""}
@@ -420,11 +450,30 @@ function SessionDetails({reader, scope, observe, dag, snapshot}: {reader: Reader
   </>;
 }
 
-export function WorkflowDetail({client, target, snapshot}: {client: WorkflowsClient; target: WorkflowTarget | undefined; snapshot: Snapshot | undefined}) {
+export function WorkflowDetail({client, target, snapshot, targetSessionId, correlationClient, navigate}: {
+  client: WorkflowsClient; target: WorkflowTarget | undefined; snapshot: Snapshot | undefined;
+  targetSessionId?: string | undefined; correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const [archived, setArchived] = useState(false);
+  const autoArchiveToken = useRef("");
   const state = snapshot?.state ?? "unknown";
   const observe = state !== "target_missing" && state !== "empty" ? snapshot?.observe : undefined;
   const scope = observe && sessionScope(observe);
+
+  // Amendment 4: auto-switch to archive when deep-linked session is not the active session.
+  useEffect(() => {
+    if (!targetSessionId || !target || !snapshot) return;
+    const token = `${target.ref}:${targetSessionId}`;
+    if (autoArchiveToken.current === token) return;
+    if (scope?.session === targetSessionId) {
+      autoArchiveToken.current = token;
+      setArchived(false);
+    } else if (snapshot.state === "current" || snapshot.state === "empty" || snapshot.state === "stale") {
+      autoArchiveToken.current = token;
+      setArchived(true);
+    }
+  }, [targetSessionId, target, snapshot, scope?.session]);
+
   return <div className="workflows-detail">
     {target && <SubTabs
       label={copy.worktrees}
@@ -435,10 +484,28 @@ export function WorkflowDetail({client, target, snapshot}: {client: WorkflowsCli
         {id: "archive", label: copy.archive},
       ]}
     />}
-    {archived && target ? <Archives key={JSON.stringify([target.inventory.workspace, target.ref, target.inventory.localIngress])} reader={{client, target}} /> :
+    {archived && target ? <Archives key={JSON.stringify([target.inventory.workspace, target.ref, target.inventory.localIngress])} reader={{client, target}}
+      targetSessionId={targetSessionId} correlationClient={correlationClient} navigate={navigate} /> :
       observe && scope && target && snapshot?.state === "current" ?
-        <SessionDetails key={sessionKey(scope)} reader={{client, target}} scope={scope} observe={observe} dag={snapshot.dag} snapshot={snapshot} /> :
-      snapshot && observe ? <><Observation snapshot={snapshot} observe={observe} />{snapshot.dag && <WorkflowGraph dag={snapshot.dag} observe={observe} highlight={false} />}</> :
+        <SessionDetails key={sessionKey(scope)} reader={{client, target}} scope={scope} observe={observe} dag={snapshot.dag} snapshot={snapshot}
+          correlationClient={correlationClient} navigate={navigate} /> :
+      snapshot && observe ? <>
+        <Observation snapshot={snapshot} observe={observe} />
+        {scope && target && <CorrelationLinks
+          client={correlationClient}
+          request={{
+            tool: "podway",
+            kind: "podway_session",
+            record_id: scope.session,
+            workspace_id: target.inventory.workspace,
+            worktree_ref: target.ref,
+            active_tool: "podway",
+          }}
+          enabled={Boolean(correlationClient && scope && observe)}
+          navigate={navigate}
+        />}
+        {snapshot.dag && <WorkflowGraph dag={snapshot.dag} observe={observe} highlight={false} />}
+      </> :
       <p>{Object.hasOwn(copy.state, state) ? copy.state[state] : copy.unobserved}</p>}
   </div>;
 }

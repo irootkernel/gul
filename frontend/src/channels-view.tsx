@@ -455,6 +455,7 @@ export function ChannelsView({
   sharedHealth,
   sharedToolsError,
   sharedCheckHealth,
+  targetChannelId,
   listPageLimit = DEFAULT_CHANNEL_PAGE_LIMIT,
   messagePageLimit = DEFAULT_CHANNEL_MESSAGE_LIMIT,
 }: {
@@ -463,6 +464,7 @@ export function ChannelsView({
   sharedHealth?: ToolHealthState | undefined;
   sharedToolsError?: ObservedErrorMetadata | undefined;
   sharedCheckHealth?: ((force?: boolean) => void) | undefined;
+  targetChannelId?: string | undefined;
   listPageLimit?: number;
   messagePageLimit?: number;
 }) {
@@ -782,6 +784,19 @@ export function ChannelsView({
         : prev);
     }
   }, [health, loadDetail, loadList]);
+
+  // Target-only correlation arrival: gate channel detail load strictly on usable health
+  // (zero outgoing correlation links on Channel view).
+  const appliedChannelRef = useRef("");
+  useEffect(() => {
+    if (!targetChannelId || !isUsableHealth(health)) return;
+    if (appliedChannelRef.current === targetChannelId) return;
+    appliedChannelRef.current = targetChannelId;
+    const resetMsgFilters = defaultChannelMessageFilters;
+    msgFiltersRef.current = resetMsgFilters;
+    setMessageFilters(resetMsgFilters);
+    void loadDetail(targetChannelId, resetMsgFilters);
+  }, [targetChannelId, health, loadDetail]);
 
   // Subscribe to the shared single sorage.changes Watch stream (domains.channels + resync).
   useEffect(() => {

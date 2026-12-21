@@ -1,5 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState, type MouseEvent} from "react";
+import {AnchorCorrelationTrigger} from "./components/correlation-links";
 import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {PageHeader} from "./components/page-header";
@@ -7,6 +8,7 @@ import {SubTabs} from "./components/sub-tabs";
 import {Timestamp} from "./components/timestamp";
 import {WorkspacePicker} from "./components/workspace-picker";
 import {WorktreePicker} from "./components/worktree-picker";
+import type {CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {DocsSyncError, docsLogLimit, type DocsSyncClient, type DocsSyncResult} from "./docs-sync-client";
@@ -14,6 +16,7 @@ import {DocsSyncWatch, docsSyncWorktreePageSize, initialDocsSyncWatch, nextDocsS
 import {cockpitCopy, docsSyncCopy as copy, manualToolCopy, toolRegistryCopy, workflowsCopy as worktreeCopy} from "./i18n/ko";
 import {object, rows, text, type SanhoRead} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
+import type {CockpitDeepLink} from "./read-router";
 import {workspacesKey} from "./settings";
 import {readToolState, useToolHealth} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
@@ -156,7 +159,11 @@ function Inspect({data}: {data: Record<string, unknown>}) {
   </>;
 }
 
-export function DocsSyncObservation({read, result}: {read: SanhoRead; result: DocsSyncResult}) {
+export function DocsSyncObservation({read, result, workspace, worktreeRef, targetEntry, correlationClient, navigate}: {
+  read: SanhoRead; result: DocsSyncResult;
+  workspace?: string | undefined; worktreeRef?: string | undefined; targetEntry?: string | undefined;
+  correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   if (result.state === "empty") return <EmptyCard message={copy.empty} />;
   const {data, observed_at} = result;
   const entries = read.operation === "log" ? rows(data.entries) : [];
@@ -176,14 +183,26 @@ export function DocsSyncObservation({read, result}: {read: SanhoRead; result: Do
     {read.operation === "log" && <>
       {data.fetched_ever === true && <dl className="read-observation-fields"><Field label={copy.age} value={data.data_age_seconds} /></dl>}
       {entries.length >= read.cli.Limit && <p role="status">{copy.logCap(read.cli.Limit)}</p>}
-      {entries.length === 0 ? <EmptyCard message={copy.noneReported} /> : <ol className="gul-list-stack checks-records">{entries.slice(0, read.cli.Limit).map((entry, i) =>
-        <li key={i} className="gul-card">
+      {entries.length === 0 ? <EmptyCard message={copy.noneReported} /> : <ol className="gul-list-stack checks-records">{entries.slice(0, read.cli.Limit).map((entry, i) => {
+        const entryCommit = text(entry.commit);
+        const appCommit = object(entry.source)?.application_commit;
+        const highlighted = Boolean(targetEntry && entryCommit === targetEntry);
+        return <li key={i} className={`gul-card${highlighted ? " gul-corr-highlight" : ""}`} data-docs-sync-entry={entryCommit || undefined}>
           <p><UntrustedText text={text(entry.subject)} /></p>
           <dl className="read-observation-fields">
             <Field label={copy.commit} value={entry.commit} />
-            <Field label={copy.applicationCommit} value={object(entry.source)?.application_commit} />
+            <Field label={copy.applicationCommit} value={appCommit} />
           </dl>
-        </li>)}</ol>}
+          <AnchorCorrelationTrigger
+            client={correlationClient}
+            commitSha={appCommit}
+            workspaceId={workspace}
+            worktreeRef={worktreeRef}
+            activeTool="sanho"
+            navigate={navigate}
+          />
+        </li>;
+      })}</ol>}
     </>}
     {read.operation === "sync --inspect" && <Inspect data={data} />}
   </section>;
@@ -207,16 +226,19 @@ function pollNotice(entry: DocsSyncPollEntry | undefined): string | undefined {
   return copy.pollStates[entry.state];
 }
 
-function WorktreeReads({client, workspace, selected, blocked, polled}: {
+function WorktreeReads({client, workspace, selected, blocked, polled, target, correlationClient, navigate}: {
   client: DocsSyncClient; workspace: string; selected: string; blocked: boolean; polled?: DocsSyncPollEntry | undefined;
+  target?: CockpitDeepLink | undefined; correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
   const [observation, setObservation] = useState<{read: SanhoRead; result: DocsSyncResult; receivedSeq: number}>();
   const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata}>();
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController>(undefined);
+  const appliedLogTarget = useRef("");
   useEffect(() => () => active.current?.abort(), [client]);
 
-  async function load(read: SanhoRead) {
+  const load = useCallback(async (read: SanhoRead) => {
     if (blocked || active.current) return;
     const controller = new AbortController();
     active.current = controller;
@@ -232,7 +254,18 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
       if (active.current === controller) active.current = undefined;
       if (!signal.aborted) setPending(false);
     }
-  }
+  }, [blocked, client, workspace, selected]);
+
+  // Amendment 4: auto-load log on deep-link only when !blocked and selected matches target.worktree (if specified).
+  useEffect(() => {
+    if (blocked || target?.view !== "log") return;
+    if (target.worktree && selected !== target.worktree) return;
+    const token = `${selected}:${target.entry ?? ""}`;
+    if (appliedLogTarget.current === token) return;
+    appliedLogTarget.current = token;
+    const logRead = reads.find(r => r.operation === "log");
+    if (logRead) void load(logRead);
+  }, [blocked, selected, target?.view, target?.worktree, target?.entry, load]);
 
   // Live background status frames never clobber an explicit log/preview/sync --inspect view.
   const polledStatus = polledStatusResult(polled);
@@ -290,13 +323,18 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
     {pending && <p role="status">{worktreeCopy.loading}</p>}
     {error && <ErrorCard message={error.message} error={error.meta} />}
     {banner && <p className="read-banner" role="status">{banner}</p>}
-    {displayObservation && <DocsSyncObservation {...displayObservation} />}
+    {displayObservation && <DocsSyncObservation {...displayObservation} workspace={workspace} worktreeRef={selected}
+      targetEntry={!target?.worktree || selected === target.worktree ? target?.entry : undefined}
+      correlationClient={correlationClient} navigate={navigate} />}
   </>;
 }
 
 type InventoryState = {inventory?: Awaited<ReturnType<DocsSyncClient["list"]>>; selected?: string; pending?: boolean; error?: boolean; errorMeta?: ObservedErrorMetadata | undefined};
 
-function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; client: DocsSyncClient; workspace: string}) {
+function WorkspaceDocsSync({clients, client, workspace, target, navigate}: {
+  clients: ReadClients; client: DocsSyncClient; workspace: string;
+  target?: CockpitDeepLink | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const tools = useToolHealth(clients, "sanho", workspace, {manual: true});
   const state = readToolState(tools, "sanho");
   const sanhoRow = tools.data?.tools.find(row => row.toolId === "sanho");
@@ -310,6 +348,9 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
   const active = useRef<AbortController>(undefined);
   const recheckHealth = useRef(tools.refetch);
   recheckHealth.current = tools.refetch;
+  const preferredWorktreeRef = useRef(target?.worktree ?? "");
+  preferredWorktreeRef.current = target?.worktree ?? "";
+  const appliedWorktreeRef = useRef("");
   const list = useCallback(async () => {
     if (active.current && !active.current.signal.aborted) return;
     const controller = new AbortController();
@@ -319,8 +360,17 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
     try {
       const inventory = await client.list(workspace, signal);
       if (signal.aborted) return;
-      setView(previous => ({inventory, selected: inventory.rows.find(row => row.ref === previous.selected)?.ref ??
-        inventory.rows.find(row => row.ref === inventory.current)?.ref ?? inventory.rows[0]?.ref ?? ""}));
+      const preferred = preferredWorktreeRef.current;
+      const matchedPreferred = preferred && appliedWorktreeRef.current !== preferred
+        ? inventory.rows.find(row => row.ref === preferred)?.ref
+        : undefined;
+      if (matchedPreferred) appliedWorktreeRef.current = preferred;
+      setView(previous => ({
+        inventory,
+        selected: inventory.rows.find(row => row.ref === previous.selected)?.ref ??
+          matchedPreferred ??
+          inventory.rows.find(row => row.ref === inventory.current)?.ref ?? inventory.rows[0]?.ref ?? "",
+      }));
     } catch (cause) {
       if (!signal.aborted) setView(previous => ({...previous, pending: false, error: true, errorMeta: cause instanceof DocsSyncError ? cause.metadata : undefined}));
     } finally {
@@ -332,6 +382,19 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
     queueMicrotask(() => {if (!retired) void list();});
     return () => {retired = true; active.current?.abort();};
   }, [list]);
+  // B3: apply deep-link target?.worktree at most once per target value so manual WorktreePicker picks never snap back.
+  useEffect(() => {
+    const want = target?.worktree ?? "";
+    if (!want) {
+      appliedWorktreeRef.current = "";
+      return;
+    }
+    if (!view.inventory || appliedWorktreeRef.current === want) return;
+    if (view.inventory.rows.some(row => row.ref === want)) {
+      appliedWorktreeRef.current = want;
+      setView(previous => (previous.selected === want ? previous : {...previous, selected: want}));
+    }
+  }, [target?.worktree, view.inventory]);
 
   const rowsList = view.inventory?.rows ?? [];
   const selectedRef = view.selected ?? "";
@@ -390,13 +453,16 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
       />
       <WorktreeReads key={view.selected} client={client} workspace={workspace} selected={view.selected}
         polled={pollingEnabled ? watchState.observations.get(view.selected) : undefined}
+        target={target} correlationClient={clients.correlation} navigate={navigate}
         blocked={view.pending === true || state !== undefined && state !== "busy" && state !== "target_incompatible"} />
     </>}
   </>;
 }
 
-export function DocsSyncView({clients, client, workspace, onWorkspaceChange}: {
-  clients: ReadClients; client: DocsSyncClient; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
+export function DocsSyncView({clients, client, workspace, target, navigate, onWorkspaceChange}: {
+  clients: ReadClients; client: DocsSyncClient; workspace: string | undefined;
+  target?: CockpitDeepLink | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  onWorkspaceChange: (value: string) => void;
 }) {
   const wide = useWideLayout();
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false,
@@ -418,6 +484,6 @@ export function DocsSyncView({clients, client, workspace, onWorkspaceChange}: {
       <button type="button" onClick={() => void workspaces.refetch()}>{worktreeCopy.retry}</button>
     </ErrorCard>}
     {workspaces.isSuccess && !selected && <EmptyCard message={workspace ? worktreeCopy.reattach : copy.noWorkspaces} />}
-    {selected && <WorkspaceDocsSync key={selected} clients={clients} client={client} workspace={selected} />}
+    {selected && <WorkspaceDocsSync key={selected} clients={clients} client={client} workspace={selected} target={target} navigate={navigate} />}
   </section>;
 }

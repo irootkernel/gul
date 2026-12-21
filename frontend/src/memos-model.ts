@@ -1,3 +1,4 @@
+import {isPrivateHandleRef} from "./correlation-client";
 import {object} from "./platform/library-transport";
 import type {ToolHealthState} from "./tool-health";
 
@@ -46,6 +47,7 @@ export type MemoSummary = {
   projectStatus: string | null;
   bodyPreview: string;
   bodyPreviewTruncated: boolean;
+  contextRefs: string[];
 };
 
 export type MemoDetail = {
@@ -61,6 +63,7 @@ export type MemoDetail = {
   createdBy: MemoActor | null;
   updatedBy: MemoActor | null;
   closedBy: MemoActor | null;
+  contextRefs: string[];
 };
 
 export type MemoListPage = {
@@ -685,6 +688,9 @@ export function parseMemoSummary(raw: unknown, field = "memoSummary"): MemoSumma
     projectStatus: optString(doc.projectStatus, `${field}.projectStatus`),
     bodyPreview: optString(doc.bodyPreview, `${field}.bodyPreview`) ?? "",
     bodyPreviewTruncated: optBool(doc.bodyPreviewTruncated, `${field}.bodyPreviewTruncated`) ?? false,
+    contextRefs: Array.isArray(doc.context_refs)
+      ? doc.context_refs.filter((ref): ref is string => typeof ref === "string" && !isPrivateHandleRef(ref))
+      : [],
   };
 }
 
@@ -716,6 +722,9 @@ export function parseMemoDetail(raw: unknown, field = "memoDetail"): MemoDetail 
     createdBy: parseActor(doc.createdBy, `${field}.createdBy`),
     updatedBy: parseActor(doc.updatedBy, `${field}.updatedBy`),
     closedBy: parseActor(doc.closedBy, `${field}.closedBy`),
+    contextRefs: Array.isArray(doc.context_refs)
+      ? doc.context_refs.filter((ref): ref is string => typeof ref === "string" && !isPrivateHandleRef(ref))
+      : [],
   };
 }
 

@@ -1,3 +1,5 @@
+import {isPrivateHandleRef, isStrictPublicContextRef} from "./correlation-client";
+
 export const libraryViewPath = "/cockpit/library/view";
 export const libraryLogicalPrefix = "/cockpit/library/route/";
 const libraryResumeHash = "#gul-resume=1";
@@ -111,7 +113,16 @@ export const libraryLogicalRoute = (pick: LibrarySelection) => libraryLogicalPre
   (pick.workspace ? "w/" + pick.workspace + "/" : "") + pick.document + "/" + pick.version;
 
 type ConsoleDraftRoute = {workspace: string; draftId: string; page?: string};
-type ConsoleRoute = {scope: string; url: string; reader?: Omit<LibrarySelection,"page"> & {page?: string}; draft?: ConsoleDraftRoute};
+type ConsoleVersionResolveRoute = {workspace: string; versionId: string};
+type ConsoleJobRoute = {workspace: string; jobId: string};
+type ConsoleRoute = {
+  scope: string;
+  url: string;
+  reader?: Omit<LibrarySelection,"page"> & {page?: string};
+  draft?: ConsoleDraftRoute;
+  versionResolve?: ConsoleVersionResolveRoute;
+  job?: ConsoleJobRoute;
+};
 export function libraryConsoleRoute(input: {pathname: string; search: string; hash?: string}): ConsoleRoute | undefined {
   const match = /^\/cockpit\/library(?:\/w\/([a-zA-Z0-9_-]{1,128}))?(\/.*)?$/.exec(input.pathname);
   if (!match || match[2] === "/view" || match[2]?.startsWith("/route/")) return undefined;
@@ -134,6 +145,10 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
     if (page) p.set("page", page);
     const qs = p.size ? "?" + p.toString() : "";
     return {scope, url: base + "/drafts/" + draftId + qs, draft: {workspace: scope, draftId, ...(page ? {page} : {})}};
+  }
+  if (parts.length === 3 && parts[1] === "versions" && k2Id(parts[2])) {
+    const versionId = parts[2];
+    return {scope, url: base + "/versions/" + versionId, versionResolve: {workspace: scope, versionId}};
   }
   if (path === "/reader" || parts.length === 5 && parts[1] === "documents" && parts[3] === "versions") {
     const document = path === "/reader" ? get("document_id") : parts[2];
@@ -171,22 +186,31 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
         const value = get(key);
         if (value && allowed.includes(value)) query.set(key,value);
       }
+      const contextRef = get("context_ref");
+      if (contextRef && isStrictPublicContextRef(contextRef)) query.set("context_ref", contextRef);
     }
     return {scope,url:base+path+(query.size?"?"+query:"")};
   }
-  if (["/projects", "/settings", "/maintenance", "/trash", "/wiki"].includes(path) ||
+  if (path === "/maintenance" || (parts.length === 4 && parts[1] === "maintenance" && parts[2] === "jobs" && k2Id(parts[3]))) {
+    const query = new URLSearchParams();
+    const contextRef = get("context_ref");
+    if (contextRef && isStrictPublicContextRef(contextRef)) query.set("context_ref", contextRef);
+    const job = parts.length === 4 && parts[3] ? {workspace: scope, jobId: parts[3]} : undefined;
+    return {scope, url: base + path + (query.size ? "?" + query : ""), ...(job ? {job} : {})};
+  }
+  if (["/projects", "/settings", "/trash", "/wiki"].includes(path) ||
       parts[1] === "projects" && k2Id(parts[2]) && (parts.length === 3 || parts.length === 4 && parts[3] === "sources") ||
-      parts.length === 4 && parts[1] === "maintenance" && parts[2] === "jobs" && k2Id(parts[3]) ||
       /^\/settings\/(general|connection|projects|ai|maintenance|storage|retention|backup|about)$/.test(path)) return {scope,url:base+path};
   return root;
 }
 
 export type LibraryCatalogStatus = "published" | "unpublished" | "all";
-export type LibraryConsoleSection = "catalog" | "projects" | "maintenance" | "trash" | "wiki" | "reader" | "draft" | "versions" | "settings";
+export type LibraryConsoleSection = "catalog" | "projects" | "maintenance" | "trash" | "wiki" | "reader" | "draft" | "versions" | "version-resolve" | "settings";
 
 export function libraryConsoleSection(route: ConsoleRoute, base: string): LibraryConsoleSection {
   if (route.draft) return "draft";
   if (route.reader) return "reader";
+  if (route.versionResolve) return "version-resolve";
   const path = (route.url.split("?")[0] ?? "").slice(base.length);
   if (path.startsWith("/projects")) return "projects";
   if (path.startsWith("/maintenance")) return "maintenance";
@@ -202,6 +226,20 @@ export type WorkspaceRouteTab = "changes" | "files";
 export const cockpitAreas = ["workflows", "checks", "reviews", "resources", "library", "handoffs-memos", "docs-sync", "usage"] as const;
 export type CockpitArea = typeof cockpitAreas[number];
 
+export type CockpitDeepLink = {
+  worktree?: string;
+  session?: string;
+  run?: string;
+  job?: string;
+  lock?: string;
+  subview?: "handoffs" | "memos" | "channels";
+  handoff?: string;
+  memo?: string;
+  channel?: string;
+  view?: "log";
+  entry?: string;
+};
+
 export type ReadRoute =
   | {kind: "inbox"}
   | {kind: "sessions"}
@@ -209,9 +247,69 @@ export type ReadRoute =
   | {kind: "workspaces"; workspaceId?: string; tab?: WorkspaceRouteTab; filePath?: string}
   | {kind: "new"; workspaceId?: string; roleName?: string}
   | {kind: "settings"; section?: string}
-  | {kind: "cockpit"; area: CockpitArea; workspaceId?: string}
+  | {kind: "cockpit"; area: CockpitArea; workspaceId?: string; target?: CockpitDeepLink}
   | {kind: "session"; id: string; entry: string; tab?: SessionRouteTab; filePath?: string; resultId?: string}
   | {kind: "workspace-files"; workspaceId: string; filePath?: string};
+
+const routerUtf8Encoder = new TextEncoder();
+
+function validQueryToken(raw: string | null, maxBytes = 256): string | undefined {
+  if (!raw || routerUtf8Encoder.encode(raw).length > maxBytes || /[\x00-\x1f\x7f\\]/.test(raw) || isPrivateHandleRef(raw)) return undefined;
+  return raw;
+}
+
+function parseCockpitDeepLink(area: CockpitArea, params: URLSearchParams): CockpitDeepLink | undefined {
+  const target: CockpitDeepLink = {};
+  if (area === "workflows") {
+    const worktree = validQueryToken(params.get("worktree"));
+    const session = validQueryToken(params.get("session"));
+    if (worktree) target.worktree = worktree;
+    if (session) target.session = session;
+  } else if (area === "checks") {
+    const worktree = validQueryToken(params.get("worktree"));
+    // Matches Gaori R1-27 >187B scoped run IDs (up to 4096 bytes in checks-view & cockpit_correlation.go).
+    const run = validQueryToken(params.get("run"), 4096);
+    if (worktree) target.worktree = worktree;
+    if (run) target.run = run;
+  } else if (area === "reviews") {
+    const run = validQueryToken(params.get("run"));
+    if (run) target.run = run;
+  } else if (area === "resources") {
+    const job = validQueryToken(params.get("job"));
+    const lock = validQueryToken(params.get("lock"));
+    if (job) target.job = job;
+    if (lock) target.lock = lock;
+  } else if (area === "handoffs-memos") {
+    const subview = params.get("subview");
+    const handoff = validQueryToken(params.get("handoff"));
+    const memo = validQueryToken(params.get("memo"));
+    const channel = validQueryToken(params.get("channel"));
+    if (subview === "handoffs" || subview === "memos" || subview === "channels") target.subview = subview;
+    if (handoff) {
+      target.handoff = handoff;
+      target.subview ??= "handoffs";
+    }
+    if (memo) {
+      target.memo = memo;
+      target.subview ??= "memos";
+    }
+    if (channel) {
+      target.channel = channel;
+      target.subview ??= "channels";
+    }
+  } else if (area === "docs-sync") {
+    const worktree = validQueryToken(params.get("worktree"));
+    const view = params.get("view");
+    const entry = validQueryToken(params.get("entry"));
+    if (worktree) target.worktree = worktree;
+    if (view === "log") target.view = "log";
+    if (entry) {
+      target.entry = entry;
+      target.view ??= "log";
+    }
+  }
+  return Object.keys(target).length > 0 ? target : undefined;
+}
 
 function validId(raw: string): string | undefined {
   try {
@@ -287,10 +385,12 @@ export function readRoute(location: Pick<Location, "pathname" | "search">): Read
 
   const area = cockpitAreas.find(value => value !== "library" && pathname === `/cockpit/${value}`);
   if (area) {
-    const workspaceId = new URLSearchParams(location.search).get("workspace");
-    if (workspaceId === null) return {kind: "cockpit", area};
+    const params = new URLSearchParams(location.search);
+    const workspaceId = params.get("workspace");
+    const target = parseCockpitDeepLink(area, params);
+    if (workspaceId === null) return {kind: "cockpit", area, ...(target ? {target} : {})};
     if (!workspaceId || workspaceId.length > 256 || /[\x00-\x1f/]/.test(workspaceId)) return {kind: "inbox"};
-    return {kind: "cockpit", area, workspaceId};
+    return {kind: "cockpit", area, workspaceId, ...(target ? {target} : {})};
   }
 
   const settingsMatch = /^\/settings\/([^/]+)$/.exec(pathname);
@@ -379,7 +479,23 @@ export function formatRoute(route: ReadRoute): string {
     case "cockpit": {
       if (route.area === "library") return libraryConsoleBase(route.workspaceId);
       const base = `/cockpit/${route.area}`;
-      return route.workspaceId ? `${base}?workspace=${encodeURIComponent(route.workspaceId)}` : base;
+      const params = new URLSearchParams();
+      if (route.workspaceId) params.set("workspace", route.workspaceId);
+      if (route.target) {
+        if (route.target.worktree) params.set("worktree", route.target.worktree);
+        if (route.target.session) params.set("session", route.target.session);
+        if (route.target.run) params.set("run", route.target.run);
+        if (route.target.job) params.set("job", route.target.job);
+        if (route.target.lock) params.set("lock", route.target.lock);
+        if (route.target.subview) params.set("subview", route.target.subview);
+        if (route.target.handoff) params.set("handoff", route.target.handoff);
+        if (route.target.memo) params.set("memo", route.target.memo);
+        if (route.target.channel) params.set("channel", route.target.channel);
+        if (route.target.view) params.set("view", route.target.view);
+        if (route.target.entry) params.set("entry", route.target.entry);
+      }
+      const q = params.toString();
+      return q ? `${base}?${q}` : base;
     }
     case "workspace-files": {
       const base = `/w/${encodeURIComponent(route.workspaceId)}/files`;

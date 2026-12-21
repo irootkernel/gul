@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {EmptyCard} from "./components/empty-card";
 import {ErrorCard, extractConnectErrorMetadata} from "./components/error-card";
@@ -7,10 +7,12 @@ import {SplitPane} from "./components/split-pane";
 import {Timestamp} from "./components/timestamp";
 import {WorkspacePicker} from "./components/workspace-picker";
 import {WorktreePicker} from "./components/worktree-picker";
+import type {CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {cockpitCopy, workflowsCopy as copy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
+import type {CockpitDeepLink} from "./read-router";
 import {workspacesKey} from "./settings";
 import {useToolHealth} from "./tool-health";
 import type {Worktree, WorkflowsClient} from "./workflows-client";
@@ -44,14 +46,19 @@ export function WorktreeRows({visible, selected, observations, enabled, select, 
   />;
 }
 
-function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; workspace: string}) {
+function WorkspaceWorkflows({client, workspace, target: deepLink, correlationClient, navigate}: {
+  client: WorkflowsClient; workspace: string; target?: CockpitDeepLink | undefined;
+  correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const [view, setView] = useState(initialWatchState);
   const watch = useRef<WorkflowWatch>(undefined);
   const documentFocus = useDocumentFocus();
   const focusRef = useRef(documentFocus);
   focusRef.current = documentFocus;
+  const preferredWorktreeRef = useRef(deepLink?.worktree ?? "");
+  preferredWorktreeRef.current = deepLink?.worktree ?? "";
   useEffect(() => {
-    const controller = new WorkflowWatch(client, workspace, focusRef.current, setView);
+    const controller = new WorkflowWatch(client, workspace, focusRef.current, setView, preferredWorktreeRef.current);
     watch.current = controller;
     controller.start();
     return () => {
@@ -62,6 +69,9 @@ function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; works
   useEffect(() => {
     watch.current?.focus(documentFocus);
   }, [documentFocus]);
+  useEffect(() => {
+    if (deepLink?.worktree) watch.current?.setPreferredWorktree(deepLink.worktree);
+  }, [deepLink?.worktree]);
   const entry = view.observations.get(view.selected);
   const snapshot = entry && "type" in entry ? entry : undefined;
   const ready = view.status === "ready";
@@ -72,6 +82,7 @@ function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; works
   const next = inventory[offset + worktreePageSize];
   const state = view.status === "ready" ? undefined : view.status === "resync" ? copy.state.resync : copy[view.status];
   const retry = view.status === "unavailable" || view.status === "reattach" || view.status === "incompatible";
+  const effectiveSessionTarget = !deepLink?.worktree || view.selected === deepLink.worktree ? deepLink?.session : undefined;
   return <>
     {state && (retry
       ? <ErrorCard message={state} error={view.error}><button type="button" onClick={() => watch.current?.start()}>{copy.retry}</button></ErrorCard>
@@ -94,13 +105,16 @@ function WorkspaceWorkflows({client, workspace}: {client: WorkflowsClient; works
         />
       </section>}
     >
-      <WorkflowDetail key={view.selected} client={client} target={target} snapshot={snapshot} />
+      <WorkflowDetail key={view.selected} client={client} target={target} snapshot={snapshot}
+        targetSessionId={effectiveSessionTarget} correlationClient={correlationClient} navigate={navigate} />
     </SplitPane>}
   </>;
 }
 
-export function WorkflowsView({clients, client, workspace, onWorkspaceChange}: {
-  clients: ReadClients; client: WorkflowsClient; workspace: string | undefined; onWorkspaceChange: (value: string) => void;
+export function WorkflowsView({clients, client, workspace, target, navigate, onWorkspaceChange}: {
+  clients: ReadClients; client: WorkflowsClient; workspace: string | undefined;
+  target?: CockpitDeepLink | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  onWorkspaceChange: (value: string) => void;
 }) {
   const wide = useWideLayout();
   const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: false});
@@ -129,6 +143,7 @@ export function WorkflowsView({clients, client, workspace, onWorkspaceChange}: {
       ? <ErrorCard message={toolState} error={extractConnectErrorMetadata(tools.error, "gul.v2.SettingsService/ListTools")} />
       : <p className="read-banner" role="status">{toolState}</p>)}
     {(toolState || workspaces.isError) && <div className="gul-toolbar"><button type="button" onClick={() => {void tools.refetch(); void workspaces.refetch();}}>{copy.retry}</button></div>}
-    {selected && !toolState && !tools.isPending && <WorkspaceWorkflows key={selected} client={client} workspace={selected} />}
+    {selected && !toolState && !tools.isPending && <WorkspaceWorkflows key={selected} client={client} workspace={selected}
+      target={target} correlationClient={clients.correlation} navigate={navigate} />}
   </section>;
 }

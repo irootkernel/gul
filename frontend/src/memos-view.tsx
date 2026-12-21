@@ -7,8 +7,10 @@ import {
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type MouseEvent,
 } from "react";
 import {Timestamp} from "./cockpit-observation";
+import {CorrelationLinks} from "./components/correlation-links";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import type {SorageProjectRow} from "./handoffs-model";
 import {useDocumentFocus} from "./hooks/use-document-focus";
@@ -512,9 +514,13 @@ function normalizedEditTitleOverride(next: string, baseTitle: string, baseMatche
 export function MemosView({
   clients,
   recovery,
+  targetMemoId,
+  navigate,
 }: {
   clients: ReadClients;
   recovery: MemoRecoveryController;
+  targetMemoId?: string | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
   const client = clients.memos!;
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
@@ -814,6 +820,17 @@ export function MemosView({
       bootstrappedRef.current = false;
     }
   }, [health, bootstrap]);
+
+  // Amendment 4: gate deep-link memo load on usable health + projectsLoaded.
+  const appliedMemoRef = useRef("");
+  useEffect(() => {
+    if (!targetMemoId || health !== "usable" || !projectsLoaded) return;
+    if (appliedMemoRef.current === targetMemoId) return;
+    appliedMemoRef.current = targetMemoId;
+    setCreating(false);
+    setEditing(false);
+    void loadDetail(targetMemoId);
+  }, [targetMemoId, health, projectsLoaded, loadDetail]);
 
   const recoverMemos = useCallback(async () => {
     const res = await refetch();
@@ -1428,6 +1445,13 @@ export function MemosView({
                 <dt>{copy.detail.updatedAt}</dt><dd><Timestamp value={activeMemo.updatedAt} /></dd>
                 <dt>{copy.detail.closedAt}</dt><dd>{activeMemo.closedAt ? <Timestamp value={activeMemo.closedAt} /> : copy.detail.notClosed}</dd>
               </dl>
+
+              <CorrelationLinks
+                client={clients.correlation}
+                request={{tool: "sorage", kind: "memo", record_id: activeMemo.id, active_tool: "sorage"}}
+                enabled={Boolean(clients.correlation && detail?.status === "ready" && activeMemo)}
+                navigate={navigate}
+              />
 
               {activeMemoArchived && <p className="read-banner" role="note">{copy.detail.archivedNotice}</p>}
 

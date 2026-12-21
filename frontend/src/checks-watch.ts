@@ -20,10 +20,18 @@ export class ChecksWatch {
   private run: AbortController | undefined;
   private refs: string[] = [];
   private cursor = "";
+  private preferredWorktree: string;
   private sendFocus: (() => void) | undefined;
 
   constructor(private readonly client: ChecksClient, private readonly workspace: string,
-    private focusValue: CockpitFocus, private readonly update: (state: ChecksWatchState) => void) {}
+    private focusValue: CockpitFocus, private readonly update: (state: ChecksWatchState) => void, preferredWorktree = "") {
+    this.preferredWorktree = preferredWorktree;
+  }
+
+  setPreferredWorktree(ref: string) {
+    this.preferredWorktree = ref;
+    if (ref && this.state.status === "ready") this.select(ref);
+  }
 
   start() {
     this.cursor = "";
@@ -82,7 +90,7 @@ export class ChecksWatch {
     try {
       const inventory = await this.client.list(this.workspace, signal);
       signal.throwIfAborted();
-      this.applyInventory(inventory, this.state.selected);
+      this.applyInventory(inventory, this.state.selected || this.preferredWorktree);
     } catch (error) {
       signal.throwIfAborted();
       const metadata = error instanceof ChecksError ? error.metadata : undefined;

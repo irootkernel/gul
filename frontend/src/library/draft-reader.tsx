@@ -1,5 +1,7 @@
 import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {ErrorCard, extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
+import {CorrelationLinks} from "../components/correlation-links";
+import type {CorrelationClient} from "../correlation-client";
 import {libraryCopy, libraryConsoleCopy as copy} from "../i18n/ko";
 import {LibraryReadError, createLibraryPanelClient, type ConsoleClient, type NativeProgress} from "./client";
 import type {ConsoleJob, LibraryDraft, LibraryDraftHistoryItem, LibraryFile} from "./types";
@@ -155,7 +157,7 @@ export async function resolveDraftPublish(
 }
 
 export function DraftReaderView({
-  request, client, workspace, base, draftId, page, desktop, navigate, onOpenPath, onReplacePath, register, onChanged,
+  request, client, workspace, base, draftId, page, desktop, correlationClient, navigate, onOpenPath, onReplacePath, register, onChanged,
 }: {
   request: LibraryRequest;
   client: ConsoleClient;
@@ -164,6 +166,7 @@ export function DraftReaderView({
   draftId: string;
   page?: string | undefined;
   desktop: boolean;
+  correlationClient?: CorrelationClient | undefined;
   navigate: (event: MouseEvent<HTMLAnchorElement>) => void;
   onOpenPath: (subpath: string) => void;
   onReplacePath?: (subpath: string) => void;
@@ -969,6 +972,20 @@ export function DraftReaderView({
     {error && <ErrorCard message={error.message} error={error.meta} />}
     {loading && !draft && <p role="status">초안 정보를 불러오는 중입니다.</p>}
 
+    <CorrelationLinks
+      client={correlationClient}
+      request={draft ? {
+        tool: "haeryong",
+        kind: "draft",
+        record_id: draftId,
+        ...(workspace ? {workspace_id: workspace} : {}),
+        active_tool: "haeryong",
+      } : undefined}
+      enabled={Boolean(draft && !loading)}
+      navigate={navigate}
+      currentLibraryWorkspace={workspace}
+    />
+
     {drawerOpen && draft && <section className="library-reader-drawer" aria-label="초안 정보·작업">
       <div className="library-reader-bar">
         <strong>초안 정보·작업</strong>
@@ -1017,7 +1034,15 @@ export function DraftReaderView({
 
       {jobs.length > 0 && <div>
         <strong>연결 작업</strong>
-        <ul>{jobs.map(j => <li key={j.job_id}>{j.kind} · {copy.jobState[j.state] ?? j.state}</li>)}</ul>
+        <ul>{jobs.map(j => <li key={j.job_id}>
+          <a href={`${base}/maintenance/jobs/${j.job_id}`} onClick={e => {
+            if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            onOpenPath(`/maintenance/jobs/${j.job_id}`);
+          }}>
+            {j.kind} · {copy.jobState[j.state] ?? j.state}
+          </a>
+        </li>)}</ul>
       </div>}
 
       {desktop ? (

@@ -32,6 +32,7 @@ import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import {ApprovalQueue, DriverHealthStrip} from "./approval-queue";
 import {SessionTreeView, type ContextFilters} from "./session-tree";
 import {ContextRefList} from "./context-refs";
+import {CorrelationLinks} from "./components/correlation-links";
 import {RolesView} from "./roles-view";
 import {WorkspacesCockpitView} from "./workspaces-view";
 import "./read-styles.css";
@@ -341,6 +342,7 @@ export function resolveActiveShellWorkspaceId(
 function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Parameters<typeof ReadApp>[0]) {
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
+  const [locationKey, setLocationKey] = useState(() => window.location.pathname + window.location.search + window.location.hash);
   const [connected, setConnected] = useState(false);
   const [lastConnectedAt, setLastConnectedAt] = useState<Date | undefined>();
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
@@ -448,7 +450,10 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     return () => {viewport.removeEventListener("resize", update); viewport.removeEventListener("scroll", update); document.documentElement.style.removeProperty("--read-keyboard");};
   }, []);
   useEffect(() => {
-    const update = () => setRoute(readRoute(window.location));
+    const update = () => {
+      setRoute(readRoute(window.location));
+      setLocationKey(window.location.pathname + window.location.search + window.location.hash);
+    };
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
@@ -522,8 +527,16 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     const formatted = formatRoute(next);
     const targetUrl = new URL(formatted, window.location.origin);
     const currentParams = new URLSearchParams(window.location.search);
+    const strippedKeys = new Set([
+      "entry", "workspace", "role", "tab",
+      "worktree", "session", "run", "job", "lock",
+      "subview", "handoff", "memo", "channel", "view", "commit", "context_ref",
+      "document_id", "version_id", "page", "page_query", "page_fragment",
+      "status", "project_id", "lifecycle", "review", "revisit", "document_purpose",
+      "from_version", "to_version",
+    ]);
     for (const [key, value] of currentParams.entries()) {
-      if (key === "entry" || key === "workspace" || key === "role" || key === "tab") continue;
+      if (strippedKeys.has(key)) continue;
       if (!targetUrl.searchParams.has(key)) targetUrl.searchParams.set(key, value);
     }
     if (clearEntry) targetUrl.searchParams.delete("entry");
@@ -534,6 +547,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
       else window.history.pushState(preservedHistoryState(), "", nextHref);
     }
     setRoute(next);
+    setLocationKey(window.location.pathname + window.location.search + window.location.hash);
   }
 
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
@@ -545,7 +559,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
       openLibraryViewerEntry(url,openNativeLibrary);
       return;
     }
-    setSetupDismissed(true); window.history.pushState(preservedHistoryState(), "", url.pathname + url.search); setRoute(readRoute(window.location)); window.scrollTo?.(0, 0);
+    setSetupDismissed(true); window.history.pushState(preservedHistoryState(), "", url.pathname + url.search + url.hash); setRoute(readRoute(window.location)); setLocationKey(window.location.pathname + window.location.search + window.location.hash); window.scrollTo?.(0, 0);
   }
   useEffect(() => {
     if (!workspacesQuery.isSuccess || !selectedWorkspaceId) return;
@@ -560,7 +574,8 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     setSelectedWorkspaceId(workspaceId);
     setSetupDismissed(true);
     if (route.kind === "cockpit") {
-      updateRoute({...route, workspaceId}, "push");
+      // Amendment 4: explicitly clear deep-link target on workspace switch.
+      updateRoute({kind: "cockpit", area: route.area, workspaceId}, "push");
     } else if (route.kind === "workspaces" || route.kind === "workspace-files") {
       updateRoute({kind: "workspaces", workspaceId, tab: route.kind === "workspace-files" ? "files" : (route.tab ?? "changes")}, "push");
     } else if (route.kind === "roles") {
@@ -610,8 +625,9 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
         settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
      </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
      route.kind === "cockpit" ? <CockpitAreaView key={route.area} clients={clients} route={route} navigate={navigate}
+       locationKey={locationKey}
        libraryUnavailable={libraryUnavailable} libraryRequest={libraryRequest} desktop={settings.data?.desktop === true}
-       onWorkspaceChange={workspaceId => updateRoute({...route, workspaceId}, "push")} /> :
+       onWorkspaceChange={workspaceId => updateRoute({kind: "cockpit", area: route.area, workspaceId}, "push")} /> :
      route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onLockChange={setWorkspaceLocked} onSelect={(workspaceId, roleName) => {if (workspaceId) setSelectedWorkspaceId(workspaceId); updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace");}} /> :
      route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
      route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
@@ -1211,6 +1227,12 @@ function SessionView({
   return <section className={`read-detail ${activeTab !== "conversation" ? "read-detail--inspect" : ""}`}><div className="read-detail-grid"><div className="read-detail-center">
     <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a>{isSafeSessionLinkId(s?.parentSessionId, id) && <> · <a href={`/s/${encodeURIComponent(s.parentSessionId)}`} onClick={navigate}>{ko.parentSessionLabel}</a></>}<h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group">{s.driver && <span className="read-pill read-pill-driver">{formatDriverName(s.driver)}</span>}{s.role && <span className="read-pill">@{s.role}</span>}{s.model && <span className="read-pill">{s.model}</span>}<span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</span>}</div>}</header>
     {s && <ContextRefList refs={s.contextRefs} />}
+    <CorrelationLinks
+      client={clients.correlation}
+      request={s ? {tool: "dolgorae", kind: "session", record_id: id, ...(s.workspaceId ? {workspace_id: s.workspaceId} : {}), active_tool: "dolgorae"} : undefined}
+      enabled={Boolean(s && session.isSuccess)}
+      navigate={navigate}
+    />
     {s && <SessionManagement clients={clients} sessionId={id} name={s.name} changed={sessionChanged} />}
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner" role="status"><span>{ko.offline}</span>{offlineFreshness && <span> ({offlineFreshness})</span>}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}

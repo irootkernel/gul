@@ -1,3 +1,4 @@
+import {isPrivateHandleRef} from "./correlation-client";
 import {object} from "./platform/library-transport";
 import type {ToolHealthState} from "./tool-health";
 
@@ -92,6 +93,7 @@ export type Handoff = {
   processing: HandoffProcessingEvidence | null;
   comment: HandoffComment | null;
   currentArtifact: HandoffArtifact | null;
+  contextRefs: string[];
 };
 
 export type HandoffListPage = {
@@ -323,6 +325,9 @@ export function parseHandoff(raw: unknown, field = "handoff"): Handoff {
       updatedAt: optString(commentRaw.updatedAt, `${field}.comment.updatedAt`),
     } : null,
     currentArtifact: parseArtifactSummary(doc.currentArtifact, `${field}.currentArtifact`),
+    contextRefs: Array.isArray(doc.context_refs)
+      ? doc.context_refs.filter((ref): ref is string => typeof ref === "string" && !isPrivateHandleRef(ref))
+      : [],
   };
 }
 

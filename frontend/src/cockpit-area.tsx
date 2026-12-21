@@ -49,24 +49,24 @@ export function cockpitAreaState(health: string | undefined): Exclude<CockpitAre
   return health === "busy" ? "busy" : "unavailable";
 }
 
-export function CockpitAreaView({clients, route, navigate, libraryUnavailable, libraryRequest, desktop, onWorkspaceChange}: {clients: ReadClients; route: AreaRoute; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; libraryUnavailable: boolean; libraryRequest?: LibraryRequest | undefined; desktop?: boolean; onWorkspaceChange: (workspace: string) => void}) {
-  if (route.area === "library" && libraryRequest) return <LibraryFrame key={route.workspaceId ?? ""} clients={clients} request={libraryRequest} workspace={route.workspaceId} navigate={navigate} libraryUnavailable={libraryUnavailable} desktop={desktop === true} />;
-  if (route.area === "workflows" && clients.workflows) return <WorkflowsView clients={clients} client={clients.workflows} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />;
-  if (route.area === "checks" && clients.checks) return <ChecksView clients={clients} client={clients.checks} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />;
+export function CockpitAreaView({clients, route, navigate, locationKey, libraryUnavailable, libraryRequest, desktop, onWorkspaceChange}: {clients: ReadClients; route: AreaRoute; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; locationKey?: string | undefined; libraryUnavailable: boolean; libraryRequest?: LibraryRequest | undefined; desktop?: boolean; onWorkspaceChange: (workspace: string) => void}) {
+  if (route.area === "library" && libraryRequest) return <LibraryFrame key={route.workspaceId ?? ""} clients={clients} request={libraryRequest} workspace={route.workspaceId} locationKey={locationKey} navigate={navigate} libraryUnavailable={libraryUnavailable} desktop={desktop === true} />;
+  if (route.area === "workflows" && clients.workflows) return <WorkflowsView clients={clients} client={clients.workflows} workspace={route.workspaceId} target={route.target} navigate={navigate} onWorkspaceChange={onWorkspaceChange} />;
+  if (route.area === "checks" && clients.checks) return <ChecksView clients={clients} client={clients.checks} workspace={route.workspaceId} target={route.target} navigate={navigate} onWorkspaceChange={onWorkspaceChange} />;
   if (route.area === "docs-sync") return clients.docsSync
-    ? <DocsSyncView clients={clients} client={clients.docsSync} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />
+    ? <DocsSyncView clients={clients} client={clients.docsSync} workspace={route.workspaceId} target={route.target} navigate={navigate} onWorkspaceChange={onWorkspaceChange} />
     : <section className="gul-area gul-card"><PageHeader kicker="Gul v0.2" title={copy.areas["docs-sync"].label} /><CockpitAreaState state="unavailable" /></section>;
   if (route.area === "usage") return clients.usage
     ? <UsageView clients={clients} client={clients.usage} />
     : <section className="gul-area gul-card"><PageHeader kicker="Gul v0.2" title={copy.areas.usage.label} /><CockpitAreaState state="unavailable" /></section>;
   if (route.area === "resources") return clients.resources && clients.cockpitQueue
-    ? <ResourcesView clients={clients} />
+    ? <ResourcesView clients={clients} target={route.target} navigate={navigate} />
     : <section className="gul-area gul-card"><PageHeader kicker="Gul v0.2" title={copy.areas.resources.label} /><CockpitAreaState state="unavailable" /></section>;
   if (route.area === "reviews") return clients.reviews && clients.cockpitQueue
-    ? <ReviewsView clients={clients} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />
+    ? <ReviewsView clients={clients} workspace={route.workspaceId} target={route.target} navigate={navigate} onWorkspaceChange={onWorkspaceChange} />
     : <section className="gul-area gul-card"><PageHeader kicker="Gul v0.2" title={copy.areas.reviews.label} /><CockpitAreaState state="unavailable" /></section>;
   if (route.area === "handoffs-memos") return clients.handoffs && clients.cockpitQueue
-    ? <HandoffsMemosArea clients={clients} />
+    ? <HandoffsMemosArea clients={clients} target={route.target} navigate={navigate} />
     : <section className="gul-area gul-card"><PageHeader kicker="Gul v0.2" title={copy.areas["handoffs-memos"].label} /><CockpitAreaState state="unavailable" /></section>;
   return <ToolArea clients={clients} route={route} />;
 }

@@ -1,6 +1,8 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState, type MouseEvent} from "react";
+import {CorrelationLinks} from "./components/correlation-links";
 import {ErrorCard} from "./components/error-card";
 import {Timestamp} from "./components/timestamp";
+import type {CorrelationClient} from "./correlation-client";
 import {ChecksError, type ChecksClient, type ChecksData, type ChecksReads, type ChecksResult, type ChecksTarget} from "./checks-client";
 import {checksCopy as copy} from "./i18n/ko";
 import {rows, text} from "./platform/library-transport";
@@ -76,8 +78,9 @@ export function CheckExcerpt({data}: {data: ChecksData}) {
 
 export type RunSelection = {nativeId: string; attemptId: string};
 
-export function ChecksDetail({client, target, selection, close}: {
+export function ChecksDetail({client, target, selection, close, correlationClient, navigate}: {
   client: ChecksClient; target: ChecksTarget; selection: RunSelection; close: () => void;
+  correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
   const detail = useChecksRead(client, target);
   const excerpt = useChecksRead(client, target);
@@ -114,6 +117,19 @@ export function ChecksDetail({client, target, selection, close}: {
     {data && <>
       <CheckRunStatus run={data} />
       <ChecksObservedAt value={detail.result?.observed_at ?? ""} />
+      <CorrelationLinks
+        client={correlationClient}
+        request={{
+          tool: "gaori",
+          kind: "run",
+          record_id: nativeId,
+          workspace_id: target.workspace,
+          worktree_ref: target.ref,
+          active_tool: "gaori",
+        }}
+        enabled={Boolean(correlationClient && data)}
+        navigate={navigate}
+      />
       {(data.duration_ms === null || typeof data.duration_ms === "number") && <dl className="checks-fields">
         <dt>{copy.duration}</dt><dd>{data.duration_ms ?? copy.durationUnknown}</dd>
       </dl>}

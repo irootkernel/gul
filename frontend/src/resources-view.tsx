@@ -1,13 +1,16 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
+import {CorrelationLinks} from "./components/correlation-links";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {PageHeader} from "./components/page-header";
 import {ContextRefList} from "./context-refs";
+import type {CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
-import {resourcesCopy as copy} from "./i18n/ko";
+import {correlationCopy, resourcesCopy as copy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
+import type {CockpitDeepLink} from "./read-router";
 import {HolderJoin, joinable, owningLockRepoRefs, type Attribution, type JoinWorkspace} from "./resources-holder-join";
 import {
   composeArea, eventRows, groupBy, jobPhase, lockPhase,
@@ -104,13 +107,46 @@ function ResourceRows({rows}: {rows: Resource[]}) {
   </li>)}</ul>;
 }
 
-function LockRows({rows, mapping, attribution}: {rows: LockRequest[]; mapping: WorkspaceRefs | undefined; attribution: (lock: LockRequest) => Attribution}) {
+// Amendment 8 (Option b): one on-demand lock-group correlation panel per non-empty lock_id.
+// Never sends or displays lock-request handles; rows with lock_id == null omit this panel.
+function LockGroupCorrelation({lockId, initiallyOpen, correlationClient, navigate}: {
+  lockId: string; initiallyOpen: boolean; correlationClient: CorrelationClient;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  useEffect(() => {
+    if (initiallyOpen) setOpen(true);
+  }, [initiallyOpen]);
+  return <details className="gul-corr-details" open={open} data-resources-lock-correlation={lockId}
+    onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{correlationCopy.lockGroupHeading}</summary>
+    <p className="gul-corr-note">{correlationCopy.lockGroupHint}</p>
+    <CorrelationLinks
+      client={correlationClient}
+      request={{tool: "haepari", kind: "lock", record_id: lockId, active_tool: "haepari"}}
+      enabled={open}
+      navigate={navigate}
+      compact
+      emptyBehavior="show"
+    />
+  </details>;
+}
+
+function LockRows({rows, mapping, attribution, correlationClient, navigate, targetLockId}: {
+  rows: LockRequest[]; mapping: WorkspaceRefs | undefined; attribution: (lock: LockRequest) => Attribution;
+  correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  targetLockId?: string | undefined;
+}) {
   return <>{groupBy(rows, lock => lock.lock_id ?? "").map(([id, locks], index) => {
     const held = locks.filter(lock => lockPhase(lock) === "held");
     const waiting = locks.filter(lock => lockPhase(lock) === "waiting");
     const ended = locks.filter(lock => lockPhase(lock) === "ended");
-    return <article key={index} className="resources-group">
+    const highlighted = Boolean(id && targetLockId === id);
+    return <article key={index} className={`resources-group${highlighted ? " gul-corr-highlight" : ""}`}>
       <h3><Plain value={id} /></h3>
+      {id !== "" && correlationClient && (
+        <LockGroupCorrelation lockId={id} initiallyOpen={highlighted} correlationClient={correlationClient} navigate={navigate} />
+      )}
       {held.length > 0 && <><h4>{copy.lock.held}</h4><ul className="resources-list">{held.map((lock, i) => <li key={i} className="resources-row" data-resources-lock="held">
         <Holder lock={lock} mapping={mapping} attribution={attribution(lock)} />
         <dl className="resources-fields">
@@ -166,7 +202,10 @@ function EventList({log}: {log: EventLog}) {
   </>;
 }
 
-function JobDetail({panel, onClose}: {panel: JobPanel; onClose: () => void}) {
+function JobDetail({panel, onClose, correlationClient, navigate}: {
+  panel: JobPanel; onClose: () => void;
+  correlationClient?: CorrelationClient | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const detail = panel.detail;
   return <section className="resources-panel" data-resources-job-state={panel.status} aria-label={copy.sections.jobs}>
     <header className="resources-panel-head">
@@ -189,6 +228,12 @@ function JobDetail({panel, onClose}: {panel: JobPanel; onClose: () => void}) {
       <Field label={copy.job.admission}><Count value={detail.receipt.admission?.sequence ?? null} /></Field>
       <Field label={copy.job.admittedAt}><Timestamp value={detail.receipt.admission?.admitted_at} /></Field>
     </dl>}
+    <CorrelationLinks
+      client={correlationClient}
+      request={{tool: "haepari", kind: "job", record_id: panel.id, active_tool: "haepari"}}
+      enabled={Boolean(correlationClient && panel.status === "ready" && detail)}
+      navigate={navigate}
+    />
     {(panel.status === "ready" || panel.status === "loading") && <>
       <h4>{copy.job.events}</h4>
       <EventList log={panel.log} />
@@ -244,18 +289,21 @@ function JobRows({section, all, selected, mapping, onSelect, panel, wide}: {
 
 export type ResourcesObservationProps = {
   area: AreaState; state: ResourcesState; mapping: WorkspaceRefs | undefined; attribution: (lock: LockRequest) => Attribution;
+  correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  targetLockId?: string | undefined;
   toolsError?: ObservedErrorMetadata | undefined;
   wide: boolean; onRefresh: () => void; onSelect: (job: string | undefined) => void; onMore: (name: SectionName) => void;
   onToggleAll: () => void;
 };
 
 /** The Resources area for one state; every tool string is plain text. */
-export function ResourcesObservation({area, state, mapping, attribution, toolsError, wide, onRefresh, onSelect, onMore, onToggleAll}: ResourcesObservationProps) {
+export function ResourcesObservation({area, state, mapping, attribution, correlationClient, navigate, targetLockId, toolsError, wide, onRefresh, onSelect, onMore, onToggleAll}: ResourcesObservationProps) {
   const stopped = area === "loading" || area === "disabled" || area === "unregistered" || area === "absent" || area === "remoteHidden" ||
     area === "denied" || area === "incompatible";
   const stale = state.connection !== "live";
   const {resources, locks, jobs} = state.sections;
-  const panel = state.job && <JobDetail panel={state.job} onClose={() => onSelect(undefined)} />;
+  const panel = state.job && <JobDetail panel={state.job} onClose={() => onSelect(undefined)} correlationClient={correlationClient} navigate={navigate} />;
   return <section className="gul-area gul-card resources-area" data-resources-state={area} data-resources-layout={wide ? "wide" : "narrow"}>
     <PageHeader
       kicker="Gul v0.2"
@@ -277,7 +325,8 @@ export function ResourcesObservation({area, state, mapping, attribution, toolsEr
       </div>
       <div className="resources-column">
         <SectionShell name="locks" section={locks} stale={stale} onMore={onMore}>
-          <LockRows rows={locks.rows} mapping={mapping} attribution={attribution} />
+          <LockRows rows={locks.rows} mapping={mapping} attribution={attribution}
+            correlationClient={correlationClient} navigate={navigate} targetLockId={targetLockId} />
         </SectionShell>
         <SectionShell name="jobs" section={jobs} stale={stale} onMore={onMore}>
           <button type="button" aria-pressed={state.all} onClick={onToggleAll}>{state.all ? copy.activeJobs : copy.allJobs}</button>
@@ -289,11 +338,14 @@ export function ResourcesObservation({area, state, mapping, attribution, toolsEr
   </section>;
 }
 
-export function ResourcesView({clients}: {clients: ReadClients}) {
+export function ResourcesView({clients, target, navigate}: {
+  clients: ReadClients; target?: CockpitDeepLink | undefined; navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
   const resources = clients.resources!, queue = clients.cockpitQueue!;
   const tools = useToolHealth(clients, "haepari", undefined, {manual: true});
   const health = toolHealthState(tools, "haepari");
   const [state, setState] = useState<ResourcesState>(initialResources);
+  const appliedJobRef = useRef("");
   const lastHealth = useRef(Number.NEGATIVE_INFINITY);
   const {refetch} = tools;
   const checkHealth = useCallback((force = false) => {
@@ -328,6 +380,13 @@ export function ResourcesView({clients}: {clients: ReadClients}) {
   }, [docFocus]);
   const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
   useEffect(() => { watch.current!.setHealth(health, generation); }, [health, generation]);
+  // Amendment 4: gate deep-link job selection on usable health to preserve stop-state zero-Invoke invariant.
+  useEffect(() => {
+    if (!target?.job || health !== "usable") return;
+    if (appliedJobRef.current === target.job) return;
+    appliedJobRef.current = target.job;
+    watch.current!.select(target.job);
+  }, [target?.job, health]);
 
   const repoRefs = useMemo(() => {
     const refs = new Set<string>();
@@ -363,7 +422,8 @@ export function ResourcesView({clients}: {clients: ReadClients}) {
     void refetchRefs();
     watch.current!.refresh();
   }, [checkHealth, refetchRefs]);
-  return <ResourcesObservation area={area} state={state} mapping={mapping} attribution={lock => join.current!.attribution(lock)} toolsError={toolsError} wide={wide}
+  return <ResourcesObservation area={area} state={state} mapping={mapping} attribution={lock => join.current!.attribution(lock)}
+    correlationClient={clients.correlation} navigate={navigate} targetLockId={target?.lock} toolsError={toolsError} wide={wide}
     onRefresh={refresh} onSelect={job => watch.current!.select(job)} onMore={name => void watch.current!.more(name)}
     onToggleAll={() => watch.current!.toggleAll()} />;
 }

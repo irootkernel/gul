@@ -1,13 +1,16 @@
-import {useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from "react";
+import {useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent} from "react";
 import {AuthFailure} from "./auth-client";
 import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
+import {CorrelationLinks} from "./components/correlation-links";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {PageHeader} from "./components/page-header";
+import type {CorrelationClient} from "./correlation-client";
 import {useDocumentFocus} from "./hooks/use-document-focus";
 import {useWideLayout} from "./hooks/use-wide-layout";
 import {handoffsCopy as copy, ko} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import type {ReadClients} from "./read-clients";
+import type {CockpitDeepLink} from "./read-router";
 import {SafeMarkdown} from "./safe-markdown";
 import {toolHealthState, useToolHealth, useUnavailableToolRecovery, type ToolHealthState} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
@@ -160,6 +163,8 @@ function reviewNoteErrorText(failure?: HandoffFailureKind): string {
 export type HandoffsObservationProps = {
   area: HandoffsAreaState;
   state: HandoffsState;
+  correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
   toolsError?: ObservedErrorMetadata | undefined;
   wide: boolean;
   onRefresh: () => void;
@@ -242,6 +247,8 @@ function HandoffDetailPane({
   liveRow,
   projects,
   wide,
+  correlationClient,
+  navigate,
   onClose,
   onRefreshDetail,
   bodyState,
@@ -271,6 +278,8 @@ function HandoffDetailPane({
   liveRow?: Handoff | undefined;
   projects: readonly SorageProjectRow[];
   wide: boolean;
+  correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
   onClose: () => void;
   onRefreshDetail: () => void;
   bodyState?: InlineBodyState | undefined;
@@ -419,6 +428,13 @@ function HandoffDetailPane({
           {handoff.deletedAt && <><dt>{copy.detail.deletedAt}</dt><dd><Timestamp value={handoff.deletedAt} /></dd></>}
         </dl>
       </section>
+
+      <CorrelationLinks
+        client={correlationClient}
+        request={{tool: "sorage", kind: "handoff", record_id: handoff.id, active_tool: "sorage"}}
+        enabled={Boolean(correlationClient && detail.status === "ready" && handoff)}
+        navigate={navigate}
+      />
 
       <section className="handoffs-section" aria-label={copy.actions.heading}>
         <h4>{copy.actions.heading}</h4>
@@ -757,6 +773,8 @@ export function HandoffsObservation(props: HandoffsObservationProps) {
               liveRow={state.list.rows.find(row => row.id === state.detail!.id)}
               projects={state.projects}
               wide={wide}
+              correlationClient={props.correlationClient}
+              navigate={props.navigate}
               onClose={() => {
                 restoreFocusId.current = state.detail?.id;
                 props.onSelect(undefined);
@@ -799,6 +817,8 @@ export function HandoffsView({
   sharedHealth,
   sharedToolsError,
   sharedCheckHealth,
+  targetHandoffId,
+  navigate,
 }: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
@@ -806,6 +826,8 @@ export function HandoffsView({
   sharedHealth?: ToolHealthState | undefined;
   sharedToolsError?: ObservedErrorMetadata | undefined;
   sharedCheckHealth?: ((force?: boolean) => void) | undefined;
+  targetHandoffId?: string | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
   const client = clients.handoffs!;
   const queue = clients.cockpitQueue!;
@@ -882,6 +904,15 @@ export function HandoffsView({
     if (sharedWatch) return;
     ownWatch.current!.setHealth(health, generation);
   }, [health, generation, sharedWatch]);
+
+  // Amendment 4: gate deep-link handoff selection on usable health to preserve stop-state zero-Invoke invariant.
+  const appliedHandoffRef = useRef("");
+  useEffect(() => {
+    if (!targetHandoffId || health !== "usable") return;
+    if (appliedHandoffRef.current === targetHandoffId) return;
+    appliedHandoffRef.current = targetHandoffId;
+    watch.current!.select(targetHandoffId);
+  }, [targetHandoffId, health]);
 
   const [bodyState, setBodyState] = useState<InlineBodyState>();
   const [bodyBusy, setBodyBusy] = useState(false);
@@ -1231,6 +1262,8 @@ export function HandoffsView({
   return <HandoffsObservation
     area={area}
     state={state}
+    correlationClient={clients.correlation}
+    navigate={navigate}
     toolsError={toolsError}
     wide={wide}
     onRefresh={handleRefresh}
@@ -1318,10 +1351,16 @@ function SorageWatchedArea({
   subview,
   clients,
   saveBlob,
+  targetHandoffId,
+  targetChannelId,
+  navigate,
 }: {
   subview: "handoffs" | "channels";
   clients: ReadClients;
   saveBlob?: ((bytes: Uint8Array, filename: string) => void) | undefined;
+  targetHandoffId?: string | undefined;
+  targetChannelId?: string | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
   const health = toolHealthState(tools, "sorage");
@@ -1390,6 +1429,8 @@ function SorageWatchedArea({
       sharedHealth={health}
       sharedToolsError={toolsError}
       sharedCheckHealth={checkHealth}
+      targetHandoffId={targetHandoffId}
+      navigate={navigate}
       {...(saveBlob ? {saveBlob} : {})}
     />;
   }
@@ -1405,16 +1446,30 @@ function SorageWatchedArea({
     sharedHealth={health}
     sharedToolsError={toolsError}
     sharedCheckHealth={checkHealth}
+    targetChannelId={targetChannelId}
   />;
 }
 
-export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs", recovery}: {
+export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs", recovery, target, navigate}: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
   initialSubview?: HandoffsMemosSubview;
   recovery?: MemoRecoveryController;
+  target?: CockpitDeepLink | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }) {
-  const [subview, setSubview] = useState<HandoffsMemosSubview>(initialSubview);
+  const [subview, setSubview] = useState<HandoffsMemosSubview>(target?.subview ?? initialSubview);
+  const targetToken = `${target?.subview ?? ""}|${target?.handoff ?? ""}|${target?.memo ?? ""}|${target?.channel ?? ""}`;
+  const lastTargetTokenRef = useRef(targetToken);
+  // Amendment 4: sync subview on intra-area deep-link changes without remounting.
+  useEffect(() => {
+    if (lastTargetTokenRef.current === targetToken) return;
+    lastTargetTokenRef.current = targetToken;
+    if (target?.subview) setSubview(target.subview);
+    else if (target?.channel) setSubview("channels");
+    else if (target?.memo) setSubview("memos");
+    else if (target?.handoff) setSubview("handoffs");
+  }, [targetToken, target?.subview, target?.handoff, target?.memo, target?.channel]);
   const recoveryRef = useRef<MemoRecoveryController | undefined>(recovery);
   recoveryRef.current ??= new MemoRecoveryController();
   const activeRecovery = recovery ?? recoveryRef.current;
@@ -1477,12 +1532,13 @@ export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs
     <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} className="cockpit-subpanel">
       {subview === "memos"
         ? clients.memos
-          ? <MemosView clients={clients} recovery={activeRecovery} />
+          ? <MemosView clients={clients} recovery={activeRecovery} targetMemoId={target?.memo} navigate={navigate} />
           : <section className="gul-empty-card cockpit-empty-card" data-memos-unavailable="true">
             <h2>{copy.tabs.memos}</h2>
             <p>{copy.state.unavailable}</p>
           </section>
-        : <SorageWatchedArea subview={subview} clients={clients} saveBlob={saveBlob} />}
+        : <SorageWatchedArea subview={subview} clients={clients} saveBlob={saveBlob}
+            targetHandoffId={target?.handoff} targetChannelId={target?.channel} navigate={navigate} />}
     </div>
   </section>;
 }

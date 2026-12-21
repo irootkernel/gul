@@ -1,8 +1,10 @@
 import {useCallback, useEffect, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ErrorCard, extractConnectErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
+import {CorrelationLinks} from "./components/correlation-links";
 import {PageHeader} from "./components/page-header";
-import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
+import {isStrictPublicContextRef} from "./correlation-client";
+import {correlationCopy, libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
 import {UnifiedLibraryCatalog, type CatalogFilters} from "./library/catalog";
 import {createHaeryongClient, createPositionSaver, readLibraryBootstrap, resumeLibrarySelection, LibraryReadError, type ConsoleClient} from "./library/client";
 import {DraftReaderView, ensurePendingHistorySync, syncPendingHistoryState} from "./library/draft-reader";
@@ -10,7 +12,7 @@ import {LibraryJobs} from "./library/jobs";
 import {LibraryPanels, useLibraryPanel} from "./library/panels";
 import {PublishedReaderView} from "./library/published-reader";
 import {LibrarySearch} from "./library/search";
-import type {LibraryFeatures, LibraryProject, LibraryVersion} from "./library/types";
+import type {LibraryDocument, LibraryFeatures, LibraryProject, LibraryVersion} from "./library/types";
 import {createLibraryTransport, type LibraryRequest} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {
@@ -26,6 +28,7 @@ function catalogFiltersFromLocation(routeUrl: string): CatalogFilters {
   const qs = new URLSearchParams(routeUrl.split("?")[1] ?? "");
   const rawStatus = qs.get("status");
   const status: LibraryCatalogStatus = rawStatus === "unpublished" || rawStatus === "all" ? rawStatus : "published";
+  const rawContextRef = qs.get("context_ref") ?? "";
   return {
     status,
     project_id: qs.get("project_id") ?? "",
@@ -33,7 +36,14 @@ function catalogFiltersFromLocation(routeUrl: string): CatalogFilters {
     review: qs.get("review") ?? "",
     revisit: qs.get("revisit") ?? "",
     document_purpose: qs.get("document_purpose") ?? "",
+    context_ref: rawContextRef && isStrictPublicContextRef(rawContextRef) ? rawContextRef : "",
   };
+}
+
+function maintenanceContextRefFromLocation(routeUrl: string): string {
+  const qs = new URLSearchParams(routeUrl.split("?")[1] ?? "");
+  const raw = qs.get("context_ref") ?? "";
+  return raw && isStrictPublicContextRef(raw) ? raw : "";
 }
 
 function catalogSubpathFromFilters(filters: CatalogFilters) {
@@ -44,11 +54,12 @@ function catalogSubpathFromFilters(filters: CatalogFilters) {
   if (filters.review) qs.set("review", filters.review);
   if (filters.revisit) qs.set("revisit", filters.revisit);
   if (filters.document_purpose) qs.set("document_purpose", filters.document_purpose);
+  if (filters.context_ref && isStrictPublicContextRef(filters.context_ref)) qs.set("context_ref", filters.context_ref);
   return qs.size ? "?" + qs.toString() : "";
 }
 
-export function LibraryFrame({clients, request, workspace, navigate, libraryUnavailable, desktop}: {
-  clients: ReadClients; request: LibraryRequest; workspace?: string | undefined; navigate: Navigate; libraryUnavailable: boolean; desktop?: boolean;
+export function LibraryFrame({clients, request, workspace, locationKey, navigate, libraryUnavailable, desktop}: {
+  clients: ReadClients; request: LibraryRequest; workspace?: string | undefined; locationKey?: string | undefined; navigate: Navigate; libraryUnavailable: boolean; desktop?: boolean;
 }) {
   const tools = useToolHealth(clients, "haeryong", workspace);
   const health = tools.data?.tools.find(tool => tool.toolId === "haeryong")?.health;
@@ -89,6 +100,7 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
           key={bootstrap.data.library_id + ":" + bootstrap.data.runtime_generation + ":" + (workspace ?? "")}
           request={request}
           workspace={workspace ?? ""}
+          locationKey={locationKey}
           clients={clients}
           features={bootstrap.data.features}
           navigate={navigate}
@@ -104,13 +116,15 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
   </section>;
 }
 
-function GulNativeLibrary({request, workspace, features, navigate, desktop, reset, clients}: {
-  request: LibraryRequest; workspace: string; features: LibraryFeatures; navigate: Navigate; desktop: boolean; reset(): void; clients: ReadClients;
+function GulNativeLibrary({request, workspace, locationKey, features, navigate, desktop, reset, clients}: {
+  request: LibraryRequest; workspace: string; locationKey?: string | undefined; features: LibraryFeatures; navigate: Navigate; desktop: boolean; reset(): void; clients: ReadClients;
 }) {
   const [client, setClient] = useState<ConsoleClient>();
   const [route, setRoute] = useState<ReturnType<typeof libraryConsoleRoute>>();
   const [projects, setProjects] = useState<LibraryProject[]>();
   const [docVersions, setDocVersions] = useState<{documentId: string; items: LibraryVersion[]}>();
+  const [docDetail, setDocDetail] = useState<LibraryDocument>();
+  const [versionResolveError, setVersionResolveError] = useState<{versionId: string; message: string; meta?: ObservedErrorMetadata}>();
   const refresh = useRef(new Set<(type: string) => Promise<void>>());
   const resetRef = useRef(reset);
   resetRef.current = reset;
@@ -237,6 +251,16 @@ function GulNativeLibrary({request, workspace, features, navigate, desktop, rese
   const section = route ? libraryConsoleSection(route, base) : "catalog";
   const pathParts = (route?.url.split("?")[0] ?? "").slice(base.length).split("/");
   const versionsDocId = section === "versions" ? pathParts[2] : undefined;
+  const resolveVersionId = section === "version-resolve" ? route?.versionResolve?.versionId : undefined;
+
+  // Amendment 2: sync internal Library route when same-workspace SPA navigate() updates location.
+  useEffect(() => {
+    if (locationKey === undefined) return;
+    const next = libraryConsoleRoute(location);
+    if (next && next.scope === workspace) {
+      setRoute(previous => previous?.url === next.url ? previous : next);
+    }
+  }, [locationKey, workspace]);
 
   useEffect(() => {
     if (!client || section !== "projects") return;
@@ -245,16 +269,51 @@ function GulNativeLibrary({request, workspace, features, navigate, desktop, rese
     return () => { active = false; };
   }, [client, section]);
 
+  // Amendment 3: also fetch documentDetail on cold /documents/<id>/versions deep-links
+  // so host passive indexing completes before CorrelationLinks queries.
   useEffect(() => {
     if (!client || section !== "versions" || !versionsDocId) return;
     let active = true;
-    void client.documentVersions(versionsDocId).then(res => {
-      if (active) setDocVersions({documentId: versionsDocId, items: res.items});
-    }).catch(() => {});
+    setDocDetail(prev => prev?.document_id === versionsDocId ? prev : undefined);
+    void Promise.allSettled([
+      client.documentVersions(versionsDocId),
+      client.documentDetail(versionsDocId),
+    ]).then(([versRes, detailRes]) => {
+      if (!active) return;
+      if (versRes.status === "fulfilled") setDocVersions({documentId: versionsDocId, items: versRes.value.items});
+      if (detailRes.status === "fulfilled") setDocDetail(detailRes.value);
+    });
     return () => { active = false; };
   }, [client, section, versionsDocId]);
 
-  const filters = catalogFiltersFromLocation(route?.url ?? base);
+  // Amendment 3: resolve /versions/<uuid> deep-links to /reader?document_id=...&version_id=...
+  // without mounting Catalog/Panels/Jobs.
+  useEffect(() => {
+    if (!client || section !== "version-resolve" || !resolveVersionId) return;
+    let active = true;
+    setVersionResolveError(undefined);
+    void client.versionDetail(resolveVersionId).then(version => {
+      if (!active) return;
+      if (version.document_id && version.version_id) {
+        const qs = new URLSearchParams({document_id: version.document_id, version_id: version.version_id});
+        replacePath(`/reader?${qs}`);
+      } else {
+        setVersionResolveError({versionId: resolveVersionId, message: correlationCopy.libraryFilter.versionResolveFailed});
+      }
+    }).catch(err => {
+      if (!active) return;
+      setVersionResolveError({
+        versionId: resolveVersionId,
+        message: correlationCopy.libraryFilter.versionResolveFailed,
+        ...(err instanceof LibraryReadError && err.metadata ? {meta: err.metadata} : {}),
+      });
+    });
+    return () => { active = false; };
+  }, [client, section, resolveVersionId, replacePath]);
+
+  const filters = section === "catalog" ? catalogFiltersFromLocation(route?.url ?? base) : catalogFiltersFromLocation(base);
+  const maintenanceContextRef = section === "maintenance" ? maintenanceContextRefFromLocation(route?.url ?? base) : "";
+  const maintenanceJobId = section === "maintenance" ? route?.job?.jobId : undefined;
   const triggerRefresh = useCallback(() => {
     void Promise.all([...refresh.current].map(work => work("library.invalidated")));
   }, []);
@@ -312,9 +371,29 @@ function GulNativeLibrary({request, workspace, features, navigate, desktop, rese
         ))}</ul>}
     </section>}
 
+    {client && section === "version-resolve" && resolveVersionId && <section aria-label={correlationCopy.libraryFilter.versionResolving} data-library-version-resolve={resolveVersionId}>
+      <button type="button" onClick={() => openPath("")}>목록으로</button>
+      {versionResolveError?.versionId === resolveVersionId
+        ? <ErrorCard message={versionResolveError.message} error={versionResolveError.meta} />
+        : <p role="status">{correlationCopy.libraryFilter.versionResolving}</p>}
+    </section>}
+
     {client && section === "versions" && versionsDocId && <section aria-label="문서 버전 목록">
       <button type="button" onClick={() => openPath("")}>목록으로</button>
-      <h2>버전 목록</h2>
+      <h2>{docDetail?.document_id === versionsDocId && docDetail.title ? `${docDetail.title} · 버전 목록` : "버전 목록"}</h2>
+      <CorrelationLinks
+        client={clients.correlation}
+        request={{
+          tool: "haeryong",
+          kind: "document",
+          record_id: versionsDocId,
+          ...(workspace ? {workspace_id: workspace} : {}),
+          active_tool: "haeryong",
+        }}
+        enabled={Boolean(docDetail && docDetail.document_id === versionsDocId)}
+        navigate={navigate}
+        currentLibraryWorkspace={workspace}
+      />
       {docVersions?.documentId !== versionsDocId ? <p role="status">버전 목록을 불러오는 중입니다.</p> :
         <ul>{docVersions.items.map(ver => (
           <li key={ver.version_id}>
@@ -346,6 +425,7 @@ function GulNativeLibrary({request, workspace, features, navigate, desktop, rese
         deleteNote={panels.panel?.caps.note_delete ? panels.deleteNote : undefined}
         clearNote={panels.clearNote}
         stepUp={clients.stepUp}
+        correlationClient={clients.correlation}
         navigate={navigate}
         onOpenPath={openPath}
         onReplacePath={replacePath}
@@ -369,6 +449,7 @@ function GulNativeLibrary({request, workspace, features, navigate, desktop, rese
         draftId={route.draft.draftId}
         page={route.draft.page ?? undefined}
         desktop={desktop}
+        correlationClient={clients.correlation}
         navigate={navigate}
         onOpenPath={openPath}
         onReplacePath={replacePath}
@@ -392,7 +473,24 @@ function GulNativeLibrary({request, workspace, features, navigate, desktop, rese
         }} />
     )}
 
-    {client && (section === "maintenance" || section === "catalog") && <LibraryJobs client={client} register={register} />}
+    {client && (section === "maintenance" || section === "catalog") && <LibraryJobs
+      client={client}
+      register={register}
+      features={features}
+      workspace={workspace}
+      correlationClient={clients.correlation}
+      navigate={navigate}
+      contextRef={section === "maintenance" ? maintenanceContextRef : ""}
+      onContextRefChange={section === "maintenance" ? (nextRef => {
+        const qs = nextRef ? "?" + new URLSearchParams({context_ref: nextRef}) : "";
+        openPath("/maintenance" + qs);
+      }) : undefined}
+      selectedJobId={maintenanceJobId}
+      onSelectJob={jobId => {
+        const qs = section === "maintenance" && maintenanceContextRef ? "?" + new URLSearchParams({context_ref: maintenanceContextRef}) : "";
+        openPath(jobId ? `/maintenance/jobs/${jobId}${qs}` : `/maintenance${qs}`);
+      }}
+    />}
   </>;
 }
 

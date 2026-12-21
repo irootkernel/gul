@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState, type MouseEvent} from "react";
 import {ErrorCard, type ObservedErrorMetadata} from "../components/error-card";
-import {libraryCopy, libraryConsoleCopy as copy} from "../i18n/ko";
+import {CorrelationLinks} from "../components/correlation-links";
+import type {CorrelationClient} from "../correlation-client";
+import {correlationCopy, libraryCopy, libraryConsoleCopy as copy} from "../i18n/ko";
 import {LibraryReadError, type ConsoleClient} from "./client";
 import type {ConsoleCAS, LibraryDocument, LibraryDraft, LibraryFeatures, LibraryFile, LibraryReferenceItem, LibraryReviewValue, LibraryRevisitValue, LibraryVersion} from "./types";
 import {LibraryNotes, type LibraryRefresh} from "./notes";
@@ -37,7 +39,7 @@ export async function findActiveDraftForDocument(
 
 export function PublishedReaderView({
   request, client, workspace, base, documentId, versionId, page, query, fragment, region, resume,
-  features, desktop, panel, note, deleteNote, clearNote, stepUp, navigate, onOpenPath, onReplacePath, register, onChanged, readerControls,
+  features, desktop, panel, note, deleteNote, clearNote, stepUp, correlationClient, navigate, onOpenPath, onReplacePath, register, onChanged, readerControls,
 }: {
   request: LibraryRequest;
   client: ConsoleClient;
@@ -57,6 +59,7 @@ export function PublishedReaderView({
   deleteNote: ((id: string) => void) | undefined;
   clearNote?: (() => void) | undefined;
   stepUp: ReadClients["stepUp"] | undefined;
+  correlationClient?: CorrelationClient | undefined;
   navigate: (event: MouseEvent<HTMLAnchorElement>) => void;
   onOpenPath: (subpath: string) => void;
   onReplacePath?: (subpath: string) => void;
@@ -77,6 +80,7 @@ export function PublishedReaderView({
   const [reviewState, setReviewState] = useState<ConsoleCAS<LibraryReviewValue>>();
   const [revisitState, setRevisitState] = useState<ConsoleCAS<LibraryRevisitValue>>();
   const [drawer, setDrawer] = useState<DrawerKind>();
+  const [docLinksOpen, setDocLinksOpen] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [blob, setBlob] = useState<{url: string; name: string}>();
   const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata} | undefined>();
@@ -493,6 +497,20 @@ export function PublishedReaderView({
 
     {error && <ErrorCard message={error.message} error={error.meta} />}
 
+    <CorrelationLinks
+      client={correlationClient}
+      request={{
+        tool: "haeryong",
+        kind: "version",
+        record_id: versionId,
+        ...(workspace ? {workspace_id: workspace} : {}),
+        active_tool: "haeryong",
+      }}
+      enabled={Boolean(version)}
+      navigate={navigate}
+      currentLibraryWorkspace={workspace}
+    />
+
     {drawer && <section className="library-reader-drawer" aria-label="리더 보조 패널">
       <div className="library-reader-bar">
         <strong>{drawer}</strong>
@@ -530,6 +548,26 @@ export function PublishedReaderView({
       {drawer === "context" && <div>
         <p>문서 ID: {documentId} · 버전 ID: {versionId}</p>
         {doc?.project_name_snapshot && <p>프로젝트: {doc.project_name_snapshot}</p>}
+        {correlationClient && doc && (
+          <details className="gul-corr-details" open={docLinksOpen} onToggle={e => setDocLinksOpen(e.currentTarget.open)}>
+            <summary>{correlationCopy.libraryFilter.documentLinks}</summary>
+            <CorrelationLinks
+              client={correlationClient}
+              request={{
+                tool: "haeryong",
+                kind: "document",
+                record_id: documentId,
+                ...(workspace ? {workspace_id: workspace} : {}),
+                active_tool: "haeryong",
+              }}
+              enabled={docLinksOpen}
+              navigate={navigate}
+              currentLibraryWorkspace={workspace}
+              compact
+              emptyBehavior="show"
+            />
+          </details>
+        )}
         {versions.length > 0 && <div>
           <strong>버전 목록</strong>
           <ul>{versions.map(v => <li key={v.version_id}>

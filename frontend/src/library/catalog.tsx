@@ -1,6 +1,7 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useRef, useState, type FormEvent} from "react";
 import {ErrorCard, type ObservedErrorMetadata} from "../components/error-card";
-import {libraryConsoleCopy as copy} from "../i18n/ko";
+import {isStrictPublicContextRef} from "../correlation-client";
+import {correlationCopy, libraryConsoleCopy as copy} from "../i18n/ko";
 import {LibraryReadError, type ConsoleClient} from "./client";
 import type {LibraryDocument, LibraryDraft, LibraryFeatures, LibraryProject} from "./types";
 import type {LibraryCatalogStatus} from "../read-router";
@@ -17,6 +18,7 @@ export type CatalogFilters = {
   review: string;
   revisit: string;
   document_purpose: string;
+  context_ref?: string;
 };
 
 export function mergeCatalogEntries(
@@ -92,11 +94,18 @@ export function UnifiedLibraryCatalog({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<{message: string; meta?: ObservedErrorMetadata} | undefined>();
+  const [contextRefInput, setContextRefInput] = useState(filters.context_ref ?? "");
+  const [contextRefInvalid, setContextRefInvalid] = useState(false);
   const seq = useRef(0);
   const inFlight = useRef<Promise<void>>(undefined);
   const trailing = useRef(false);
   const lastLoadedAt = useRef(0);
   const debounceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    setContextRefInput(filters.context_ref ?? "");
+    setContextRefInvalid(false);
+  }, [filters.context_ref]);
 
   async function runLoad(append = false, curDoc?: string | null, curDraft?: string | null) {
     const ticket = ++seq.current;
@@ -104,15 +113,19 @@ export function UnifiedLibraryCatalog({
     else setLoading(true);
     setError(undefined);
     try {
+      const activeContextRef = features.context_refs === true && filters.context_ref && isStrictPublicContextRef(filters.context_ref)
+        ? filters.context_ref
+        : "";
       const wantDocs = filters.status !== "unpublished";
       const wantDrafts = (features.drafts !== false) && filters.status !== "published" &&
-        !filters.revisit && !filters.review && !filters.lifecycle;
+        !filters.revisit && !filters.review && !filters.lifecycle && !activeContextRef;
       const docQuery: Record<string, string> = {};
       if (filters.project_id) docQuery.project_id = filters.project_id;
       if (filters.lifecycle) docQuery.lifecycle = filters.lifecycle;
       if (filters.review) docQuery.review = filters.review;
       if (filters.revisit) docQuery.revisit = filters.revisit;
       if (filters.document_purpose) docQuery.document_purpose = filters.document_purpose;
+      if (activeContextRef) docQuery.context_ref = activeContextRef;
       if (append && curDoc) docQuery.cursor = curDoc;
 
       const draftQuery: Record<string, string> = {};
@@ -218,9 +231,26 @@ export function UnifiedLibraryCatalog({
     };
   }, [
     client,
-    filters.status, filters.project_id, filters.lifecycle, filters.review, filters.revisit, filters.document_purpose,
-    features.drafts, register,
+    filters.status, filters.project_id, filters.lifecycle, filters.review, filters.revisit, filters.document_purpose, filters.context_ref,
+    features.drafts, features.context_refs, register,
   ]);
+
+  const showContextRefFilter = features.context_refs === true;
+  function applyContextRefFilter(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = contextRefInput.trim();
+    if (!trimmed) {
+      setContextRefInvalid(false);
+      if (filters.context_ref) onFiltersChange({...filters, context_ref: ""});
+      return;
+    }
+    if (!isStrictPublicContextRef(trimmed)) {
+      setContextRefInvalid(true);
+      return;
+    }
+    setContextRefInvalid(false);
+    onFiltersChange({...filters, context_ref: trimmed});
+  }
 
   const entries = mergeCatalogEntries(filters.status, docs, drafts);
   const projectMap = new Map(projects.map(p => [p.project_id, p.name]));
@@ -291,6 +321,38 @@ export function UnifiedLibraryCatalog({
         </label>
       )}
     </div>
+
+    {showContextRefFilter && <form className="gul-corr-filter" onSubmit={applyContextRefFilter} data-library-context-filter="documents">
+      <label className="read-field">
+        <span>{correlationCopy.libraryFilter.label}</span>
+        <input
+          type="text"
+          value={contextRefInput}
+          placeholder={correlationCopy.libraryFilter.placeholder}
+          aria-invalid={contextRefInvalid || undefined}
+          onChange={e => { setContextRefInput(e.target.value); setContextRefInvalid(false); }}
+        />
+      </label>
+      <button type="submit">{correlationCopy.libraryFilter.apply}</button>
+      {(contextRefInput !== "" || Boolean(filters.context_ref)) && (
+        <button type="button" onClick={() => {
+          setContextRefInput("");
+          setContextRefInvalid(false);
+          if (filters.context_ref) onFiltersChange({...filters, context_ref: ""});
+        }}>
+          {correlationCopy.libraryFilter.clear}
+        </button>
+      )}
+      {contextRefInvalid && <p className="gul-corr-filter-error" role="status" data-context-filter-error="true">
+        {correlationCopy.libraryFilter.invalid}
+      </p>}
+    </form>}
+
+    {features.context_refs === true && Boolean(filters.context_ref) && filters.status !== "published" && (
+      <p className="gul-corr-note" role="status" data-library-drafts-hidden="true">
+        {correlationCopy.libraryFilter.draftsHidden}
+      </p>
+    )}
 
     {error && <ErrorCard message={error.message} error={error.meta} />}
     {loading && <p role="status">라이브러리 목록을 불러오는 중입니다.</p>}

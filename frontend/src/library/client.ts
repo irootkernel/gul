@@ -2,7 +2,7 @@ import {consoleFragment, consolePage, consolePageQuery, type LibraryLocation, ty
 import type {LibraryRequest} from "../platform/library-transport";
 import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
 import type {
-  ConsoleCAS, ConsolePage, ConsolePosition, LibraryDocument, LibraryDraft, LibraryDraftHistoryItem,
+  ConsoleCAS, ConsoleJob, ConsolePage, ConsolePosition, LibraryDocument, LibraryDraft, LibraryDraftHistoryItem,
   LibraryFeatures, LibraryFile, LibraryProject, LibraryReferenceItem, LibraryReviewValue, LibraryRevisitValue, LibraryVersion,
 } from "./types";
 import {scrollPosition, type LibraryViewerChannel, type ScrollPosition} from "../library-viewer";
@@ -74,6 +74,11 @@ export function createHaeryongClient(request: LibraryRequest, workspace = "", si
       const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== ""));
       return read<ConsolePage<LibraryDocument>>("/documents" + (qs.size ? "?" + qs : ""));
     },
+    jobs: (query: Record<string, string> = {}) => {
+      const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== ""));
+      return read<ConsolePage<ConsoleJob>>("/jobs" + (qs.size ? "?" + qs : ""));
+    },
+    jobDetail: (jobId: string) => read<ConsoleJob>("/jobs/" + encodeURIComponent(jobId)),
     documentDetail: (documentId: string) => read<LibraryDocument>("/documents/" + encodeURIComponent(documentId)),
     documentVersions: (documentId: string, cursor?: string | null) =>
       read<ConsolePage<LibraryVersion>>("/documents/" + encodeURIComponent(documentId) + "/versions" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),

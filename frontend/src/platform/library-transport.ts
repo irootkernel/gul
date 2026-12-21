@@ -115,9 +115,20 @@ export type SorageWatch = {tool: "sorage"; focus: CockpitFocus};
 export type SorageDownload = {tool: "sorage"; operation: "handoff.content"; arguments: {params: {id: string}; headers?: {Range?: string; "If-Range"?: string}}};
 type HaepariWatch = {tool: "haepari"; job?: string; focus: CockpitFocus};
 type MulgaeWatch = {tool: "mulgae"; workspace: string; review?: string; focus: CockpitFocus; worktree_ref?: never; after?: never};
+export type CorrelationRequestInput = {
+  workspace_id?: string;
+  worktree_ref?: string;
+  active_tool?: string;
+  target_ref?: string;
+  tool?: string;
+  kind?: string;
+  record_id?: string;
+  is_anchor?: boolean;
+};
 export type CockpitInputs = {
   ListWorktrees: PodwayWorkspace | GaoriWorkspace | SanhoWorkspace;
   ListWorkspaceRefs: Record<string, never>;
+  GetCorrelationLinks: CorrelationRequestInput;
   Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke | SanhoInvoke | UsageInvoke | HaepariInvoke | MulgaeInvoke | SorageInvoke;
   Watch: ((PodwayWorkspace | GaoriWorkspace | SanhoWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus}) | HaepariWatch | MulgaeWatch | SorageWatch;
   Focus: {subscription: string; focus: CockpitFocus};
@@ -130,6 +141,10 @@ export function requestCockpit<K extends keyof CockpitInputs>(operation: K, inpu
     method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
     headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(input), signal,
   });
+}
+
+export function requestCorrelation(request: CockpitRequest, input: CorrelationRequestInput, signal: AbortSignal) {
+  return request("GetCorrelationLinks", input, signal);
 }
 
 export const object = (value: unknown): Record<string, unknown> | undefined =>

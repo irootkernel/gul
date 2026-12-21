@@ -24,7 +24,7 @@ export interface HostTransport {
   identity(options: {passive: boolean}): Promise<HostIdentity | null>;
 }
 
-export type LibraryFeatures = Partial<Record<"search" | "annotations" | "drafts" | "review" | "revisit" | "lifecycle" | "purge" | "ai", boolean>>;
+export type LibraryFeatures = Partial<Record<"search" | "annotations" | "drafts" | "review" | "revisit" | "lifecycle" | "purge" | "ai" | "context_refs", boolean>>;
 
 export type ConsolePage<T> = {items: T[]; next_cursor: string | null};
 export type ConsolePosition = {page_path: string | null; page_query: string; page_fragment: string; opened: boolean};
@@ -32,7 +32,7 @@ export type ConsoleCAS<T> = {value: T} & (
   {exists: true; etag: string; revision: number | string} |
   {exists: false; etag: null; revision: null; required_precondition: "if_none_match_star"}
 );
-export type ConsoleJob = {job_id: string; kind: string; state: string; cancel_requested?: boolean; created_at?: string; updated_at?: string};
+export type ConsoleJob = {job_id: string; kind: string; state: string; cancel_requested?: boolean; created_at?: string; updated_at?: string; context_refs?: string[]};
 export type ConsoleNote = {
   annotation_id: string; document_id: string; body: string | null; selected_text: string | null;
   anchor?: {version_id: string};
@@ -64,6 +64,7 @@ export type LibraryDocument = {
   updated_since_review?: boolean | null;
   continue_review_version_id?: string | null;
   revisit?: boolean | null;
+  context_refs?: string[];
   etag: string;
 };
 
@@ -76,6 +77,7 @@ export type LibraryVersion = {
   default_page: string | null;
   document_purpose?: string;
   project_name_snapshot?: string;
+  context_refs?: string[];
   etag: string;
 };
 

@@ -1,7 +1,9 @@
-import type {ReactNode} from "react";
+import type {MouseEvent, ReactNode} from "react";
 import {ObservedAt, Timestamp} from "./cockpit-observation";
+import {CorrelationLinks} from "./components/correlation-links";
 import {ErrorCard} from "./components/error-card";
 import {ContextRefList} from "./context-refs";
+import type {CorrelationClient} from "./correlation-client";
 import {resourcesCopy, reviewsCopy as copy} from "./i18n/ko";
 import type {ContentSelector} from "./reviews-client";
 import {ReviewsContent} from "./reviews-content";
@@ -252,6 +254,8 @@ function FindingRows({findings, local, onRead}: {findings: readonly Finding[]; l
 
 export type RunPanelProps = {
   panel: RunPanel; content: ContentPanel | undefined; local: boolean; mapping: WorkspaceRefs | undefined; cadence: boolean;
+  workspace?: string | undefined; correlationClient?: CorrelationClient | undefined;
+  navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
   onClose: () => void; onMoreFindings: () => void; onRead: (selector: ContentSelector) => void; onContinue: () => void;
   onCloseContent: () => void;
 };
@@ -259,13 +263,26 @@ export type RunPanelProps = {
 const findingsNotice = (notice: Notice | undefined) => notice === "pageUnavailable" || notice === "listChanged" || notice === "pageLimit";
 
 /** The selected run: 상태, 검사, 발견 사항, 내용 (local only), 근거. */
-export function ReviewsRunPanel({panel, content, local, mapping, cadence, onClose, onMoreFindings, onRead, onContinue, onCloseContent}: RunPanelProps) {
+export function ReviewsRunPanel({panel, content, local, mapping, cadence, workspace, correlationClient, navigate, onClose, onMoreFindings, onRead, onContinue, onCloseContent}: RunPanelProps) {
   const {status, inspection} = panel;
   return <section className="reviews-panel" data-reviews-run-state={reviewsAttr("run", panel.state)} aria-label={copy.labels.selected}>
     <header className="reviews-panel-head">
       <h2><code className="reviews-oid"><UntrustedText text={hideValue(panel.run)} /></code></h2>
       <button type="button" onClick={onClose}>{copy.close}</button>
     </header>
+    {/* Correlation hrefs come strictly from verified static route templates in correlation-navigation.ts, never from Mulgae prose. */}
+    <CorrelationLinks
+      client={correlationClient}
+      request={{
+        tool: "mulgae",
+        kind: "run",
+        record_id: panel.run,
+        ...(workspace ? {workspace_id: workspace} : {}),
+        active_tool: "mulgae",
+      }}
+      enabled={Boolean(correlationClient && (status || inspection))}
+      navigate={navigate}
+    />
     {panel.state !== "live" && (panel.state === "loading"
       ? <p className="read-banner" role="status" data-reviews-run-banner={reviewsAttr("run", panel.state)}>{copy.run[panel.state]}</p>
       : <div data-reviews-run-banner={reviewsAttr("run", panel.state)}>
