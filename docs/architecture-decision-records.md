@@ -142,6 +142,7 @@ their original selections.
 | ADR-0059 | Adopt single-gateway overhaul diagnostics, settings validation, and 1:1 error correlation | Accepted in E34-T1 | None |
 | ADR-0060 | Adopt single-app responsive navigation shell, `@layer` CSS, canonical breakpoints, and shared UI primitives | Accepted in E34-T2 | None |
 | ADR-0061 | Adopt Gate K10 Branch B single-gateway opaque-sandbox proxy, remote Draft controls, and ViewerChannel v3 | Accepted in E34-T4 | None |
+| ADR-0062 | Adopt 1-hop in-memory cross-tool correlation graph, bounded selection-time reverse resolution, and browser-wide handle-ref filtering | Accepted in E30-T1 | None |
 
 ## 3. Retained decisions
 
@@ -1438,3 +1439,66 @@ mutations with `403`.
 render published and draft Haeryong artifacts inside opaque sandboxes with zero
 cookie or grant exposure to renderer scripts, setting the clean platform boundary
 for `E34-T5` to retire `frontend/vendor/haeryong-k2/`.
+
+### ADR-0062: Adopt 1-hop in-memory cross-tool correlation graph, bounded selection-time reverse resolution, and browser-wide handle-ref filtering
+
+**Status:** Accepted in E30-T1
+
+**Context:** Under D56 (Interface Set Rev 1.7.0), Gul links work across all nine
+completed cockpit areas without introducing a central ID authority or persisting
+tool data in SQLite. Because later records point at earlier ones (§7.7),
+selecting a Dolgorae session on a cold view requires bounded reverse by-ref
+discovery across inactive tools without violating §6.8 consumer cadence floors
+or concurrency limits, while §11 (`R2-09`, `R3-09`, `R5-05`) forbids exposing
+handle-bearing refs (`aq:haepari:lock-request:*`, `grant-id`, `mutation-key`,
+etc.) to any local or remote browser.
+
+**Decision:**
+1. **Pure In-Memory 1-Hop Leaf Graph (`internal/cockpit/correlation/`):** Store
+   direct 1-hop bidirectional edges strictly in memory (`sync.Mutex`, bounded
+   LRU eviction, defensive slice cloning), allowing only Go stdlib plus
+   `internal/domain`, `internal/cockpit/anchors`, and `internal/cockpit/contracts`
+   (enforced before the generic `internal/cockpit` rule in `archtest`, blocking
+   `internal/storage` and third-party packages). Separate Go-core structural
+   joins (`Record.JoinRefs`: Sanho `application_commit` -> `aq:git:commit:<sha>`,
+   Haeryong Draft -> originating job/published version, Haepari lock ->
+   `aq:haepari:lock-request:<id>`) from producer-stored `ContextRefs`, match
+   Dolgorae `root-session` ↔ `session` reciprocally, auto-evict stale
+   `ScopePodwayWorkspace(oldUUID)` state on worktree `workspace.uuid` resets,
+   keep >187B Gaori scoped runs observable by `RecordID` with empty `SelfRef`
+   (`R1-27`), and return missing/foreign/ambiguous/unsupported refs as normal
+   `StatusUnresolved` states.
+2. **Single Authority for §6.8 Cadence & Concurrency:** `correlation.Coordinator`
+   owns zero background timers, zero duplicate semaphores, and zero duplicate
+   §6.8 floor tables. Process concurrency (Podway 4 overall / 1 per worktree;
+   Sanho 2 overall / 1 per worktree) and Mulgae 10 s `status` / 30 s `runs list`
+   cadence floors stay exclusively in `clirunner.Runner` and `host.mulgaeReads`.
+   `Coordinator` enforces only per-selection budgets (single selection and §7.2
+   anchor click = 1 selection; empty `TargetRef` = 0 calls; `<= 1` read per
+   inactive non-Podway participating tool; `<= 4` uncached Podway `context show`
+   calls active even when `ActiveTool == ToolPodway`), a bounded LRU immutable
+   `(workspace.uuid, session)` `Record` cache (verified successes only,
+   re-`Upsert`ing into `Graph` on hit), waiter-safe stdlib singleflight, and
+   `ClearTool`/`ClearPodwayWorkspace` epoch fencing.
+3. **Haeryong Cold 1-Read Slot & Remote DTO Boundary:** Haeryong's single cold
+   reverse-lookup slot (`<= 1` read per selection) is fixed to **Documents
+   (`GET /api/v1/documents?context_ref=...`)**; Jobs (`?context_ref=`) and Drafts
+   join the graph when opening or filtering Library/Jobs or selecting those
+   records. `E30-T2` exposes `BrowserLinkSet` strictly behind Gul's §11 remote
+   allowlist DTO.
+4. **Single Browser-Wide Handle Guard:** Consolidate all browser `context_refs`
+   filtering onto `contracts.PublicContextRefs` / `contracts.PublicWireContextRefs`
+   / `contracts.ValidPublicContextRef` (`internal/cockpit/contracts/private_ref.go`),
+   stripping `aq:haepari:lock-request:*` and all private/credential/path refs on
+   both local and remote ingresses while retaining Go-core-only lock-request
+   joins that emit only public Haepari `lock_id`/`job_id` targets with `Ref`
+   omitted. Enforced by unit tests and `internal/archtest/correlation_guard_test.go`.
+5. **Isolated Release Packets:** Build and pin commit-exact clean-archive
+   release binaries under `../.producer-packets/init07-bins/` (Dolgorae
+   `2e5235a3`, Podway `v0.2.20` `d3237774` with `PODWAY_SOURCE_COMMIT`, and
+   Sanho `d3dca298` `v0.2.11` with pinned Go `1.27.4`) while reusing verified K5
+   and K10 packets.
+
+**Consequences:** `E30-T2`, `E30-T3`, `E30-T4`, and `E31-T1` share one audited
+correlation core, single §6.8 cadence/concurrency enforcement, and uniform §11
+browser handle exclusion without SQLite persistence or split-brain caches.

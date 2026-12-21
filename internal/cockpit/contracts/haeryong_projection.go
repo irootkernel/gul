@@ -333,33 +333,12 @@ func projectLibraryRevisit(doc object) (object, bool) {
 	return out, LibraryID(textField(doc, "document_id")) && out["value"] != nil
 }
 
-func ValidPublicContextRef(ref string) bool {
-	if haepariUnsafe(ref) {
-		return false
-	}
-	_, err := anchors.ParseRef(ref)
-	return err == nil
-}
-
 func libraryCorrelationRefs(value any) []string {
-	items, ok := value.([]any)
+	refs, ok := publicContextRefsFromAny(value)
 	if !ok {
 		return nil
 	}
-	out := make([]string, 0, min(len(items), anchors.MaxRefs))
-	seen := make(map[string]bool, anchors.MaxRefs)
-	for _, item := range items {
-		if len(out) == anchors.MaxRefs {
-			break
-		}
-		ref, ok := item.(string)
-		if !ok || seen[ref] || !ValidPublicContextRef(ref) {
-			continue
-		}
-		seen[ref] = true
-		out = append(out, ref)
-	}
-	return out
+	return refs
 }
 
 func libraryDraft(doc object) object {

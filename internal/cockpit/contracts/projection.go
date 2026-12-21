@@ -11,7 +11,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/domain"
 )
 
@@ -1120,30 +1119,16 @@ func projectHaepariLocks(doc object) (object, bool) {
 }
 
 // publicContextRefs keeps producer-stored, caller-computed refs that pass
-// the I5 grammar and carry no handle or path (R1-37). Haepari and Mulgae
-// projections share it; Gul never derives refs from tool rows. The result
-// keeps order, drops duplicates and is bounded by D10/D37; an empty result
-// omits the field.
+// the single ValidPublicContextRef guard (R1-37, R2-09, R3-09, R5-05, §11).
+// Haepari and Mulgae projections share it; an empty result omits the field.
 func publicContextRefs(value any) []any {
-	values, ok := value.([]any)
-	if !ok {
+	refs, ok := publicContextRefsFromAny(value)
+	if !ok || len(refs) == 0 {
 		return nil
 	}
-	var out []any
-	seen := make(map[string]bool, anchors.MaxRefs)
-	for _, item := range values {
-		if len(out) == anchors.MaxRefs {
-			break
-		}
-		text, ok := item.(string)
-		if !ok || seen[text] || haepariUnsafe(text) {
-			continue
-		}
-		if _, err := anchors.ParseRef(text); err != nil {
-			continue
-		}
-		seen[text] = true
-		out = append(out, text)
+	out := make([]any, len(refs))
+	for i, ref := range refs {
+		out[i] = ref
 	}
 	return out
 }

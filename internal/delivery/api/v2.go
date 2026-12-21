@@ -167,11 +167,7 @@ func summaryProto(s engine.Summary) *gulv2.SessionSummary {
 	if !s.LastActivity.IsZero() {
 		out.LastActivity = timestamppb.New(s.LastActivity)
 	}
-	for _, ref := range s.ContextRefs {
-		if !contracts.IsPrivateRef(ref) && !contracts.ContainsAbsolutePath(ref) {
-			out.ContextRefs = append(out.ContextRefs, ref)
-		}
-	}
+	out.ContextRefs = contracts.PublicWireContextRefs(s.ContextRefs)
 	return out
 }
 

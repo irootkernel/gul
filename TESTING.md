@@ -2600,3 +2600,37 @@ all five protected user directories, and enforces `0/0/0` teardown cleanup
 within the 600-second live campaign timer (enforced by a live watchdog alarm
 and recorded `live_seconds <= 600`). App packaging and repository gates run
 outside the live timer.
+
+### E30-T1: Correlation graph, handle guard, and isolated packets
+
+`E30-T1` verifies the memory-only 1-hop correlation graph and selection-time
+coordinator (`internal/cockpit/correlation/`), the single browser-wide
+`PublicContextRefs` handle guard (`internal/cockpit/contracts/private_ref.go`
+and `internal/delivery/api/v2.go`), cross-path §6.8 single-authority cadence
+and concurrency tests against the real shared `clirunner.Runner` and
+`host.mulgaeReads` (`internal/host/cockpit_correlation_cadence_test.go`), and
+static/canary `internal/archtest/` guards (`boundaries_test.go`,
+`correlation_guard_test.go`):
+
+```sh
+bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/correlation/... \
+  ./internal/cockpit/contracts/... \
+  ./internal/delivery/api/... \
+  ./internal/archtest/...
+
+bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitCorrelation'
+
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+bash scripts/with-test-go.sh make check
+```
+
+Isolated release-mode producer packets for `E30` live outside the repository
+under `../.producer-packets/init07-bins/` (built from clean `git archive`
+extractions without mutating sibling working trees or `~/.dolgorae`):
+
+- Dolgorae `2e5235a3`: `../.producer-packets/init07-bins/dolgorae-2e5235a3/dolgorae` (`5a6e7c780923a2cb0e7f13132ce08f526f38b9cf9d6ba0d8b7f55c2e306880d0`)
+- Podway `v0.2.20` (`d3237774`): `../.producer-packets/init07-bins/podway-v0.2.20/podway` (`3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5`)
+- Sanho `v0.2.11` (`d3dca298`, pinned `go1.27.4`): `../.producer-packets/init07-bins/sanho-v0.2.11/sanho` (`06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c`)
+- Reused K5/K10 packets: Haepari `v0.1.2` (`cfd557f6...`), Mulgae `EPIC-022` (`b753b681...`), Haeryong K10 (`e4033111...`).

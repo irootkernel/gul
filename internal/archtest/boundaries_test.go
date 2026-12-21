@@ -102,6 +102,14 @@ func forbiddenImport(owner, dep string) bool {
 		return under(local, "internal/storage")
 	case under(owner, "internal/app"):
 		return wire || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
+	case under(owner, "internal/cockpit/correlation"):
+		switch dep {
+		case module + "internal/domain", module + "internal/cockpit/anchors",
+			module + "internal/cockpit/contracts":
+			return false
+		}
+		pkg, err := build.Default.Import(dep, "", build.FindOnly)
+		return err != nil || !pkg.Goroot
 	case under(owner, "internal/cockpit/router") || under(owner, "internal/cockpit/fanin"):
 		switch dep {
 		case module + "internal/domain", module + "internal/cockpit/contracts",
@@ -514,7 +522,7 @@ func TestBrowserAndHTMLBoundaryFixtures(t *testing.T) {
 }
 
 func TestCockpitImportBoundaryFixtures(t *testing.T) {
-	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested", "internal/cockpit/router", "internal/cockpit/fanin"} {
+	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested", "internal/cockpit/router", "internal/cockpit/fanin", "internal/cockpit/correlation"} {
 		for _, dep := range []string{
 			"internal/storage", "internal/delivery/web", "internal/desktop",
 			"internal/app", "internal/engine", "internal/dolgoraev2", "api/generated/go/gul/v2",
@@ -522,6 +530,26 @@ func TestCockpitImportBoundaryFixtures(t *testing.T) {
 			if !forbiddenImport(owner, module+dep) {
 				t.Errorf("cockpit fixture escaped %s -> %s", owner, dep)
 			}
+		}
+	}
+	for _, dep := range []string{
+		"database/sql", "golang.org/x/sync/singleflight", "github.com/google/uuid",
+		module + "internal/cockpit/router", module + "internal/cockpit/fanin",
+		module + "internal/cockpit/clirunner", module + "internal/cockpit/serviceclient",
+		module + "internal/auth",
+	} {
+		if !forbiddenImport("internal/cockpit/correlation", dep) {
+			t.Errorf("correlation leaf boundary escaped -> %s", dep)
+		}
+	}
+	for _, dep := range []string{
+		"context", "sync", "time",
+		module + "internal/domain",
+		module + "internal/cockpit/anchors",
+		module + "internal/cockpit/contracts",
+	} {
+		if forbiddenImport("internal/cockpit/correlation", dep) {
+			t.Errorf("allowed correlation dependency refused: %s", dep)
 		}
 	}
 	for _, dep := range []string{"github.com/google/uuid", "golang.org/x/sys/unix", module + "internal/auth", module + "internal/cockpit/unregistered"} {

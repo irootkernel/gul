@@ -2427,6 +2427,82 @@ Shared primitives in `frontend/src/components/` (`<PageHeader>`, `<SplitPane>`,
 `frontend/src/hooks/` (`useWideLayout` at `1024px`, `useDocumentFocus`) supply
 the uniform baseline for `E34-T3` tool-view migrations.
 
+### Cross-tool correlation graph, bounded reverse lookup, and §6.8 cadence (`E30-T1`, D56)
+
+`ADR-0062` adds the pure memory-only leaf package `internal/cockpit/correlation/`
+(allowed imports strictly Go stdlib plus `internal/domain`,
+`internal/cockpit/anchors`, and `internal/cockpit/contracts`; zero
+`internal/storage`, `database/sql`, or third-party dependencies, verified by
+`internal/archtest/boundaries_test.go`).
+
+- **Tool-scope keying & §7.2 anchor scoping:** Every primary record is keyed by
+  `(ScopeKey, RecordID)` using opaque §7.8 tool scopes (`ScopeDolgoraeInstance`,
+  `ScopePodwayWorkspace` by `workspace.uuid`, `ScopeGaoriWorktree` by
+  `aq:git:worktree:<sha256>`, `ScopeMulgaeProject` by `aq:git:repo:<sha256>`,
+  `ScopeHaeryongProfile`, `ScopeHaepariInstall` by `installation_id`,
+  `ScopeSorageHome`, `ScopeSanhoWorktree` by `aq:git:worktree:<sha256>`).
+  `aq:aquarium:task:*` and `aq:aquarium:epic:*` require a non-empty `RepoRef`
+  (`ScopeAnchorRepo`); empty `RepoRef` never binds to `ScopeAnchorRepo("")` and
+  stays `StatusUnresolved` (`ReasonForeignScope`). Gaori never matches by
+  `RepoRef` alone (missing worktree returns `ReasonAmbiguousWorktree`); >187B
+  Gaori scoped runs remain indexed by `RecordID` with `SelfRef == ""` (`R1-27`).
+  Dolgorae `aq:dolgorae:root-session:<id>` and `aq:dolgorae:session:<id>` match
+  reciprocally in both outgoing and incoming lookups. Observing a new Podway
+  `workspace.uuid` for an existing `WorktreeRef` automatically evicts prior
+  `ScopePodwayWorkspace(oldUUID)` records and cached `(oldUUID, *)` sessions.
+- **1-hop graph & `JoinRefs` separation:** `Graph` uses a single `sync.Mutex`,
+  bounded LRU eviction, complete edge/index cleanup on replacement or eviction,
+  and defensive slice cloning. Go-core structural joins (`Record.JoinRefs`:
+  Sanho `entries[].source.application_commit` -> `aq:git:commit:<sha>`, Haeryong
+  Draft -> originating job/published version, Haepari lock ->
+  `aq:haepari:lock-request:<request-id>`) stay distinct from producer-stored
+  `ContextRefs`. At indexing time, every `IsPrivateRef` other than
+  `aq:haepari:lock-request:*` and every host path (`ContainsAbsolutePath` raw
+  and double-percent-decoded) is rejected; `"lock_request"` is forbidden as a
+  browser `Record.Kind` and Haepari locks use public `lock_id` (`request_id`
+  never enters `RecordID` or `BrowserLink`).
+- **Bounded selection-time reverse lookup & single §6.8 authorities:**
+  `Coordinator` runs strictly on demand with zero background timers, tickers,
+  `time.Sleep`, or duplicate §6.8 semaphores/floor tables (`archtest` guarded).
+  Each selection (including a §7.2 anchor click; empty `TargetRef` performs 0
+  lookups) bounds inactive non-Podway participating tools to `<= 1` read per
+  tool (`WorktreeRefs` bounded with no empty worktree key; Haeryong's single
+  cold reverse-lookup slot is fixed to **Documents**
+  `GET /api/v1/documents?context_ref=...`, while Jobs `?context_ref=` and Drafts
+  join on Library/Jobs viewing, filtering, or record selection) and bounds
+  Podway to `<= 4` uncached `context show` calls across active + first-page
+  archived sessions (active even when `ActiveTool == ToolPodway`) backed by a
+  bounded LRU immutable `(workspace.uuid, session)` `Record` cache (verified
+  successes only, re-`Upsert`ing into `Graph` on hit), waiter-safe stdlib
+  singleflight, and `ClearTool`/`ClearPodwayWorkspace` epoch fencing. Process
+  concurrency (Podway 4 overall / 1 per worktree; Sanho 2 overall / 1 per
+  worktree) and Mulgae 10 s `status` / 30 s `runs list` floors remain owned
+  solely by `clirunner.Runner` and `host.mulgaeReads` (fetchers map
+  `CadenceError` to `ToolReadOutcome{CadenceSkipped: true}`).
+- **Browser-wide `PublicContextRefs` handle guard (§11):**
+  `internal/cockpit/contracts/private_ref.go` provides the single guard
+  (`PublicContextRefs`, `PublicWireContextRefs`, `ValidPublicContextRef`,
+  `ValidPublicWireContextRef`) shared across Haepari, Mulgae, Haeryong
+  library/console, Dolgorae `summaryProto`, and `correlation.BrowserLinkSet`
+  (which `E30-T2` exposes behind Gul's §11 remote allowlist DTO). Go-core
+  `aq:haepari:lock-request:*` joins resolve to public Haepari targets with
+  `Ref` omitted, and unresolved handle refs are dropped completely.
+
+#### Nine-area correlation matrix (`INIT-07`, D56)
+
+| Area | Tool | Tool scope key (§7.8) | Participation & direction | Selection-time reverse lookup (`<= 1` non-Podway / `<= 4` Podway) | Browser §11 / special rules |
+| --- | --- | --- | --- | --- | --- |
+| Sessions | Dolgorae | Default instance (`ScopeDolgoraeInstance`) | Bidirectional 1-hop `context_refs`; `root-session` ↔ `session` reciprocal | `?context_ref=` (1 read when inactive; skipped if disabled) | Other instances stay `StatusUnresolved`; `PublicWireContextRefs` strips handles/paths |
+| Library | Haeryong | Registered profile (`ScopeHaeryongProfile`) | Bidirectional 1-hop on Documents, Versions, Jobs; Drafts join via `JoinRefs` (originating job / published version) & resolve target-only | Cold 1-read slot fixed to **Documents** (`?context_ref=`); Jobs (`?context_ref=`) & Drafts join on view/filter/selection | Draft read DTOs expose zero `context_refs`; `PublicContextRefs` strips handles |
+| Workflows | Podway | `workspace.uuid` (`ScopePodwayWorkspace`, auto-evicted on reset) | Bidirectional 1-hop via `route: "session.context"` (`podway context show`) | Active + first-page archived candidates, `<= 4` uncached `context show` calls (runs even when `ActiveTool == ToolPodway`), immutable `(workspace.uuid, session)` cache, shared `clirunner.Runner` 1/4 cap | Zero timer polls on `context show`; older archived sessions join on Workflows pagination |
+| Checks | Gaori | Worktree (`ScopeGaoriWorktree`, never repo-only) | Bidirectional 1-hop (`E30-T2` fixture -> `E31-T1` live `CTXRF`) | `runs list --context-ref` (1 read when worktree established) | >187B scoped run keeps `SelfRef == ""` (`R1-27`) and caller `ContextRefs`; missing worktree -> `ReasonAmbiguousWorktree` |
+| Reviews | Mulgae | Project root / `repo_ref` (`ScopeMulgaeProject`) | Bidirectional 1-hop (`runs list`, `status`, `inspect`) | Reuses shared `host.mulgaeReads` cache / §6.8 30 s `runs list` floor (`CadenceError` -> `CadenceSkipped: true`, 0 violations) | `.mulgae/` URIs & handles stripped on both ingresses |
+| Resources | Haepari | `installation_id` (`ScopeHaepariInstall`) | Bidirectional 1-hop on `jobs.list`, `inspect`, `locks.list` (`attribution=1`) | Cached / §6.8-admitted first-page list (1 read when inactive) | `aq:haepari:lock-request:*` Go-core `JoinRefs` only; never emitted to any browser (`lock_id`/`job_id` only, `"lock_request"` Kind forbidden) |
+| Handoffs & Memos | Sorage | Sorage home (`ScopeSorageHome`) | Bidirectional 1-hop on Handoff/Memo list & detail (`E30-T2` fixture -> `E31-T1` live `EPIC-028`) | Cached / admitted first-page list (1 read when inactive) | Sorage returns verbatim refs (`R3-09`); Gul `PublicContextRefs` is the single browser handle filter |
+| Channels | Sorage | Sorage home (`ScopeSorageHome`) | Target-only resolution for `aq:sorage:channel:<uuid>` (`TargetOnly: true`) | None (`aq:sorage:exchange:<uuid>` -> `ReasonUnsupportedSurface`) | Read-only Channels view (`E29-T2`) |
+| Docs Sync | Sanho | Worktree (`ScopeSanhoWorktree`) | Commit-join only via `JoinRefs` (`log --json` `entries[].source.application_commit` -> `aq:git:commit:<sha>`) | Commit-scoped cached / admitted read (`<= 1`, shared `clirunner.Runner` 1/2 cap, never `--refresh`) | Records zero `context_refs` (§7.8) |
+| Usage | Gaebokchi | None (global aggregate) | Excluded | `0` calls always | Excluded from correlation graph (§7.8) |
+
 ## 16. Test architecture
 
 The first-release integration matrix covers the 27-method consumer profile: protocol-zero handshake; workspace bootstrap and global Profile reads; authoritative Run and Session observations; exact StartRun replay; process-local SubmitTurn retry without history-based resend; complete Timeline and original prompt history; public result discovery then verified artifact reads; sequential input and current Interaction replies; whole-session close and retained-intent recovery; independent revisions, event cursors, reconnect and slow consumers; typed secret-safe errors; and no production fake/CLI fallback. E13-T1 verifies the provider scenario harness independently; E14-T1 executes assembled authenticated core/browser flows with those explicit fakes. E2/E15 verify the real released provider. Delete, continuation and same-principal successor tests are deferred, not hidden first-release gates. Historical 2026-08-19 cases apply only when consistent with this scope.
