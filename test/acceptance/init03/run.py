@@ -24,7 +24,7 @@ import time
 sys.dont_write_bytecode = True
 
 from evidence import (
-    APP, BASE_HEAD, INIT, K3, PROMOTION, ROOT, check_cli_pins, digest, encode, manifest_for,
+    APP, ARCHIVE_HEADING, BASE_HEAD, INIT, K3, PROMOTION, ROOT, check_cli_pins, digest, encode, manifest_for,
     pinned_bins, protected_snapshot, require, sandbox_profiles, sha, source_inventory, verify_app, verify_package,
 )
 
@@ -742,10 +742,17 @@ def install_package(directory, target, expected_head, private_values):
     require(not target.exists() and target.parent.resolve() == target.parent, "evidence target already exists or is redirected")
     previous = INIT.read_bytes()
     text = previous.decode()
-    prefix, rest = text.split("### 5.5 Evidence\n", 1)
-    section, following = rest.split("\n## ", 1)
+    require(ARCHIVE_HEADING in text, "Initiatives §10.3 archive heading missing")
+    prefix, rest = text.split(ARCHIVE_HEADING, 1)
+    idx_h3 = rest.find("\n### ")
+    idx_h2 = rest.find("\n## ")
+    cut = min([i for i in (idx_h3, idx_h2) if i >= 0], default=-1)
+    section, tail = (rest[:cut], rest[cut:]) if cut >= 0 else (rest, "")
     link = os.path.relpath(target / "manifest.json", INIT.parent)
-    updated = prefix + "### 5.5 Evidence\n" + section.rstrip() + f"\n\n[Promoted E23-T4 evidence]({link})\n\n## " + following
+    if re.search(r"\]\(" + re.escape(link) + r"\)", section):
+        updated = text
+    else:
+        updated = prefix + ARCHIVE_HEADING + section.rstrip() + f"\n\n[Promoted E23-T4 evidence]({link})" + ("\n" + tail if tail else "\n")
     target.parent.mkdir(parents=True, exist_ok=True)
     created = False
     try:

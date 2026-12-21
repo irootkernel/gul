@@ -14,7 +14,8 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE_HEAD = "bdddc71cc99ce936cb0f79aa33656a5f62333bbb"
-INIT = ROOT / "docs/initiatives/INIT-06-handoffs-and-memos.md"
+INIT = ROOT / "docs/initiatives/README.md"
+ARCHIVE_HEADING = "### 10.6 INIT-06: Handoffs and Memos" + "\n"
 PROMOTION = ROOT / "evidence/aquarium/E29-T3"
 WORK_UNIT = {"kind": "task", "id": "E29-T3"}
 SOURCE = {"tool": "gul-init06-acceptance"}
@@ -799,8 +800,10 @@ def verify_package(directory, expected_head, *, private_values=(), linked=True, 
     )
     if linked:
         link = os.path.relpath(canonical / "manifest.json", INIT.parent)
-        section = INIT.read_text().split("### 5.5 Evidence\n", 1)[1].split("\n## ", 1)[0]
-        require(re.search(r"\]\(" + re.escape(link) + r"\)", section), "INIT-06 §5.5 manifest link missing")
+        archive_text = INIT.read_text()
+        require(ARCHIVE_HEADING in archive_text, "Initiatives §10.6 archive heading missing")
+        section = archive_text.split(ARCHIVE_HEADING, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
+        require(re.search(r"\]\(" + re.escape(link) + r"\)", section), "Initiatives §10.6 manifest link missing")
     return manifest
 
 

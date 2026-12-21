@@ -61,7 +61,7 @@ bash scripts/with-test-go.sh python3 -B test/acceptance/init05/run.py \
 On success, `--promote-dir` writes the eight-file `aquarium.promoted-evidence/v1`
 package (including the two bounded `E26-FB-005` Reviews layout screenshots)
 under `external-handoff/<candidate-sha256>/` (leaving
-[INIT-05 §5.5](../../../docs/initiatives/INIT-05-resources-and-reviews.md#55-evidence)
+[Initiatives §10.5](../../../docs/initiatives/README.md#105-init-05-resources-and-reviews)
 untouched for the Epic completion closeout), closes all owned process groups
 (suppressing and recording any `killpg` `PermissionError` per `E26-FB-004` so
 the runner always completes its own `0/0/0` post-run census), verifies zero open
@@ -75,4 +75,6 @@ python3 -B test/acceptance/init05/run.py \
 
 Verification accepts either the package directory or its `manifest.json` path
 and reads the package without starting the application (pass `--require-link`
-after Epic completion to also assert the `INIT-05 §5.5` link).
+after Epic completion to also assert the
+[Initiatives §10.5](../../../docs/initiatives/README.md#105-init-05-resources-and-reviews)
+manifest link).

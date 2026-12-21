@@ -106,12 +106,12 @@ causes zero D44 conflict):
 
 | Initiative | Gul preparation Epic | Tool Epics between them | Gul integration and verification Epic | Acceptance Task |
 | --- | --- | --- | --- | --- |
-| [INIT-01 Cockpit foundation](initiatives/INIT-01-cockpit-foundation.md) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 |
-| [INIT-02 Library](initiatives/INIT-02-library.md) | E20 | Haeryong EPIC-014 | E21 | E21-T5 |
-| [INIT-03 Workflows and Checks](initiatives/INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM, OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update | E23 | E23-T4 |
-| [INIT-04 Docs sync and Usage](initiatives/INIT-04-docs-sync-and-usage.md) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 |
-| [INIT-05 Resources and Reviews](initiatives/INIT-05-resources-and-reviews.md) | E26 | Haepari EPIC-011; Mulgae EPIC-021, EPIC-022 | E27 | E27-T5 |
-| [INIT-06 Handoffs and Memos](initiatives/INIT-06-handoffs-and-memos.md) | E28 | Sorage EPIC-026 | E29 | E29-T3 |
+| [INIT-01 Cockpit foundation](initiatives/README.md#101-init-01-cockpit-foundation) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 |
+| [INIT-02 Library](initiatives/README.md#102-init-02-library) | E20 | Haeryong EPIC-014 | E21 | E21-T5 |
+| [INIT-03 Workflows and Checks](initiatives/README.md#103-init-03-workflows-and-checks) | E22 | Podway PANEL; Gaori LIVEM, OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update | E23 | E23-T4 |
+| [INIT-04 Docs sync and Usage](initiatives/README.md#104-init-04-docs-sync-and-usage) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 |
+| [INIT-05 Resources and Reviews](initiatives/README.md#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021, EPIC-022 | E27 | E27-T5 |
+| [INIT-06 Handoffs and Memos](initiatives/README.md#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 |
 | [INIT-07 Cross-tool correlation](initiatives/INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 |
 | [INIT-08 Web UI retirement](initiatives/INIT-08-web-ui-retirement.md) | E32 | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 |
 
@@ -338,18 +338,18 @@ the roadmap owns membership, order and status.
 | E15 | Completed | Contract adoption and foundation closeout; retained completed T1..T4 and T21; product allocations preserved Retired | None |
 | E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
 | E16 | Completed | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 H4 closeout precedes provider final verification | [Memo](implementation-memo.md#e16-profile-2-remediation-and-final-h3-candidate-binding-2026-11-23) |
-| E18 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
-| E19 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
-| E20 | Completed | [INIT-02](initiatives/INIT-02-library.md) Preparation: Dolgorae-optional cockpit decoupling (D50), untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
-| E21 | Completed | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
-| E22 | Completed | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Preparation: Rev 1.5.0 handshake parsing, read-only Podway observation on isolated `podway v0.2.19`, shared linked-worktree inventory, and the final I4 Gaori adapter and Checks views on reusable contract fixtures (with isolated `gaori v0.1.20` fail-closed checks); promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
-| E23 | Completed | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Integration: Podway `PANEL` handshake switch and keyset archive paging, live Gaori `LIVEM` and `OBSRV` cutover; INIT-03 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
-| E24 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
-| E25 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
-| E26 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Preparation: read-only Haepari resources and Mulgae reviews on reusable contract fixtures with env- and SHA-256-gated isolated `haepari v0.1.1` and Mulgae `027e31a` checks | [Cockpit](todo/GUL-COCKPIT.md) |
-| E27 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
-| E28 | Completed | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
-| E29 | Completed | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E18 | Completed | [INIT-01](initiatives/README.md#101-init-01-cockpit-foundation) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
+| E19 | Completed | [INIT-01](initiatives/README.md#101-init-01-cockpit-foundation) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E20 | Completed | [INIT-02](initiatives/README.md#102-init-02-library) Preparation: Dolgorae-optional cockpit decoupling (D50), untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
+| E21 | Completed | [INIT-02](initiatives/README.md#102-init-02-library) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E22 | Completed | [INIT-03](initiatives/README.md#103-init-03-workflows-and-checks) Preparation: Rev 1.5.0 handshake parsing, read-only Podway observation on isolated `podway v0.2.19`, shared linked-worktree inventory, and the final I4 Gaori adapter and Checks views on reusable contract fixtures (with isolated `gaori v0.1.20` fail-closed checks); promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
+| E23 | Completed | [INIT-03](initiatives/README.md#103-init-03-workflows-and-checks) Integration: Podway `PANEL` handshake switch and keyset archive paging, live Gaori `LIVEM` and `OBSRV` cutover; INIT-03 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E24 | Completed | [INIT-04](initiatives/README.md#104-init-04-docs-sync-and-usage) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
+| E25 | Completed | [INIT-04](initiatives/README.md#104-init-04-docs-sync-and-usage) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E26 | Completed | [INIT-05](initiatives/README.md#105-init-05-resources-and-reviews) Preparation: read-only Haepari resources and Mulgae reviews on reusable contract fixtures with env- and SHA-256-gated isolated `haepari v0.1.1` and Mulgae `027e31a` checks | [Cockpit](todo/GUL-COCKPIT.md) |
+| E27 | Completed | [INIT-05](initiatives/README.md#105-init-05-resources-and-reviews) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
+| E28 | Completed | [INIT-06](initiatives/README.md#106-init-06-handoffs-and-memos) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
+| E29 | Completed | [INIT-06](initiatives/README.md#106-init-06-handoffs-and-memos) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E34 | Completed | Standalone Gul overhaul (outside Initiatives, D45/D53): configurable Port/Tailscale ON-OFF, `gul diagnose --json`, `http.rejected` logs & `<ErrorCard>` (`E29-FB-001`), Master-approved unified design system & 8-tool UI overhaul (`E29-FB-002`), Gate K10 `WKWebView` Branch A/B spike, single-gateway `/r/`·`/rd/`·`/__haeryong/loader.js` opaque-sandbox proxy, remote Draft routing & `ViewerChannel` v3, `vendor/haeryong-k2` retirement, Gul-native Library/Published/Draft Readers, `EPIC-012` Wiki Manager slot, and `E34-T5` acceptance (Completed 2026-12-21 after Whole-Epic Validation `c4a3de20`, unified `make test` `5e61321`, and Master Tailscale acceptance) | [Overhaul](todo/GUL-OVERHAUL.md) |
 | E30 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Preparation: correlation graph and cross-link views | [Cockpit](todo/GUL-COCKPIT.md) |
 | E31 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Integration: delivered refs in every area; assembled cockpit and INIT-07 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -746,7 +746,7 @@ Gul never terminates `dolgorae serve`.
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 2.2 and 3. Interfaces:
 [Aquarium interface set v1](aquarium-interfaces/README.md). Initiative:
-[INIT-01 Cockpit foundation](initiatives/INIT-01-cockpit-foundation.md),
+[INIT-01 Cockpit foundation](initiatives/README.md#101-init-01-cockpit-foundation),
 preparation Epic.
 
 Entry: gate K0 and Master's authorization to execute INIT-01. No tool Epic
@@ -771,7 +771,7 @@ flows unchanged.
 ### E19: Integrate Dolgorae correlation context and accept INIT-01
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 3 and 4.8.
-Initiative: [INIT-01](initiatives/INIT-01-cockpit-foundation.md), integration
+Initiative: [INIT-01](initiatives/README.md#101-init-01-cockpit-foundation), integration
 and verification Epic. Entry: E18 Completed and K1 satisfied by the EPIC-036 build digest recorded in the INIT-01 progress log. Completion: Gul consumes the delivered context, tolerates the new
 Dolgorae fields with every existing flow unchanged, and E19-T2 passes
 against the pinned real Dolgorae build in isolated homes.
@@ -786,7 +786,7 @@ E19 is Completed after assembled validation on `c482702` and Master's Checkpoint
 ### E20: Prepare the Library shell (INIT-02)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.3. Initiative:
-[INIT-02 Library](initiatives/INIT-02-library.md), preparation Epic. Entry:
+[INIT-02 Library](initiatives/README.md#102-init-02-library), preparation Epic. Entry:
 E19 Completed. Completion: Dolgorae is optional at runtime under D50 (initial
 setup, Workspace browsing and registration, local Workspace views and other
 registered tools work with Dolgorae disabled or absent), and the
@@ -805,7 +805,7 @@ credential enters a frame, a URL or a message.
 ### E21: Integrate the Haeryong service profile and accept INIT-02
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.3. Initiative:
-[INIT-02](initiatives/INIT-02-library.md), integration and verification
+[INIT-02](initiatives/README.md#102-init-02-library), integration and verification
 Epic. Entry: E20 Completed and gate K2 (Haeryong EPIC-014 complete).
 Completion: the Library area, the viewer protocol and remote reading pass
 with Gul's shell as the parent against the delivered Haeryong, and E21-T5
@@ -824,7 +824,7 @@ INIT-08, against the Gul release that E32 produces (D45).
 ### E22: Prepare Workflows and Checks (INIT-03)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 4.1 and 4.4.
-Initiative: [INIT-03 Workflows and Checks](initiatives/INIT-03-workflows-and-checks.md),
+Initiative: [INIT-03 Workflows and Checks](initiatives/README.md#103-init-03-workflows-and-checks),
 preparation Epic. Entry: E21 Completed. Automated development, testing and
 acceptance in E22 never depend on host-installed tool binaries: E22 builds
 and pins an isolated clean `podway v0.2.19` (`669c6f86`) binary by exact
@@ -853,7 +853,7 @@ node, or resets a count. Gul never opens a raw log, never passes `--summary
 ### E23: Integrate PANEL and the Gaori observation profile and accept INIT-03
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 4.1 and 4.4.
-Initiative: [INIT-03](initiatives/INIT-03-workflows-and-checks.md),
+Initiative: [INIT-03](initiatives/README.md#103-init-03-workflows-and-checks),
 integration and verification Epic. Entry: E22 Completed and gate K3 (Podway
 `PANEL`, Gaori `LIVEM` and Gaori `OBSRV` complete, with pinned isolated
 clean builds). Completion: Gul reads delivered Podway through the Rev 1.5.0
@@ -871,7 +871,7 @@ marker against real artifacts, and E23-T4 passes.
 ### E24: Prepare Docs sync and Usage (INIT-04)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.7. Initiative:
-[INIT-04 Docs sync and Usage](initiatives/INIT-04-docs-sync-and-usage.md),
+[INIT-04 Docs sync and Usage](initiatives/README.md#104-init-04-docs-sync-and-usage),
 preparation Epic. Entry: E23 Completed. E24 reads an installed Sanho at
 v0.2.10 or later (D27) and the installed Gaebokchi's current `--json` (D28).
 Completion: read-only Docs sync and Usage areas. Gul never passes Sanho's
@@ -892,7 +892,7 @@ shown. Automated tests never touch credentials or the Keychain.
 ### E25: Integrate the Sanho and Gaebokchi handshakes and accept INIT-04
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 4.7 and 4.7a.
-Initiative: [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md),
+Initiative: [INIT-04](initiatives/README.md#104-init-04-docs-sync-and-usage),
 integration and verification Epic. Entry: E24 Completed and gate K4 (Sanho
 EPIC-004 and Gaebokchi EPIC-016 complete). Completion: Gul reads both tools
 through their handshakes, polls Sanho only on a build that carries TASK-015,
@@ -906,7 +906,7 @@ shows `period` and `reset_at`, and E25-T2 passes.
 ### E26: Prepare Resources and Reviews (INIT-05)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 4.5 and 4.6.
-Initiative: [INIT-05 Resources and Reviews](initiatives/INIT-05-resources-and-reviews.md),
+Initiative: [INIT-05 Resources and Reviews](initiatives/README.md#105-init-05-resources-and-reviews),
 preparation Epic. Entry: E25 Completed. E26 builds the final Haepari observer
 adapter and Mulgae I4 adapter against reusable non-normative contract fixtures
 (`test/acceptance/resources/`, `test/acceptance/reviews/`), matching E22's
@@ -932,7 +932,7 @@ as advisory, never as an approval, and Gul never starts or cancels a review.
 ### E27: Integrate the Haepari and Mulgae observation contracts and accept INIT-05
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 4.5 and 4.6.
-Initiative: [INIT-05](initiatives/INIT-05-resources-and-reviews.md),
+Initiative: [INIT-05](initiatives/README.md#105-init-05-resources-and-reviews),
 integration and verification Epic. Entry: E26 Completed and gate K5 (Haepari
 EPIC-011, Mulgae EPIC-021 and Mulgae EPIC-022 complete; Haepari Q7 resolved by
 D52 on 2026-12-09). Completion: read-only Resources and Reviews against the
@@ -949,7 +949,7 @@ delivered contracts, and E27-T5 passes.
 ### E28: Prepare Handoffs and Memos (INIT-06)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.2. Initiative:
-[INIT-06 Handoffs and Memos](initiatives/INIT-06-handoffs-and-memos.md),
+[INIT-06 Handoffs and Memos](initiatives/README.md#106-init-06-handoffs-and-memos),
 preparation Epic. Entry: E27 Completed. E28 works against Sorage's current
 `/api/v1` on an isolated Sorage home. Completion: Handoff and Memo use
 through Gul with the client obligations Sorage's retiring UI leaves to the
@@ -964,7 +964,7 @@ client. A stopped daemon shows as unavailable; Gul never starts it.
 ### E29: Integrate the Sorage service profile and accept INIT-06
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.2. Initiative:
-[INIT-06](initiatives/INIT-06-handoffs-and-memos.md), integration and
+[INIT-06](initiatives/README.md#106-init-06-handoffs-and-memos), integration and
 verification Epic. Entry: E28 Completed and gate K6 (Sorage EPIC-026
 complete). Completion: Gul uses the delivered service profile, Channel reads
 work, and E29-T3 delivers the parity record.

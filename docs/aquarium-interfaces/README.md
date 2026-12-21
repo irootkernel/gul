@@ -1518,7 +1518,7 @@ owner and any decision already made.
     `remote` and blocks dispatch if step-up is missing or expired. Mac-local
     answers follow existing policy. Implementation owner is Gul E18-T7.
 13. **Remote AI spending (R2-07).** Master resolved this in
-    [INIT-02](../initiatives/INIT-02-library.md#7-open-decisions-and-risks).
+    [INIT-02](../initiatives/README.md#102-init-02-library).
     Haeryong's manifest marks AI-spending operations with `cost: "provider"` and
     `requires: features.ai`. Gul gates remote AI spending through a Mac-local
     Settings toggle that defaults to `false`. Implementation owners are Gul
@@ -1528,7 +1528,7 @@ owner and any decision already made.
     `WEB-019`) do not move to Gul and retire with Sorage's Web UI under an
     explicit CLI/MCP/agent disposition (`sorage send` / MCP `handoff_send`).
     D16's first-release remote scope stays unchanged. Recorded in
-    [INIT-06 §7](../initiatives/INIT-06-handoffs-and-memos.md#7-open-decisions-and-risks);
+    [INIT-06 §7](../initiatives/README.md#106-init-06-handoffs-and-memos);
     Gul E28-T1, Sorage TASK-177 and Gul E29-T3's parity record carry the
     disposition.
 15. **Requirement ownership (R2-26).** Resolved by D49. E18-T1 rebaselines
@@ -1541,7 +1541,7 @@ owner and any decision already made.
 17. **MCP tool results (R3-17), resolved.** A tool result shown to a model
     counts as forwarding under D11 and §7.6. Dolgorae omits `context_refs`
     from model-facing MCP session snapshots. See Dolgorae ADR-003 §4 at
-    the K1 commit pinned in [INIT-01 §9](../initiatives/INIT-01-cockpit-foundation.md#9-progress-log).
+    the K1 commit pinned in [INIT-01 §9](../initiatives/README.md#101-init-01-cockpit-foundation).
 
 ## Appendix A: Decision record
 

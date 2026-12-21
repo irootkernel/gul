@@ -11,7 +11,8 @@ import stat
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
-INITIATIVE = ROOT / "docs/initiatives/INIT-02-library.md"
+INITIATIVE = ROOT / "docs/initiatives/README.md"
+ARCHIVE_HEADING = "### 10.2 INIT-02: Library\n"
 EVIDENCE = Path("evidence/aquarium/E21-T5/external-handoff")
 TASK = {"kind": "task", "id": "E21-T5"}
 SOURCE = {"tool": "gul-init02-acceptance"}
@@ -285,14 +286,17 @@ def verify_package(directory, *, placed, private_values=()):
             and cookies.get("retained_after_logout") in (401, 403) and cookies.get("gul_cookie_only") in (401, 403),
             "renderer cookie control evidence is incomplete")
     if placed:
-        destinations = re.findall(r"\]\(([^)\s]+)\)", INITIATIVE.read_text())
+        archive_text = INITIATIVE.read_text()
+        require(ARCHIVE_HEADING in archive_text, "Initiatives §10.2 archive heading missing")
+        section = archive_text.split(ARCHIVE_HEADING, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
+        destinations = re.findall(r"\]\(([^)\s]+)\)", section)
         linked = False
         for destination in destinations:
             url = urlsplit(destination)
             if url.scheme or url.netloc or not url.path:
                 continue
             relative = unquote(url.path)
-            path = (INITIATIVE.parent / relative).resolve(strict=True)
-            if path == directory / "manifest.json":
+            path = (INITIATIVE.parent / relative).resolve(strict=False)
+            if path.is_file() and path == directory / "manifest.json":
                 linked = True
-        require(linked, "INIT-02 does not link the candidate evidence manifest")
+        require(linked, "Initiatives §10.2 does not link the candidate evidence manifest")

@@ -34,7 +34,7 @@ v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
 ### E19-T1 K1 correlation context
 
 Use the Dolgorae v0.2.0 release-mode binary identified by the commit and
-SHA-256 in [INIT-01 §9](docs/initiatives/INIT-01-cockpit-foundation.md#9-progress-log).
+SHA-256 in [Initiatives §10.1](docs/initiatives/README.md#101-init-01-cockpit-foundation).
 
 ```sh
 GUL_K1_DOLGORAE_E2E=1 GUL_K1_DOLGORAE_BIN=/path/to/pinned/dolgorae \

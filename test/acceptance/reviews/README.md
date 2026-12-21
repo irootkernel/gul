@@ -167,7 +167,7 @@ EPIC-021 (INIT-05 §8).
   version (commit, tag and binary digest to pin). Under D46, EPIC-022 enters
   only after Haepari EPIC-011 and Mulgae EPIC-021 are Completed, and the
   Haepari `v0.1.2` release boundary precedes EPIC-022 (see
-  [INIT-05 §3](../../../docs/initiatives/INIT-05-resources-and-reviews.md#3-order-and-gates)).
+  [Initiatives §10.5](../../../docs/initiatives/README.md#105-init-05-resources-and-reviews)).
 
 ### E27-T2 cutover
 

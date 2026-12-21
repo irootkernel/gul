@@ -60,7 +60,8 @@ python3 -B test/acceptance/init06/run.py \
 ```
 
 Pass `--require-link` after Epic completion closeout to also assert the
-`INIT-06 §5.5` manifest link. Note that `--verify` checks structural, digest,
+[Initiatives §10.6](../../../docs/initiatives/README.md#106-init-06-handoffs-and-memos)
+manifest link. Note that `--verify` checks structural, digest,
 pin, redaction, and scenario-contract integrity against the committed runner
 and git history (it is not a cryptographic attestation against deliberate
 self-consistent tampering).

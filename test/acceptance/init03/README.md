@@ -36,7 +36,7 @@ target and 600-second limit.
 
 On success, `--promote-dir` writes the six-file package under
 `external-handoff/<candidate-sha256>/` and links its manifest from
-[INIT-03 §5.5](../../../docs/initiatives/INIT-03-workflows-and-checks.md#55-evidence).
+[Initiatives §10.3](../../../docs/initiatives/README.md#103-init-03-workflows-and-checks).
 Omit the option for a scratch receipt without repository writes. The receipt
 records the first failed step on failure. The runner closes its owned
 process groups and removes campaign scratch before promotion.

@@ -59,7 +59,7 @@ checks run outside the live campaign's 600-second limit.
 On success, `--promote-dir` writes the six-file `aquarium.promoted-evidence/v1`
 package under `external-handoff/<candidate-sha256>/`. When `--promote-dir`
 targets `evidence/aquarium/E25-T2`, it also links `manifest.json` from
-[INIT-04 §5.5](../../../docs/initiatives/INIT-04-docs-sync-and-usage.md#55-evidence).
+[Initiatives §10.4](../../../docs/initiatives/README.md#104-init-04-docs-sync-and-usage).
 Passing a temporary `/tmp/...` directory writes the portable package for
 verification without modifying tracked files. The runner closes all owned
 process groups, verifies zero open sockets/files, removes campaign scratch,

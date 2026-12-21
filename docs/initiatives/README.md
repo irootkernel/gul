@@ -29,8 +29,14 @@ they keep their own Epics, Tasks and gates (D41).
 
 ## 2. Rules (D40–D46)
 
-1. **Home (D40).** Initiatives live here: this index and one file per
-   Initiative, `INIT-<nn>-<slug>.md`.
+1. **Home and lifecycle retirement (D40).** Initiatives live here: this
+   index (`README.md`) and one standalone plan file `INIT-<nn>-<slug>.md`
+   for each `Planned` or `Active` Initiative. Once an Initiative is
+   `Completed` and accepted, its acceptance pins, promoted evidence
+   manifest links, Handoff IDs, and settled decisions are archived in
+   [Section 10](#10-completed-initiative-archive) (alongside
+   [roadmap](../roadmap.md) gates K1–K10 and [Cockpit](../todo/GUL-COCKPIT.md)
+   Sections 9–10), and its standalone `INIT-<nn>-<slug>.md` file is retired.
 2. **Gul only (D41).** Only Gul records Initiatives. Initiative files cite
    tool Epic and Task IDs at the commit that registered them. When a tool
    Epic starts, the Gul coordinator sends that repository a Sorage Handoff
@@ -94,12 +100,12 @@ they keep their own Epics, Tasks and gates (D41).
 
 | Order | Initiative | Gul preparation | Tool Epics | Gul integration and verification | Acceptance | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | [INIT-01 Cockpit foundation](INIT-01-cockpit-foundation.md) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 | Completed |
-| 2 | [INIT-02 Library](INIT-02-library.md) | E20 | Haeryong EPIC-014 | E21 | E21-T5 | Completed |
-| 3 | [INIT-03 Workflows and Checks](INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update (external, AGY/Claude/Codex/ZCode), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Completed |
-| 4 | [INIT-04 Docs sync and Usage](INIT-04-docs-sync-and-usage.md) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Completed |
-| 5 | [INIT-05 Resources and Reviews](INIT-05-resources-and-reviews.md) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Completed |
-| 6 | [INIT-06 Handoffs and Memos](INIT-06-handoffs-and-memos.md) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Completed |
+| 1 | [INIT-01 Cockpit foundation](#101-init-01-cockpit-foundation) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 | Completed |
+| 2 | [INIT-02 Library](#102-init-02-library) | E20 | Haeryong EPIC-014 | E21 | E21-T5 | Completed |
+| 3 | [INIT-03 Workflows and Checks](#103-init-03-workflows-and-checks) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update (external, AGY/Claude/Codex/ZCode), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Completed |
+| 4 | [INIT-04 Docs sync and Usage](#104-init-04-docs-sync-and-usage) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Completed |
+| 5 | [INIT-05 Resources and Reviews](#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Completed |
+| 6 | [INIT-06 Handoffs and Memos](#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Completed |
 | 7 | [INIT-07 Cross-tool correlation](INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Planned |
 | 8 | [INIT-08 Web UI retirement](INIT-08-web-ui-retirement.md) | E32 (ends with the Gul release) | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 | Planned |
 
@@ -199,9 +205,12 @@ and follows these steps. Each step's authority stays with its owner.
    use those pins.
 5. **Accept.** The closing integration Epic's last Task runs the file's
    Section 5 scenarios.
-6. **Complete.** When every member Epic is complete and the acceptance Task
-   passed, set the registry status to Completed, record the evidence
-   location, and move to the next Initiative.
+6. **Complete and archive (D40).** When every member Epic is complete and
+   the acceptance Task passed, set the registry status to `Completed`,
+   archive the acceptance candidate, promoted evidence manifest link,
+   Handoff IDs, and settled Section 7 decisions in
+   [Section 10](#10-completed-initiative-archive), retire the standalone
+   `INIT-<nn>-<slug>.md` plan file, and move to the next Initiative.
 7. **Report gaps.** A gap found on the way becomes an open item in the file's
    Section 7. It never becomes invented work in a tool repository.
 
@@ -261,3 +270,162 @@ order. Content, acceptance and review items carried over by phase.
    (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased)
    after closing post-`v0.1.28` `EPIC-020` (`f44da08`), and retired branch
    `plan/gul-cockpit`.
+
+## 10. Completed Initiative archive
+
+Completed Initiatives (`INIT-01`..`INIT-06`) retired their standalone plan
+files under D40 after archiving their acceptance records, promoted evidence
+manifests, producer registration/Handoff coordinates, and settled Section 7
+decisions below (full per-Task logs live in [Cockpit Section 9](../todo/GUL-COCKPIT.md#9-progress-log),
+gate pins live in [roadmap Section 2.3](../roadmap.md#23-cockpit-gates-registered-2026-11-29),
+and full pre-retirement Initiative texts — including the Section 5 acceptance
+scenario definitions executed by `test/acceptance/init01`..`init06`, Section 8
+Handoff bodies, and Section 9 logs — are preserved in Git history at
+commit `3de32c2`, e.g. `git show 3de32c2:docs/initiatives/INIT-04-docs-sync-and-usage.md`).
+
+### 10.1 INIT-01: Cockpit foundation
+
+- **Members & registration:** Gul `E18` → Dolgorae `EPIC-036` (`Completed` at
+  Gate K1 `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`, `Dolgorae v0.2.0` release
+  binary SHA-256 `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`;
+  start Handoff skipped under Master's Q4 decision because `EPIC-036` was
+  already completed) → Gul `E19` (`E19-T2` acceptance).
+- **Settled decisions:** D47 (5-minute injectable step-up window), D48
+  (specification item 12 / `R2-06` remote `protected` answer step-up), D49
+  (specification item 15 / `R2-26` requirement ownership), specification item
+  17 (`R3-17` / `R1-15`: MCP tool results shown to a model count as forwarding
+  under D11, so Dolgorae ADR-003 §4 omits `context_refs` from model-facing MCP
+  session snapshots), and `R2-02` (8 MiB unpaged `GET /v2/sessions` cap;
+  optional `Dolgorae EPIC-037` paging outside Initiatives).
+- **Acceptance & promoted evidence (`2026-12-02`):** Phase 4 capture on base
+  `42fa0fab9642ec44b7f3f2cace07e6747940e5b6` and assembled `E19` validation on
+  `c4827025dc2c51b216d536b7333317ca407bc838` (clean-tree `Gul Candidate.app`
+  executable SHA-256
+  `7a4c7e07126bec3eb12cfe05e76ab4ec27a1f19edc54efe5b84250ef0c7902a6`,
+  `package-manifest.json` SHA-256
+  `ec919b238d1f1930107c2d281503e927b720f39cd594a7f75b41ae5eb55bfc06`).
+  Promoted manifest:
+  [E19-T2 evidence manifest](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json).
+
+### 10.2 INIT-02: Library
+
+- **Members & registration:** Gul `E20` (`E20-T0` D50 Dolgorae runtime opt-out
+  `6c33308` + `E20-T1`..`T3`) → [Haeryong `EPIC-013`] → Haeryong `EPIC-014`
+  (Sorage Handoff `2b4ad696-36f0-40b7-bf72-d6d0ccc786a0`, Gate K2
+  `93391dff79d65f6f696c8c6758d0d7abbe864d09`, closeout `1f612e7d`, binary
+  SHA-256 `9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d`)
+  → Gul `E21` (`E21-T5` acceptance).
+- **Settled decisions:** D50 (Dolgorae optional at runtime), specification item
+  10 (`R1-01` v1 shared-Tailnet-hostname cookie-scope defense via strict
+  `Origin`/`Sec-Fetch-*` checks, subsequently superseded by I6 v2 single-gateway
+  opaque-sandbox reverse proxy in standalone `E34` under D53–D55), and
+  specification item 13 (`R2-07`: Haeryong manifest marks AI-spending ops with
+  `cost: "provider"` and `requires: features.ai`; Gul gates remote AI spending
+  via a Mac-local Settings toggle defaulting to `false` under D16).
+- **Acceptance & promoted evidence (`2026-12-04`):** Candidate `Gul
+  Candidate.app` (`9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613`)
+  bound to `7e9119ea9eac08f37ed1d3b622fdc3cbee46541c` with assembled validation
+  remediation `4504bfa96d62ff2178460262c60f1901c14b5e6c` (zero product/harness
+  byte changes). Promoted manifest:
+  [E21-T5 live acceptance evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json).
+
+### 10.3 INIT-03: Workflows and Checks
+
+- **Members & registration:** Gul `E22` → Podway `PANEL` (registered at podway
+  `6de01cc4`, Sorage Handoff `dd5b75a7-822e-41ce-b5c8-014dfea2ae6f`, Completed
+  at Gate K3 `761538118a08d7425f807f037f5bd0d38d823f88`, binary SHA-256
+  `0526c49568071d3b82412b8e7a28937fdc6b485e765cd3cbbeb6e4d5b63bc727`); Gaori
+  `LIVEM` (Sorage Handoff `0d1d6f1b-0d2f-4861-b1a3-1d0f21903a58`, Completed
+  `d40634e6`) → Gaori `OBSRV` (registered at gaori `1624abf`, Sorage Handoff
+  `ffbbeb9a-e5e3-4103-bd7a-15ec3f46b7fa`, Completed at Gate K3
+  `5e0c36b583be151cafc02960c1df9eb833562425`, binary SHA-256
+  `1212df7a28bcbf949410691d062966044e6c3192514945c6b1233f1380a85de1`);
+  `irootkernel/aquarium` `EPIC-055` four-host Gaori dual-read (Sorage Handoff
+  `5d1ada31-f051-4cf7-b7af-2f9daaf6a99f`, Completed `368bf071`) → Gul `E23`
+  (`E23-T4` acceptance).
+- **Settled decisions:** D51 (Interface Set Rev 1.5.0 `target`, `route`,
+  `variants`, post-`PANEL` operator-adopted digest pinning under DF-057, and
+  two-area preparation ownership), `R5-01` (static error table precedence over
+  Podway native `retryable`), `R2-22` (keyset archive paging), and `R4-19`
+  (browser path/failure.file stripping).
+- **Acceptance & promoted evidence (`2026-12-08`):** `Gul Candidate.app`
+  (`7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23`) bound to
+  `4be26955e03853aeb933de1ab77d7103d02dfda5` with zero production changes
+  through `5ebdd13`. Promoted manifest:
+  [Promoted E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json).
+
+### 10.4 INIT-04: Docs sync and Usage
+
+- **Members & registration:** Gul `E24` → Sanho `EPIC-004` (Completed at Gate
+  K4 `d3dca29881ed547c9a4a81403863d613aa2582e2`, Sorage Handoff
+  `bd5ff87b-51cf-4660-af85-f50d1566ef2b` `completed`, binary SHA-256
+  `06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c`);
+  [Gaebokchi `EPIC-015` `2e065c0`] → Gaebokchi `EPIC-016` (Completed at Gate K4
+  `5b81368c7124c7cdc8535f3e2eec914df79c3de1`, Sorage Handoff
+  `cbff6ce4-f12d-435d-9474-f155c458565a` `completed`, binary SHA-256
+  `017ae27b30cfc5b9aaa2b2e9ddd8b84665408706b9001f4c66a75c79a2eb80e1`) → Gul
+  `E25` (`E25-T2` acceptance).
+- **Settled decisions:** `R1-23`/`R5-13`/`R5-14` (`observation_reads_hardened:
+  true` gating background Sanho polling with `GIT_OPTIONAL_LOCKS=0`), `R5-17`
+  (four `siblings_status` wire shapes and lock-timeout backoff), `R2-23`/`R5-22`
+  (60 s Gaebokchi deadline and SIGTERM grace snapshot drainage), and `R5-20`
+  (Gaebokchi strips `AQUARIUM_CONTEXT` and `DOLGORAE_ACTOR_TOKEN`).
+- **Acceptance & promoted evidence (`2026-12-08`):** `Gul Candidate.app`
+  (`2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069`) bound to
+  `ecb1abfaddf6f2d397ec07040909b8d704721800` with zero production changes
+  through `bce39ef`. Promoted manifest:
+  [Promoted E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json).
+
+### 10.5 INIT-05: Resources and Reviews
+
+- **Members & registration:** Gul `E26` → Haepari `EPIC-011` (Sorage Handoff
+  `b8d2923b-92e6-44cb-ba2b-2e6c23811c8f` `completed`, released as `Haepari
+  v0.1.2` `ddea3fcc4b15371af27aa311af45973462beb067`, binary SHA-256
+  `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5`);
+  [Mulgae `EPIC-020` `f44da08`] → Mulgae `EPIC-021` (`e29db950`, Sorage Handoff
+  `23640119-ec1b-4dcf-aa6a-365d98ab9a1b` `completed`) → Mulgae `EPIC-022`
+  (entered after `Haepari v0.1.2` under D46; Completed at Gate K5
+  `f7032f490c7ca34f9421efde1ad66be18ef5f466`, Sorage Handoff
+  `39c47b98-b3a3-4a53-abf3-f9f0c2d15578` `completed`, binary SHA-256
+  `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0`) → Gul
+  `E27` (`E27-T5` acceptance).
+- **Settled decisions:** D52 (Interface Set Rev 1.5.1, closing specification
+  item 1 / Haepari Q7 two-environment boundary: operator registers system
+  Haepari in production Settings while all automated tests and acceptance runs
+  use isolated temporary `HAEPARI_HOME` roots; §2.3 `R1-40` `action_class:
+  "unavailable"` mapping; §9 Mulgae `PATH`), `R1-36` (`haepari.envelope/v1`
+  `changes.wait`), `R1-26`/`R1-28` (Haepari `TASK-046`/`047` carrier bounds),
+  and `R4-01`/`R4-09`/`R4-14`/`R1-37` (`attribution=1`, `active=1`, 54-kind
+  event allowlist, and `aq:haepari:lock-request:*` stripping).
+- **Acceptance & promoted evidence (`2026-12-16`):** `Gul Candidate.app`
+  (`89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6`) bound to
+  `163ae103c35420143d8c892b9ad39a3de71cd669` with zero production changes
+  through `8f63bef`. Promoted manifest:
+  [Promoted E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json).
+
+### 10.6 INIT-06: Handoffs and Memos
+
+- **Members & registration:** Gul `E28` → [Sorage `EPIC-025` `a514eb4` /
+  `v0.1.6` and standalone `TASK-176` `1e76730`] → Sorage `EPIC-026` (registered
+  at sorage `a053dfd`, Completed at Gate K6 `e6e8c312eab0a6a1e2418de982a38deeb0e0cb0e`,
+  Sorage Handoff `cc390dc3-a0a5-4910-81be-fff863a47d94` `completed`, isolated
+  `sorage-epic026` binary SHA-256
+  `1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1`) → Gul
+  `E29` (`E29-T3` parity gate and acceptance).
+- **Settled decisions:** Specification item 14 (`R2-10`, `R3-03`) Option A
+  (`2026-12-16`: Handoff compose/upload `WEB-007`, `WEB-008`, `WEB-019` retire
+  with Sorage's Web UI under CLI/MCP/agent `sorage send` / `handoff_send`,
+  keeping D16 unchanged), `R2-12` (Gate K6 bearer-free UDS `<SORAGE_HOME>/run/daemon.sock`
+  with `0700`/`0600` + Darwin `LOCAL_PEERCRED`), `R2-20` (`REQ-SORAGE-007`
+  `sessionStorage` replay-only Memo recovery), and `REQ-SORAGE-008` (read-only
+  Channels).
+- **Acceptance & promoted evidence (`2026-12-17` / `2026-12-18`):** `Gul
+  Candidate.app`
+  (`adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da`) bound to
+  `bdddc71cc99ce936cb0f79aa33656a5f62333bbb` with zero production changes
+  through `394c17510fb75274dfd251e3eca98647781946fe`. Promoted artifacts:
+  [E29-T3 manifest](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json),
+  [Parity Record JSON](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.json),
+  and [Parity Record Markdown](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.md)
+  (dispatched to Sorage via Parity Record Handoff
+  `734c36bd-3f6f-4125-b548-d7def2b1d5ef`).
