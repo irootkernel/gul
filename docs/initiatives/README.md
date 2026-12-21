@@ -7,7 +7,7 @@
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2, D53–D56); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md); [Overhaul](../todo/GUL-OVERHAUL.md) (standalone `E34`) |
-| Active Initiative | None (INIT-06 Completed on 2026-12-17 and standalone Gul Epic `E34` Completed on 2026-12-21 under D53; INIT-07 plan revised pre-execution on 2026-12-21 under D56, ready for INIT-07 activation) |
+| Active Initiative | `INIT-07` (activated on 2026-12-21 after Master approval; `INIT-06` Completed on 2026-12-17 and standalone Gul Epic `E34` Completed on 2026-12-21 under D53; executing `Gul E30` → `Gaori CTXRF` → `Sorage EPIC-028` → `Gul E31` under D56) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -106,7 +106,7 @@ they keep their own Epics, Tasks and gates (D41).
 | 4 | [INIT-04 Docs sync and Usage](#104-init-04-docs-sync-and-usage) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Completed |
 | 5 | [INIT-05 Resources and Reviews](#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Completed |
 | 6 | [INIT-06 Handoffs and Memos](#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Completed |
-| 7 | [INIT-07 Cross-tool correlation](INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS (Completed `v0.2.20`); Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Planned |
+| 7 | [INIT-07 Cross-tool correlation](INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS (Completed `v0.2.20`); Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Active |
 | 8 | [INIT-08 Web UI retirement](INIT-08-web-ui-retirement.md) | E32 (ends with the Gul release) | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 | Planned |
 
 A semicolon separates tool Epics that may overlap if Master chooses; an
