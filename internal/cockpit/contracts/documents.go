@@ -73,6 +73,7 @@ type Handshake struct {
 	Version                  string        `json:"version"`
 	ContractManifestDigest   string        `json:"contract_manifest_digest,omitempty"`
 	ObservationReadsHardened bool          `json:"observation_reads_hardened,omitempty"`
+	Capabilities             []string      `json:"capabilities,omitempty"`
 	ReadSchemas              []CLIRead     `json:"read_schemas"`
 	Errors                   []ErrorEntry  `json:"errors"`
 }
@@ -252,8 +253,8 @@ var (
 	}
 	handshakeFields = policyFields{
 		"name": nil, "version": nil, "contract_manifest_digest": nil,
-		"observation_reads_hardened": nil,
-		"read_schemas":               &readFields, "errors": &cliErrFields,
+		"observation_reads_hardened": nil, "capabilities": nil,
+		"read_schemas": &readFields, "errors": &cliErrFields,
 	}
 )
 
@@ -399,6 +400,18 @@ func readPublishedHandshake(raw []byte, reg domain.ToolRegistration) (Handshake,
 	if hardened, present := doc["observation_reads_hardened"]; present {
 		if _, ok := hardened.(bool); !ok {
 			return Handshake{}, fmt.Errorf("%w: observation_reads_hardened must be boolean", ErrIncompatible)
+		}
+	}
+	if caps, present := doc["capabilities"]; present {
+		items, ok := caps.([]any)
+		if !ok || len(items) > 64 {
+			return Handshake{}, fmt.Errorf("%w: handshake capabilities must be a bounded string array", ErrIncompatible)
+		}
+		for _, item := range items {
+			capName, ok := item.(string)
+			if !ok || !cliRoute.MatchString(capName) {
+				return Handshake{}, fmt.Errorf("%w: invalid handshake capability token", ErrIncompatible)
+			}
 		}
 	}
 	var handshake Handshake

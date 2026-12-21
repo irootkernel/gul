@@ -196,30 +196,46 @@ func contextRefGuardViolations(relPath string, src []byte) ([]string, error) {
 		}
 		guardedVars := map[string]bool{}
 		ast.Inspect(body, func(n ast.Node) bool {
-			assign, ok := n.(*ast.AssignStmt)
-			if !ok {
-				return true
-			}
-			for i := 0; i < len(assign.Lhs) && i < len(assign.Rhs); i++ {
-				lhs, rhs := assign.Lhs[i], assign.Rhs[i]
-				if ident, ok := lhs.(*ast.Ident); ok && exprUsesAllowedRefGuard(rhs, guardedVars) {
-					guardedVars[ident.Name] = true
-				}
-				if checkContracts {
-					if idx, ok := lhs.(*ast.IndexExpr); ok {
-						if lit, ok := idx.Index.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-							if key, err := strconv.Unquote(lit.Value); err == nil && key == "context_refs" {
-								if !exprUsesAllowedRefGuard(rhs, guardedVars) {
-									out = append(out, fmt.Sprintf("%s: raw context_refs assignment bypasses shared PublicContextRefs guard", relPath))
+			switch node := n.(type) {
+			case *ast.AssignStmt:
+				for i := 0; i < len(node.Lhs) && i < len(node.Rhs); i++ {
+					lhs, rhs := node.Lhs[i], node.Rhs[i]
+					if ident, ok := lhs.(*ast.Ident); ok && exprUsesAllowedRefGuard(rhs, guardedVars) {
+						guardedVars[ident.Name] = true
+					}
+					if checkContracts {
+						if idx, ok := lhs.(*ast.IndexExpr); ok {
+							if lit, ok := idx.Index.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+								if key, err := strconv.Unquote(lit.Value); err == nil && key == "context_refs" {
+									if !exprUsesAllowedRefGuard(rhs, guardedVars) {
+										out = append(out, fmt.Sprintf("%s: raw context_refs assignment bypasses shared PublicContextRefs guard", relPath))
+									}
 								}
+							}
+						}
+					}
+					if checkDelivery {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "ContextRefs" {
+							if !exprUsesAllowedRefGuard(rhs, guardedVars) {
+								out = append(out, fmt.Sprintf("%s: browser proto .ContextRefs assignment bypasses contracts.Public*ContextRefs", relPath))
+							}
+						}
+					}
+				}
+			case *ast.KeyValueExpr:
+				if checkContracts {
+					if lit, ok := node.Key.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						if key, err := strconv.Unquote(lit.Value); err == nil && key == "context_refs" {
+							if !exprUsesAllowedRefGuard(node.Value, guardedVars) {
+								out = append(out, fmt.Sprintf("%s: composite literal context_refs bypasses shared PublicContextRefs guard", relPath))
 							}
 						}
 					}
 				}
 				if checkDelivery {
-					if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "ContextRefs" {
-						if !exprUsesAllowedRefGuard(rhs, guardedVars) {
-							out = append(out, fmt.Sprintf("%s: browser proto .ContextRefs assignment bypasses contracts.Public*ContextRefs", relPath))
+					if ident, ok := node.Key.(*ast.Ident); ok && ident.Name == "ContextRefs" {
+						if !exprUsesAllowedRefGuard(node.Value, guardedVars) {
+							out = append(out, fmt.Sprintf("%s: composite literal ContextRefs bypasses contracts.Public*ContextRefs", relPath))
 						}
 					}
 				}
@@ -273,15 +289,19 @@ func TestBrowserContextRefsSingleGuardAST(t *testing.T) {
 		t.Fatalf("context_refs guard AST violations:\n%s", strings.Join(violations, "\n"))
 	}
 
-	// Negative & positive AST fixtures.
+	// Negative & positive AST fixtures (assignment + composite literal KeyValueExpr).
 	for _, tc := range []struct {
 		path, body string
 		bad        bool
 	}{
 		{"internal/cockpit/contracts/x.go", `func f(out, doc map[string]any){ out["context_refs"] = doc["context_refs"] }`, true},
 		{"internal/cockpit/contracts/x.go", `func f(out, doc map[string]any){ if refs := publicContextRefs(doc["context_refs"]); refs != nil { out["context_refs"] = refs } }`, false},
+		{"internal/cockpit/contracts/x.go", `func f(doc map[string]any) map[string]any { return map[string]any{"context_refs": doc["context_refs"]} }`, true},
+		{"internal/cockpit/contracts/x.go", `func f(doc map[string]any) map[string]any { refs, _ := publicContextRefsFromAny(doc["context_refs"]); return map[string]any{"context_refs": refs} }`, false},
 		{"internal/delivery/api/x.go", `func f(out, s *S){ out.ContextRefs = s.ContextRefs }`, true},
 		{"internal/delivery/api/x.go", `func f(out, s *S){ out.ContextRefs = contracts.PublicWireContextRefs(s.ContextRefs) }`, false},
+		{"internal/delivery/api/x.go", `func f(s *S) *S { return &S{ContextRefs: s.ContextRefs} }`, true},
+		{"internal/delivery/api/x.go", `func f(s *S) *S { return &S{ContextRefs: contracts.PublicWireContextRefs(s.ContextRefs)} }`, false},
 	} {
 		bad, err := contextRefGuardViolations(tc.path, []byte("package fixture\n"+tc.body))
 		if err != nil {
@@ -352,4 +372,69 @@ func TestBrowserContextRefsHandleCanarySweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertClean("correlation.BrowserLinkSet", rawLinks)
+
+	// 3. Producer browser projections: Podway session.context, Gaori runs list, Haeryong document, Sorage handoff.
+	zero := 0
+	wsUUID := "11111111-1111-4111-8111-111111111111"
+	sessUUID := "22222222-2222-4222-8222-222222222222"
+	podReg := contracts.ReadRegistration{
+		Tool: domain.ToolPodway, ID: contracts.PodwayContextShowID, Profile: contracts.ProfilePodway,
+		Operation: "session.context", Schemas: []string{contracts.PodwaySessionContextV1}, Remote: true,
+	}
+	podRes, err := contracts.DecodeRead(podReg, contracts.ReadInput{
+		Body:     []byte(`{"schema":"podway.output/v4","command":"session.context","request_id":"c1","generated_at":"2026-12-21T00:00:00Z","workspace":{"uuid":"` + wsUUID + `","latest_workspace_sequence":1},"result":{"schema":"podway.session-context-result/v1","workspace":"` + wsUUID + `","session":"` + sessUUID + `","session_location":"current","context_refs":["` + pubRef + `","` + handleRaw + `","` + grantRef + `","` + mutRef + `"]},"warnings":[]}`),
+		ExitCode: &zero,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, remote := range []bool{false, true} {
+		out, err := contracts.ProjectCLIRead(podRes, remote)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertClean(fmt.Sprintf("podway.session.context(remote=%t)", remote), out)
+	}
+
+	gaoriReg := contracts.ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: contracts.ProfileGaori, Schemas: []string{"gaori.runs-list/v1"}, Remote: true}
+	gaoriRes, err := contracts.DecodeRead(gaoriReg, contracts.ReadInput{
+		Body:     []byte(`{"schema":"gaori.runs-list/v1","tool_version":"v0.2.0","source":{"revision":"rev1"},"page":{"next_cursor":null},"data":{"runs":[{"native_id":"r1","command_id":"unit","status":"passed","context_refs":["` + pubRef + `","` + handleRaw + `","` + grantRef + `","` + mutRef + `"]}],"skipped_runs":0}}`),
+		ExitCode: &zero,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gaoriOut, err := contracts.ProjectCLIRead(gaoriRes, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertClean("gaori.runs-list", gaoriOut)
+
+	hrReg := contracts.ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-document", Profile: contracts.ProfileHaeryong, Schemas: []string{contracts.HaeryongLibrarySchema}, Remote: true}
+	hrRes, err := contracts.DecodeRead(hrReg, contracts.ReadInput{
+		Body:       []byte(`{"request_id":"c2","data":{"document_id":"doc-1","title":"Doc","context_refs":["` + pubRef + `","` + handleRaw + `","` + grantRef + `","` + mutRef + `"]}}`),
+		HTTPStatus: 200,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hrOut, err := contracts.ProjectRemote(hrRes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertClean("haeryong.library-document", hrOut)
+
+	sorageReg := contracts.ReadRegistration{Tool: domain.ToolSorage, ID: "handoff.get", Profile: contracts.ProfileSorage, Schemas: []string{"sorage.envelope/v1"}, Remote: true}
+	sorageRes, err := contracts.DecodeRead(sorageReg, contracts.ReadInput{
+		Body:       []byte(`{"ok":true,"data":{"id":"h-1","title":"Handoff","reviewState":"pending","rowVersion":1,"revision":1,"senderKind":"project","senderProjectId":"p1","recipientProjectId":"p2","context_refs":["` + pubRef + `","` + handleRaw + `","` + grantRef + `","` + mutRef + `"]},"meta":{"requestId":"c3"}}`),
+		HTTPStatus: 200,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sorageOut, err := contracts.ProjectRemote(sorageRes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertClean("sorage.handoff.get", sorageOut)
 }

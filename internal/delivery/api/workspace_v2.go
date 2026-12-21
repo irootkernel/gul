@@ -199,5 +199,8 @@ func (h *WorkspaceV2Handler) Remove(ctx context.Context, r *connect.Request[pb.W
 	if err != nil {
 		return nil, presentationError(err)
 	}
+	if h.Local.OnWorkspaceRemoved != nil {
+		h.Local.OnWorkspaceRemoved(r.Msg.WorkspaceId)
+	}
 	return connect.NewResponse(&pb.RemoveWorkspaceResponse{}), nil
 }

@@ -31,7 +31,7 @@ var consoleRows = []consoleRow{
 	{id: "library-capabilities", method: "GET", path: "capabilities"},
 	{id: "library-status", method: "GET", path: "status"},
 	{id: "library-projects", method: "GET", path: "projects", query: "cursor"},
-	{id: "library-documents", method: "GET", path: "documents", query: "project_id lifecycle review revisit cursor document_purpose"},
+	{id: "library-documents", method: "GET", path: "documents", query: "project_id lifecycle review revisit cursor document_purpose context_ref"},
 	{id: "library-document", method: "GET", path: "documents/{id}"},
 	{id: "library-versions", method: "GET", path: "documents/{id}/versions", query: "cursor"},
 	{id: "library-version", method: "GET", path: "versions/{id}"},
@@ -686,12 +686,27 @@ func (c invocation) consoleDispatch(ctx context.Context, identity Identity, row 
 			return Result{}, outcomeUnknown()
 		}
 	}
+	var fence ReadFence
+	if row.method == "GET" {
+		fence = c.router.startReadFence(domain.ToolHaeryong, c.target.Workspace.WorkspaceID)
+	}
 	status, data, headers, failure := c.consoleSend(ctx, identity, op, row, wire, input.Arguments.Query["cursor"] != "", attempt)
 	if failure != nil {
 		return Result{}, failure
 	}
 	if data == nil {
 		return Result{Status: status, Header: headers}, nil
+	}
+	if row.method == "GET" {
+		if native, err := json.Marshal(data); err == nil {
+			c.router.emitReadObservation(ReadObservation{
+				Tool:        domain.ToolHaeryong,
+				Operation:   row.id,
+				WorkspaceID: c.target.Workspace.WorkspaceID,
+				NativeData:  native,
+				Fence:       fence,
+			})
+		}
 	}
 	target := input.Arguments.Params["id"]
 	parent := ""

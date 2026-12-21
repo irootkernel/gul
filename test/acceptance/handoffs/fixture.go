@@ -60,6 +60,7 @@ var Canaries = []string{
 type Options struct {
 	InstallationID string
 	Version        string
+	EnableEPIC028  bool // Opt-in non-normative Sorage EPIC-028 context_refs fixture mode.
 }
 
 type Call struct {
@@ -88,6 +89,7 @@ type HandoffRecord struct {
 	RecipientName          string
 	CreatedAt              string
 	UpdatedAt              string
+	ContextRefs            []string
 	ArtifactBody           []byte
 	ArtifactETag           string
 	ReviewNote             *ReviewNoteRecord
@@ -106,14 +108,15 @@ type ReviewNoteRecord struct {
 }
 
 type MemoRecord struct {
-	ID         string
-	ProjectID  string
-	Title      string
-	Body       string
-	State      string
-	RowVersion int
-	CreatedAt  string
-	UpdatedAt  string
+	ID          string
+	ProjectID   string
+	Title       string
+	Body        string
+	State       string
+	RowVersion  int
+	CreatedAt   string
+	UpdatedAt   string
+	ContextRefs []string
 }
 
 type ProjectRecord struct {
@@ -181,6 +184,7 @@ type Fixture struct {
 	installationID string
 	epoch          string
 	version        string
+	enableEPIC028  bool
 	listener       *net.UnixListener
 	server         *http.Server
 	pid            int
@@ -255,6 +259,7 @@ func Serve(opts Options) (*Fixture, error) {
 		installationID: inst,
 		epoch:          inst,
 		version:        ver,
+		enableEPIC028:  opts.EnableEPIC028,
 		pid:            os.Getpid(),
 		configRevision: 3,
 		gitBackup: map[string]any{
@@ -830,6 +835,8 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		f.handleProjectGet(w, strings.TrimPrefix(path, "/api/v1/projects/"))
 	case r.Method == http.MethodGet && path == "/api/v1/handoffs":
 		f.handleHandoffList(w, r)
+	case f.enableEPIC028 && r.Method == http.MethodPost && path == "/api/v1/handoffs":
+		f.handleHandoffCreateEPIC028(w, r, bodyBytes)
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/v1/handoffs/") && strings.HasSuffix(path, "/artifact/content"):
 		id := trimMiddle(path, "/api/v1/handoffs/", "/artifact/content")
 		f.handleHandoffContent(w, r, id)
@@ -1069,7 +1076,7 @@ func (f *Fixture) handleHandoffList(w http.ResponseWriter, r *http.Request) {
 	end := min(offset+limit, len(filtered))
 	page := make([]map[string]any, 0, end-offset)
 	for _, h := range filtered[offset:end] {
-		page = append(page, handoffView(h))
+		page = append(page, f.handoffView(h))
 	}
 	var nextCursor any = nil
 	if end < len(filtered) {
@@ -1095,7 +1102,7 @@ func (f *Fixture) handleHandoffGet(w http.ResponseWriter, id string) {
 		writeSorageError(w, http.StatusNotFound, "HANDOFF_NOT_FOUND")
 		return
 	}
-	writeSorageOK(w, handoffView(h))
+	writeSorageOK(w, f.handoffView(h))
 }
 
 func (f *Fixture) handleHandoffArtifact(w http.ResponseWriter, id string) {
@@ -1532,7 +1539,7 @@ func (f *Fixture) handleMemoGet(w http.ResponseWriter, r *http.Request, id strin
 		writeSorageError(w, http.StatusNotFound, "MEMO_NOT_FOUND")
 		return
 	}
-	writeSorageOK(w, memoView(m))
+	writeSorageOK(w, f.memoView(m))
 }
 
 func (f *Fixture) checkMemoStrictRequest(w http.ResponseWriter, r *http.Request, bodyBytes []byte, allowedFields []string) (map[string]any, bool) {
@@ -1569,7 +1576,7 @@ func (f *Fixture) checkMemoIdempotencyLocked(w http.ResponseWriter, r *http.Requ
 		writeSorageError(w, http.StatusUnprocessableEntity, "MEMO_INVALID_INPUT")
 		return "", "", true
 	}
-	sum := sha256.Sum256(bodyBytes)
+	sum := sha256.Sum256(f.idempotencyHashBytes(op, bodyBytes))
 	hash := hex.EncodeToString(sum[:])
 	if key != "" {
 		if prev, exists := f.memoReplays[key]; exists {
@@ -1626,9 +1633,22 @@ func (f *Fixture) handleMemoAdd(w http.ResponseWriter, r *http.Request, bodyByte
 	if f.maybeFault(w, "memo.add") {
 		return
 	}
-	doc, ok := f.checkMemoStrictRequest(w, r, bodyBytes, []string{"projectId", "title", "body"})
+	allowed := []string{"projectId", "title", "body"}
+	if f.enableEPIC028 {
+		allowed = append(allowed, "context_refs")
+	}
+	doc, ok := f.checkMemoStrictRequest(w, r, bodyBytes, allowed)
 	if !ok {
 		return
+	}
+	var refs []string
+	if f.enableEPIC028 {
+		var valid bool
+		refs, valid = parseEPIC028RequestContextRefs(doc)
+		if !valid {
+			writeSorageError(w, http.StatusUnprocessableEntity, "MEMO_INVALID_INPUT")
+			return
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1645,17 +1665,18 @@ func (f *Fixture) handleMemoAdd(w http.ResponseWriter, r *http.Request, bodyByte
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	m := &MemoRecord{
-		ID:         fmt.Sprintf("m-%03d", len(f.memos)+1),
-		ProjectID:  projectID,
-		Title:      title,
-		Body:       body,
-		State:      "open",
-		RowVersion: 1,
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		ID:          fmt.Sprintf("m-%03d", len(f.memos)+1),
+		ProjectID:   projectID,
+		Title:       title,
+		Body:        body,
+		State:       "open",
+		RowVersion:  1,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ContextRefs: refs,
 	}
 	f.memos = append([]*MemoRecord{m}, f.memos...)
-	f.finishMemoMutationLocked(w, key, "memo.add", hash, map[string]any{"memo": memoView(m), "vaultPath": CanaryVaultPath})
+	f.finishMemoMutationLocked(w, key, "memo.add", hash, map[string]any{"memo": f.memoView(m), "vaultPath": CanaryVaultPath})
 }
 
 func (f *Fixture) handleMemoUpdate(w http.ResponseWriter, r *http.Request, id string, bodyBytes []byte) {
@@ -1694,7 +1715,7 @@ func (f *Fixture) handleMemoUpdate(w http.ResponseWriter, r *http.Request, id st
 	}
 	m.RowVersion++
 	m.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	f.finishMemoMutationLocked(w, key, "memo.update:"+id, hash, map[string]any{"memo": memoView(m), "vaultPath": CanaryVaultPath})
+	f.finishMemoMutationLocked(w, key, "memo.update:"+id, hash, map[string]any{"memo": f.memoView(m), "vaultPath": CanaryVaultPath})
 }
 
 func (f *Fixture) handleMemoStateMutation(w http.ResponseWriter, r *http.Request, path string, bodyBytes []byte) {
@@ -1742,7 +1763,7 @@ func (f *Fixture) handleMemoStateMutation(w http.ResponseWriter, r *http.Request
 	}
 	m.RowVersion++
 	m.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	f.finishMemoMutationLocked(w, key, op+":"+id, hash, map[string]any{"memo": memoView(m), "vaultPath": CanaryVaultPath})
+	f.finishMemoMutationLocked(w, key, op+":"+id, hash, map[string]any{"memo": f.memoView(m), "vaultPath": CanaryVaultPath})
 }
 
 func (f *Fixture) handleConfigUpdate(w http.ResponseWriter, r *http.Request, bodyBytes []byte) {
@@ -2148,12 +2169,12 @@ func (f *Fixture) handleChannelMessages(w http.ResponseWriter, r *http.Request, 
 	})
 }
 
-func handoffView(h *HandoffRecord) map[string]any {
+func (f *Fixture) handoffView(h *HandoffRecord) map[string]any {
 	senderKind := "project"
 	if h.SenderProjectID == "" {
 		senderKind = "unregistered"
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id":                     h.ID,
 		"title":                  h.Title,
 		"reviewState":            h.State,
@@ -2173,6 +2194,10 @@ func handoffView(h *HandoffRecord) map[string]any {
 		"pendingDeletionRequest": h.PendingDeletionRequest,
 		"hasReviewNote":          h.ReviewNote != nil,
 	}
+	if f.enableEPIC028 {
+		out["context_refs"] = verbatimContextRefs(h.ContextRefs)
+	}
+	return out
 }
 
 func artifactView(h *HandoffRecord) map[string]any {
@@ -2200,7 +2225,7 @@ func (f *Fixture) memoSummaryViewLocked(m *MemoRecord) map[string]any {
 			break
 		}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id":                   m.ID,
 		"projectId":            m.ProjectID,
 		"projectSlug":          slug,
@@ -2216,10 +2241,14 @@ func (f *Fixture) memoSummaryViewLocked(m *MemoRecord) map[string]any {
 		"closedAt":             nil,
 		"vaultPath":            CanaryVaultPath,
 	}
+	if f.enableEPIC028 {
+		out["context_refs"] = verbatimContextRefs(m.ContextRefs)
+	}
+	return out
 }
 
-func memoView(m *MemoRecord) map[string]any {
-	return map[string]any{
+func (f *Fixture) memoView(m *MemoRecord) map[string]any {
+	out := map[string]any{
 		"id":         m.ID,
 		"projectId":  m.ProjectID,
 		"title":      m.Title,
@@ -2230,6 +2259,10 @@ func memoView(m *MemoRecord) map[string]any {
 		"updatedAt":  m.UpdatedAt,
 		"vaultPath":  CanaryVaultPath,
 	}
+	if f.enableEPIC028 {
+		out["context_refs"] = verbatimContextRefs(m.ContextRefs)
+	}
+	return out
 }
 
 func intField(doc map[string]any, name string) (int, bool) {

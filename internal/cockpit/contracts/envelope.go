@@ -42,6 +42,7 @@ const (
 	podwayArchiveListV2       = "podway.session-archive-list-result/v2"
 	PodwayArchiveListV3       = "podway.session-archive-list-result/v3"
 	podwayArchiveShowV1       = "podway.successor-session-archive-show-result/v1"
+	PodwaySessionContextV1    = "podway.session-context-result/v1"
 	PodwayArchiveDefaultLimit = 32
 	PodwayArchiveMaxLimit     = 64
 )

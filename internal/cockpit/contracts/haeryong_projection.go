@@ -98,6 +98,16 @@ func validHaeryongFields(value any) bool {
 						return false
 					}
 				}
+			case "features":
+				feats, ok := value.(object)
+				if !ok {
+					return false
+				}
+				for _, flag := range feats {
+					if _, isBool := flag.(bool); !isBool {
+						return false
+					}
+				}
 			case "context_refs":
 				refs, ok := value.([]string)
 				if !ok || len(refs) > anchors.MaxRefs {
@@ -186,7 +196,7 @@ func projectLibraryCapabilities(doc object) (object, bool) {
 		return nil, false
 	}
 	bools := make(object)
-	for _, key := range strings.Fields("ai drafts provider generation questions scans scheduler management_overlays document_purpose purpose_discovery resumable_uploads atomic_import cursor_files streamed_files byte_ranges source_verification html_js_v1 multi_page_loader renderer preview search references backlinks review annotations revisit lifecycle purge backup") {
+	for _, key := range strings.Fields("ai context_refs drafts provider generation questions scans scheduler management_overlays document_purpose purpose_discovery resumable_uploads atomic_import cursor_files streamed_files byte_ranges source_verification html_js_v1 multi_page_loader renderer preview search references backlinks review annotations revisit lifecycle purge backup") {
 		if flag, ok := features[key].(bool); ok {
 			bools[key] = flag
 		}
@@ -240,7 +250,11 @@ func libraryProject(doc object) object {
 }
 
 func libraryDocument(doc object) object {
-	return scalars(doc, "document_id project_id title lifecycle latest_version_id revision updated_at document_purpose project_name_snapshot purpose_version_id review_state revisit reviewed_at last_reviewed_version_id updated_since_review continue_review_version_id etag")
+	out := scalars(doc, "document_id project_id title lifecycle latest_version_id revision updated_at document_purpose project_name_snapshot purpose_version_id review_state revisit reviewed_at last_reviewed_version_id updated_since_review continue_review_version_id etag")
+	if refs := libraryCorrelationRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
+	return out
 }
 
 func libraryPageField(out, doc object, key string) {
@@ -250,6 +264,9 @@ func libraryPageField(out, doc object, key string) {
 func libraryVersion(doc object) object {
 	out := scalars(doc, "version_id document_id sequence base_version_id title_snapshot viewer_profile source_basis payload_sha256 manifest_sha256 supplied_metadata_sha256 document_purpose project_name_snapshot etag")
 	libraryPageField(out, doc, "default_page")
+	if refs := libraryCorrelationRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
 	return out
 }
 

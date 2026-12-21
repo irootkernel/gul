@@ -324,8 +324,9 @@ func (b *Broker) run(ctx context.Context, node *worker) {
 	case "poll":
 		err = b.runPoll(ctx, node)
 	}
+	var resyncTool domain.ToolID
+	var onResync func(domain.ToolID)
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	active := ctx.Err() == nil && !errors.Is(err, context.Canceled)
 	node.cancel()
 	node.running = false
@@ -344,8 +345,10 @@ func (b *Broker) run(ctx context.Context, node *worker) {
 		switch {
 		case errors.Is(err, ErrResync):
 			b.invalidate(node.source.Tool, cause, true)
+			resyncTool, onResync = node.source.Tool, b.onResync
 		case errors.Is(err, contracts.ErrIncompatible):
 			b.invalidate(node.source.Tool, cause, true)
+			resyncTool, onResync = node.source.Tool, b.onResync
 			state.incompatible[node.source.Key] = node.source.Generation
 			for _, sub := range b.subs {
 				if source, exists := sub.sources[node.source.Key]; exists && node.sameBinding(source) {
@@ -357,6 +360,10 @@ func (b *Broker) run(ctx context.Context, node *worker) {
 		}
 	}
 	b.reconcile()
+	b.mu.Unlock()
+	if onResync != nil && resyncTool != "" {
+		onResync(resyncTool)
+	}
 }
 
 func (b *Broker) invalidate(tool domain.ToolID, cause *Source, notify bool) {
@@ -419,9 +426,9 @@ func (b *Broker) emit(ctx context.Context, node *worker, kind string, value Obse
 
 func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind string, value Observation, terminal bool) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	state := b.tool(source.Tool)
 	if ctx.Err() != nil || node.era != state.resyncEpoch {
+		b.mu.Unlock()
 		return
 	}
 	cached, hasSnapshot := state.snapshots[source.snapshotKey()]
@@ -449,6 +456,7 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 			}
 		}
 	}
+	var onObserve func(Source, Observation)
 	if !empty && !unchanged {
 		if value.Replace && kind == "snapshot" {
 			// A per-source replacement supersedes only this source's queued records.
@@ -459,6 +467,11 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 			}
 		}
 		b.publish(entry{source: source, kind: kind, value: value, era: node.era, terminal: terminal})
+		onObserve = b.onObserve
+	}
+	b.mu.Unlock()
+	if onObserve != nil {
+		onObserve(source, value)
 	}
 }
 

@@ -14,12 +14,13 @@ import (
 type PrincipalResolver func(context.Context) (app.Principal, error)
 
 type WorkspaceHandler struct {
-	Core          *app.Core
-	Workspaces    *workspace.Service
-	Metadata      *workspace.MetadataService
-	Principal     PrincipalResolver
-	Boundary      *BrowserBoundary
-	ValidateRoots func([]string) error // Host private-material policy also applies to saved roots.
+	Core               *app.Core
+	Workspaces         *workspace.Service
+	Metadata           *workspace.MetadataService
+	Principal          PrincipalResolver
+	Boundary           *BrowserBoundary
+	ValidateRoots      func([]string) error // Host private-material policy also applies to saved roots.
+	OnWorkspaceRemoved func(workspaceID string)
 }
 
 func accessError(status connect.Code, message string) error {

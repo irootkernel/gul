@@ -167,6 +167,8 @@ type Broker struct {
 	registrationEpoch uint64
 	cooldowns         map[Key]pollCooldown
 	streamQueue       map[domain.ToolID][]Key // Resource streams in order of first demand.
+	onResync          func(domain.ToolID)
+	onObserve         func(source Source, value Observation)
 }
 
 type toolState struct {
@@ -548,12 +550,38 @@ func (s *Subscription) Close() {
 	}
 }
 
+// SetOnResync registers a callback invoked strictly outside Broker.mu whenever
+// a tool triggers a Watch resync or refresh.
+func (b *Broker) SetOnResync(fn func(domain.ToolID)) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.onResync = fn
+	b.mu.Unlock()
+}
+
+// SetOnObservation registers a callback invoked strictly outside Broker.mu
+// after a new Watch snapshot or event observation is published.
+func (b *Broker) SetOnObservation(fn func(source Source, value Observation)) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.onObserve = fn
+	b.mu.Unlock()
+}
+
 // Refresh discards the old binding and re-resolves this tool for active views.
 // Old workers retain their slots until all upstream calls have returned.
 func (b *Broker) Refresh(tool domain.ToolID) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	b.refresh(tool)
+	onResync := b.onResync
+	b.mu.Unlock()
+	if onResync != nil {
+		onResync(tool)
+	}
 }
 
 func (b *Broker) refresh(tool domain.ToolID) {

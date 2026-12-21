@@ -25,30 +25,31 @@ type projectionKey struct {
 type readProjection func(object) (object, bool)
 
 var remoteProjections = map[projectionKey]readProjection{
-	{domain.ToolSanho, "status", sanhoStatusSchema}:              projectSanhoStatus,
-	{domain.ToolSanho, "log", sanhoLogSchema}:                    projectSanhoLog,
-	{domain.ToolSanho, "preview", sanhoPreviewSchema}:            projectSanhoPreview,
-	{domain.ToolSanho, "sync --inspect", sanhoInspectSchema}:     projectSanhoInspect,
-	{domain.ToolGaebokchi, "", usageSchema}:                      projectUsage,
-	{domain.ToolPodway, "status --compact", podwayStatusV1}:      projectPodwayStatus,
-	{domain.ToolPodway, PodwayObserveID, podwayObserveV8}:        projectPodwayObserve,
-	{domain.ToolPodway, "history dag", podwayDAGV1}:              projectPodwayDAG,
-	{domain.ToolPodway, "history attempts", podwayAttemptsV1}:    projectPodwayAttempts,
-	{domain.ToolPodway, "history blockers", podwayBlockersV1}:    projectPodwayBlockers,
-	{domain.ToolPodway, "history goal-revisions", podwayGoalsV1}: projectPodwayGoals,
-	{domain.ToolPodway, "group list", podwayGroupListV1}:         projectPodwayGroups,
-	{domain.ToolPodway, "group show", podwayGroupShowV1}:         projectPodwayGroup,
-	{domain.ToolPodway, "group prior-work", podwayPriorWorkV1}:   projectPodwayPriorWork,
-	{domain.ToolPodway, "archive list", podwayArchiveListV2}:     projectPodwayArchiveList,
-	{domain.ToolPodway, "archive list", PodwayArchiveListV3}:     projectPodwayArchivePage,
-	{domain.ToolPodway, "archive show", podwayArchiveShowV1}:     projectPodwayArchiveShow,
-	{domain.ToolHaepari, "events", haepariSchema}:                projectHaepariBatch,
-	{domain.ToolHaepari, "events", observerSchema}:               projectHaepariRecord,
-	{domain.ToolHaepari, "resources.list", haepariSchema}:        projectHaepariResources,
-	{domain.ToolHaepari, "resource.inspect", haepariSchema}:      projectHaepariResource,
-	{domain.ToolHaepari, "jobs.list", haepariSchema}:             projectHaepariJobs,
-	{domain.ToolHaepari, "inspect", haepariSchema}:               projectHaepariJob,
-	{domain.ToolHaepari, "locks.list", haepariSchema}:            projectHaepariLocks,
+	{domain.ToolSanho, "status", sanhoStatusSchema}:                  projectSanhoStatus,
+	{domain.ToolSanho, "log", sanhoLogSchema}:                        projectSanhoLog,
+	{domain.ToolSanho, "preview", sanhoPreviewSchema}:                projectSanhoPreview,
+	{domain.ToolSanho, "sync --inspect", sanhoInspectSchema}:         projectSanhoInspect,
+	{domain.ToolGaebokchi, "", usageSchema}:                          projectUsage,
+	{domain.ToolPodway, "status --compact", podwayStatusV1}:          projectPodwayStatus,
+	{domain.ToolPodway, PodwayObserveID, podwayObserveV8}:            projectPodwayObserve,
+	{domain.ToolPodway, "history dag", podwayDAGV1}:                  projectPodwayDAG,
+	{domain.ToolPodway, "history attempts", podwayAttemptsV1}:        projectPodwayAttempts,
+	{domain.ToolPodway, "history blockers", podwayBlockersV1}:        projectPodwayBlockers,
+	{domain.ToolPodway, "history goal-revisions", podwayGoalsV1}:     projectPodwayGoals,
+	{domain.ToolPodway, "group list", podwayGroupListV1}:             projectPodwayGroups,
+	{domain.ToolPodway, "group show", podwayGroupShowV1}:             projectPodwayGroup,
+	{domain.ToolPodway, "group prior-work", podwayPriorWorkV1}:       projectPodwayPriorWork,
+	{domain.ToolPodway, "archive list", podwayArchiveListV2}:         projectPodwayArchiveList,
+	{domain.ToolPodway, "archive list", PodwayArchiveListV3}:         projectPodwayArchivePage,
+	{domain.ToolPodway, "archive show", podwayArchiveShowV1}:         projectPodwayArchiveShow,
+	{domain.ToolPodway, PodwayContextShowID, PodwaySessionContextV1}: projectPodwaySessionContext,
+	{domain.ToolHaepari, "events", haepariSchema}:                    projectHaepariBatch,
+	{domain.ToolHaepari, "events", observerSchema}:                   projectHaepariRecord,
+	{domain.ToolHaepari, "resources.list", haepariSchema}:            projectHaepariResources,
+	{domain.ToolHaepari, "resource.inspect", haepariSchema}:          projectHaepariResource,
+	{domain.ToolHaepari, "jobs.list", haepariSchema}:                 projectHaepariJobs,
+	{domain.ToolHaepari, "inspect", haepariSchema}:                   projectHaepariJob,
+	{domain.ToolHaepari, "locks.list", haepariSchema}:                projectHaepariLocks,
 }
 
 // ProjectRemote admits only successful data with a per-read DTO. Failure()
@@ -92,7 +93,8 @@ func ProjectLocal(result ReadResult) (json.RawMessage, error) {
 // LocalData remains available to native callers that need the original data.
 func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
 	if result.tool == domain.ToolSanho || result.tool == domain.ToolGaebokchi ||
-		result.tool == domain.ToolPodway && result.id == "archive list" && result.meta.Schema == PodwayArchiveListV3 {
+		result.tool == domain.ToolPodway && (result.id == "archive list" && result.meta.Schema == PodwayArchiveListV3 ||
+			result.id == PodwayContextShowID && result.meta.Schema == PodwaySessionContextV1) {
 		if remote {
 			return ProjectRemote(result)
 		}

@@ -305,6 +305,9 @@ func projectSorageHandoff(doc object) (object, bool) {
 			return nil, false
 		}
 	}
+	if refs := publicContextRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
 	return out, true
 }
 
@@ -402,6 +405,9 @@ func projectSorageMemoDetail(doc object) (object, bool) {
 			out[key] = u
 		}
 	}
+	if refs := publicContextRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
 	return out, true
 }
 
@@ -409,6 +415,9 @@ func projectSorageMemoSummary(doc object) (object, bool) {
 	out := sorageScalars(doc, "id projectId state rowVersion createdAt updatedAt closedAt projectSlug projectStatus bodyPreviewTruncated")
 	sorageText(out, doc, false, "title", "projectDisplayName")
 	sorageText(out, doc, false, "bodyPreview")
+	if refs := publicContextRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
 	return out, true
 }
 

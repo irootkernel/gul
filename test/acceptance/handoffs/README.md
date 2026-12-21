@@ -84,3 +84,15 @@ The fixture mirrors real `sorage-epic026` Gate K6 UDS `/aquarium/v1/*` and
 | `ConfigETag()` | Returns the current `ETag` for `PUT /api/v1/config` `If-Match` preconditions. |
 | `Calls()` / `ResetCalls()` | Inspects or resets recorded upstream HTTP requests (method, path, query, headers, body). |
 | `FirstFetchedAt(id)` | Reports whether `GET /api/v1/handoffs/{id}/artifact/content` triggered the first-fetch side effect. |
+
+## E30-T2 Phase 2 `Sorage EPIC-028` Opt-In Mode
+
+Prepared during Gul `E30-T2` (`Options{EnableEPIC028: true}`, `epic028.go`, `epic028_test.go`) for Phase 2 handoff without altering default `EPIC-026` behavior (`EnableEPIC028: false`):
+
+- Handoff and Memo list + detail DTOs emit `context_refs` verbatim (`R3-09`); Gul strips private handle canaries through its single `contracts.PublicContextRefs` guard (`internal/cockpit/contracts/sorage_projection.go`).
+- Explicit JSON and multipart `context_refs` request fields persist on Handoffs/Memos (`<=16` valid `aq:` refs; malformed fails closed with `422`), whereas the `Aquarium-Context` HTTP header is audit-only and never persisted (`R1-28`/`SVC-009`).
+- `memo.add` idempotency hashing excludes `context_refs` so replay keys remain invariant under D11.
+- Gul's `router.SoragePolicies()["memo.add"]` remains strictly 3-field (D56; Gul does not send `context_refs` on `memo.add` until Phase 2).
+- `aq:sorage:channel:<uuid>` resolves target-only via passive indexing without cold `channel.get` calls (`docs/architecture.md` §15.3).
+
+When the live `Sorage EPIC-028` binary arrives in Phase 2 (`E31-T1`), verify live UDS list+detail `context_refs` DTOs and D11 idempotency against `internal/cockpit/contracts/sorage_projection.go` and `internal/host/cockpit_correlation.go`, add an opt-in isolated live-binary test (stripped from default `Makefile` `test-unit`/`test-serial`), and retain these deterministic `EPIC-026` and `EPIC-028` fixture tests for CI regression coverage.

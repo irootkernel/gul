@@ -296,7 +296,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			stream := upload
 			switch r.URL.Path {
-			case cockpitListWorktreesPath, cockpitListWorkspaceRefsPath, cockpitFocusPath:
+			case cockpitListWorktreesPath, cockpitListWorkspaceRefsPath, cockpitGetCorrelationLinksPath, cockpitFocusPath:
 				// Authenticated unary cockpit reads and controls.
 			case gulv2connect.EventsServiceWatchProcedure, gulv2connect.FileServiceWatchFileChangesProcedure,
 				cockpitDownloadPath, cockpitWatchPath, LibraryWatchPath, LibraryConsoleEventsPath:

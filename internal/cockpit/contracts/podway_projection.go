@@ -250,3 +250,29 @@ func projectPodwayArchiveShow(doc object) (object, bool) {
 	})
 	return out, ok
 }
+
+// projectPodwaySessionContext projects podway.session-context-result/v1 for
+// both local and remote browser ingresses, filtering context_refs strictly
+// through publicContextRefsFromAny and failing closed when context_refs is
+// missing or malformed.
+func projectPodwaySessionContext(doc object) (object, bool) {
+	if textField(doc, "schema") != PodwaySessionContextV1 ||
+		!ConsoleUUID(textField(doc, "workspace")) ||
+		!ConsoleUUID(textField(doc, "session")) ||
+		!oneOf(textField(doc, "session_location"), "current", "archived") {
+		return nil, false
+	}
+	refs, ok := publicContextRefsFromAny(doc["context_refs"])
+	if !ok {
+		return nil, false
+	}
+	out := scalars(doc, "schema workspace session session_location")
+	if sessionRef := textField(doc, "session_ref"); sessionRef != "" {
+		if !ValidPublicContextRef(sessionRef) {
+			return nil, false
+		}
+		out["session_ref"] = sessionRef
+	}
+	out["context_refs"] = refs
+	return out, true
+}

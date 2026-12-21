@@ -21,7 +21,7 @@ const cockpitHTTP = "/gul.v2.Cockpit/"
 
 // cockpitSharedRoutes are tool-independent Cockpit reads. Any file may name
 // them; a tool-scoped request(...) call still uses only the policy's routes.
-var cockpitSharedRoutes = []string{"ListWorkspaceRefs"}
+var cockpitSharedRoutes = []string{"ListWorkspaceRefs", "GetCorrelationLinks"}
 
 const cliPolicySource = "internal/cockpit/clirunner/policy.go"
 
@@ -44,18 +44,19 @@ var readOnlyPolicies = []readOnlyPolicy{
 			"--contract-generation", "--json", "--worktree", "--identity"},
 		guidance: []string{"mutation_templates", "allowed_actions", "recovery", "available_operations", "lifecycle_guidance"},
 		reads: map[string]string{
-			"status --compact": "session.status", "observe": "session.observe", "history dag": "history.dag",
+			"status --compact": "session.status", "observe": "session.observe", "context show": "session.context",
+			"history dag":      "history.dag",
 			"history attempts": "history.attempts", "history blockers": "history.blockers", "history goal-revisions": "history.goal_revisions",
 			"history item": "history.item", "group list": "group.list", "group show": "group.show",
 			"group prior-work": "group.prior_work", "archive list": "session.archive_list", "archive show": "session.archive_show",
 		},
-		aliases: map[string]string{"PodwayObserveID": "observe"},
+		aliases: map[string]string{"PodwayObserveID": "observe", "PodwayContextShowID": "context show"},
 	},
 	{
 		tool: "gaori", goID: "ToolGaori", area: "checks", readTable: "gaoriReadSet", browserReads: "GaoriReads",
 		routes: []string{"ListWorktrees", "Invoke", "Watch", "Focus"},
 		probes: []string{"version --json", "version --contract --json"},
-		flags:  []string{"", "--repo", "--json", "--limit", "--scope", "--run-id", "--cursor", "--include-running", "--elapsed-ms", "--attempt-id"},
+		flags:  []string{"", "--repo", "--json", "--limit", "--scope", "--run-id", "--cursor", "--include-running", "--elapsed-ms", "--attempt-id", "--context-ref"},
 		reads: map[string]string{
 			"runs list": "", "runs show": "", "excerpt": "", "runs stats": "", "runs estimate": "",
 		},

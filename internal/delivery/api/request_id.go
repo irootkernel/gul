@@ -360,6 +360,7 @@ var knownStaticRoutes = map[string]string{
 	cockpitDownloadPath:                                            cockpitDownloadPath,
 	cockpitListWorktreesPath:                                       cockpitListWorktreesPath,
 	cockpitListWorkspaceRefsPath:                                   cockpitListWorkspaceRefsPath,
+	cockpitGetCorrelationLinksPath:                                 cockpitGetCorrelationLinksPath,
 	cockpitWatchPath:                                               cockpitWatchPath,
 	cockpitFocusPath:                                               cockpitFocusPath,
 	libraryOpenPath:                                                libraryOpenPath,

@@ -289,9 +289,10 @@ func TestRetryBackoffObeysContext(t *testing.T) {
 	r.retryDelay = 2 * time.Second
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, retryTable), Body: retryBody, Exit: 4})
 	tool := registerFixture(t, r, f)
+	target := newGitTarget(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	got, err := tool.Read(ctx, userRead("runs list", newGitTarget(t)), priorSnapshot)
+	got, err := tool.Read(ctx, userRead("runs list", target), priorSnapshot)
 	if !errors.Is(err, ErrTimeout) || len(f.events(t, "read")) != 1 {
 		t.Fatalf("backoff did not stop: %v", err)
 	}

@@ -337,9 +337,11 @@ func VerifyDolgoraePin(openAPI []byte, apiVersion, expectedDigest, expectedVersi
 }
 
 const (
-	PodwayV0219Digest = "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
-	PodwayGeneration  = "2"
-	PodwayObserveID   = "--contract-generation " + PodwayGeneration + " observe"
+	PodwayV0219Digest   = "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+	PodwayV0220Digest   = "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804"
+	PodwayGeneration    = "2"
+	PodwayObserveID     = "--contract-generation " + PodwayGeneration + " observe"
+	PodwayContextShowID = "context show"
 )
 
 type podwayReadContract struct {
@@ -362,12 +364,13 @@ var podwayReadSet = [...]podwayReadContract{
 	{"archive list", "session.archive_list", "archive list", podwayArchiveListV2, true},
 	{"archive list", "session.archive_list", "archive list --limit", PodwayArchiveListV3, true},
 	{"archive show", "session.archive_show", "archive show", podwayArchiveShowV1, true},
+	{PodwayContextShowID, "session.context", "context show", PodwaySessionContextV1, true},
 }
 
 func podwayReads() []CLIRead {
 	reads := make([]CLIRead, 0, len(podwayReadSet))
 	for _, row := range podwayReadSet {
-		if row.schema == PodwayArchiveListV3 {
+		if row.schema == PodwayArchiveListV3 || row.id == PodwayContextShowID {
 			continue
 		}
 		reads = append(reads, CLIRead{Command: row.command, Route: new(row.route), Schema: row.schema,
@@ -379,12 +382,19 @@ func podwayReads() []CLIRead {
 func PodwayReadIDs() []string {
 	ids := make([]string, 0, len(podwayReadSet))
 	for _, row := range podwayReadSet {
-		if row.schema == PodwayArchiveListV3 {
+		if row.schema == PodwayArchiveListV3 || row.id == PodwayContextShowID {
 			continue
 		}
 		ids = append(ids, row.id)
 	}
 	return ids
+}
+
+// PodwayRequiresSessionContext reports whether the verified Podway contract
+// handshake requires the 36th I4 read row (route: "session.context", delivered
+// in Podway v0.2.20 XREFS). Earlier v0.2.19 interim and PANEL builds omit it.
+func PodwayRequiresSessionContext(handshake Handshake) bool {
+	return handshake.ContractManifestDigest == PodwayV0220Digest
 }
 
 func PodwayReadBinding(entry CLIRead, interim bool) (id, schema string, remote bool) {

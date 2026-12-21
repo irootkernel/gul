@@ -35,15 +35,15 @@ type Fixture struct {
 
 func Open(t *testing.T) Fixture {
 	t.Helper()
-	return open(t, "GUL_E22_PODWAY_BIN", LegacyBinarySHA, contracts.PodwayV0219Digest)
+	return open(t, "GUL_E22_PODWAY_BIN", LegacyBinarySHA, "v0.2.19", contracts.PodwayV0219Digest, false)
 }
 
 func OpenPanel(t *testing.T) Fixture {
 	t.Helper()
-	return open(t, "GUL_E23_PODWAY_PANEL_BIN", PanelBinarySHA, PanelManifest)
+	return open(t, "GUL_E23_PODWAY_PANEL_BIN", PanelBinarySHA, "v0.2.19", PanelManifest, true)
 }
 
-func open(t *testing.T, envKey, sha, manifest string) Fixture {
+func open(t *testing.T, envKey, sha, wantVersion, manifest string, verifyProfile bool) Fixture {
 	t.Helper()
 	binary, set := os.LookupEnv(envKey)
 	if !set {
@@ -52,6 +52,7 @@ func open(t *testing.T, envKey, sha, manifest string) Fixture {
 	if !filepath.IsAbs(binary) {
 		t.Fatalf("%s must be absolute", envKey)
 	}
+	binary = filepath.Clean(binary)
 	raw, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)
@@ -81,10 +82,10 @@ func open(t *testing.T, envKey, sha, manifest string) Fixture {
 	}
 	identity := f.run(t, "/", f.binary, nil, "version", "--json", "--identity")
 	observed, err := contracts.ReadPodwayIdentity(identity)
-	if err != nil || observed.Version != "v0.2.19" || observed.ManifestDigest != manifest {
+	if err != nil || observed.Version != wantVersion || observed.ManifestDigest != manifest {
 		t.Fatalf("binary contract identity: %s, %v", identity, err)
 	}
-	if manifest == PanelManifest {
+	if verifyProfile {
 		raw := f.run(t, "/", f.binary, nil, "version", "--json", "--read-schemas")
 		if _, err := contracts.ReadPodwayProfile(raw, observed); err != nil {
 			t.Fatalf("binary read profile: %v", err)
@@ -178,14 +179,23 @@ func (f Fixture) Seed(t *testing.T, worktree string) Session {
 
 func (f Fixture) seed(t *testing.T, worktree, keyPrefix string) Session {
 	t.Helper()
+	return f.seedWithRefs(t, worktree, keyPrefix, nil)
+}
+
+func (f Fixture) seedWithRefs(t *testing.T, worktree, keyPrefix string, contextRefs []string) Session {
+	t.Helper()
 	pod := func(stdin []byte, args ...string) map[string]any {
 		t.Helper()
 		return f.Pod(t, worktree, stdin, args...)
 	}
 	write(t, filepath.Join(worktree, "base.json"), []byte(baseProcedure))
 	baseDigest := pod(nil, "procedure", "preview", "base.json")["digest"].(string)
-	pod(nil, "start", "--procedure", "base.json", "--expect-procedure-digest", baseDigest,
-		"--task", "Gul contract fixture", "--idempotency-key", keyPrefix+"start")
+	startArgs := []string{"start", "--procedure", "base.json", "--expect-procedure-digest", baseDigest,
+		"--task", "Gul contract fixture", "--idempotency-key", keyPrefix + "start"}
+	for _, ref := range contextRefs {
+		startArgs = append(startArgs, "--context-ref", ref)
+	}
+	pod(nil, startArgs...)
 	pod(nil, "begin", "--goal", "Verify Gul reads", "--criterion", "read=Observe the retained state.",
 		"--actor", "fixture", "--idempotency-key", keyPrefix+"begin")
 	pod(nil, "set", "plan-note", "Record a plan", "--idempotency-key", keyPrefix+"plan-note")

@@ -92,6 +92,7 @@ func TestTerminationGraceAndSignalClassification(t *testing.T) {
 				Body: aquariumSuccess(gaoriListSchema), Stderr: "termination detail",
 			})
 			tool := registerFixture(t, r, f)
+			target := newGitTarget(t)
 			ctx := t.Context()
 			var cancel context.CancelFunc
 			if tc.cancel {
@@ -101,7 +102,7 @@ func TestTerminationGraceAndSignalClassification(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, 300*time.Millisecond)
 				defer cancel()
 			}
-			done := asyncRead(t, ctx, tool, userRead("runs list", newGitTarget(t)), priorSnapshot)
+			done := asyncRead(t, ctx, tool, userRead("runs list", target), priorSnapshot)
 			f.waitEvents(t, "read", 1)
 			start := time.Now()
 			if tc.cancel {

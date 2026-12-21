@@ -337,6 +337,12 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake,
 			return nil, fmt.Errorf("%w: missing compatible CLI read %q", contracts.ErrIncompatible, id)
 		}
 	}
+	if reg.ID == domain.ToolPodway && contracts.PodwayRequiresSessionContext(handshake) {
+		policy, ok := reads[contracts.PodwayContextShowID]
+		if !ok || policy.entry.Remote == nil || !*policy.entry.Remote || !slices.Equal(policy.entry.LocalEffects, []string{"lock"}) {
+			return nil, fmt.Errorf("%w: Podway v0.2.20 requires session.context remote read with lock effect", contracts.ErrIncompatible)
+		}
+	}
 	return reads, nil
 }
 
@@ -388,6 +394,21 @@ func (t *Tool) PollSafe() bool {
 	return t != nil && t.reg.ID == domain.ToolSanho && t.pollHardened
 }
 
+// SupportsRead reports whether id was bound from this tool's verified handshake.
+func (t *Tool) SupportsRead(id string) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := t.reads[id]
+	return ok
+}
+
+// SupportsContextRefFilter reports whether a verified Gaori handshake
+// advertises the context_refs capability required before passing --context-ref.
+func (t *Tool) SupportsContextRefFilter() bool {
+	return t != nil && t.reg.ID == domain.ToolGaori && slices.Contains(t.capabilities, "context_refs")
+}
+
 // BackgroundRead verifies the command, selectors and target without starting
 // a process. It also tells the broker whether a remote DTO is available.
 func (t *Tool) BackgroundRead(req Request) (contracts.ReadRegistration, error) {
@@ -418,6 +439,9 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	}
 	if t.reg.ID == domain.ToolGaori && (req.ReadID == contracts.GaoriConfigCheckID) != (req.Purpose == purposeGaoriConfig) {
 		return invocation{}, ErrPurpose
+	}
+	if t.reg.ID == domain.ToolGaori && req.ReadID == "runs list" && req.Params.ContextRef != "" && !t.SupportsContextRefFilter() {
+		return invocation{}, ErrRead
 	}
 	policy, ok := t.reads[req.ReadID]
 	if !ok {
@@ -517,6 +541,12 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 				args.token("--page-token", &p.Cursor, false)
 			}
 		case contracts.PodwayObserveID:
+		case contracts.PodwayContextShowID:
+			if p.Archived && p.SessionID == "" {
+				return nil, ErrRead
+			}
+			args.token("--session", &p.SessionID, false)
+			args.toggle("--archived", &p.Archived)
 		default:
 			session := p.SessionID
 			args.token("--session", &p.SessionID, true)
@@ -561,6 +591,10 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 			}
 			args.token("--scope", &p.Scope, false)
 			args.token("--run-id", &p.RunID, false)
+			if p.ContextRef != "" && !contracts.ValidPublicContextRef(p.ContextRef) {
+				return nil, ErrRead
+			}
+			args.token("--context-ref", &p.ContextRef, false)
 		case "runs show", "excerpt":
 			excerpt := id == "excerpt"
 			if excerpt && purpose != PurposeUserRequest {

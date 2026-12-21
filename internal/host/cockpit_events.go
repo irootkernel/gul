@@ -201,6 +201,18 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 			for _, row := range rows {
 				target := cliWorktree(attachment.ID, row, anchor)
 				rowSource := podwaySource(cli, row.Ref, target, source, reg.Remote)
+				if r.correlation != nil {
+					baseRead := rowSource.Podway.Read
+					ref := row.Ref
+					wsID := target.WorkspaceID
+					rowSource.Podway.Read = func(ctx context.Context, id string, params clirunner.ReadParams, authorize func(context.Context) bool) (contracts.ReadResult, error) {
+						res, err := baseRead(ctx, id, params, authorize)
+						if err == nil && res.HasData() {
+							r.correlation.observePodwayCandidateRead(wsID, ref, id, res.LocalWorkspace(), res.LocalData())
+						}
+						return res, err
+					}
+				}
 				rowSource.Podway.AttachmentCurrent = attached
 				sources = append(sources, rowSource)
 			}
@@ -208,6 +220,26 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 			for _, row := range rows {
 				target := cliWorktree(attachment.ID, row, anchor)
 				rowSource := gaoriSource(cli, row.Ref, target, source, reg.Remote)
+				if r.correlation != nil {
+					baseRead := rowSource.Gaori.Read
+					ref := row.Ref
+					wsID := target.WorkspaceID
+					rowSource.Gaori.Read = func(ctx context.Context, params clirunner.ReadParams, authorize func(context.Context) bool) (contracts.ReadResult, error) {
+						fence := r.correlation.beginRouterRead(domain.ToolGaori, wsID)
+						res, err := baseRead(ctx, params, authorize)
+						if err == nil && res.HasData() {
+							r.correlation.observeRouterRead(router.ReadObservation{
+								Tool:        domain.ToolGaori,
+								Operation:   "runs list",
+								WorkspaceID: wsID,
+								WorktreeRef: ref,
+								NativeData:  res.LocalData(),
+								Fence:       fence,
+							})
+						}
+						return res, err
+					}
+				}
 				sources = append(sources, rowSource)
 			}
 		case cli != nil && tool == domain.ToolSanho:

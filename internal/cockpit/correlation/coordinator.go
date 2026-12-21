@@ -65,7 +65,20 @@ type ToolReadOutcome struct {
 	Records        []Record
 	CacheHit       bool
 	CadenceSkipped bool
+	Skipped        bool
 	Unavailable    bool
+}
+
+// ReadFence is a value-type pre-read epoch snapshot captured before upstream
+// I/O starts so passive indexing never leaks map entries on cancelled/failed
+// reads and cannot resurrect state cleared concurrently by ClearTool,
+// ClearToolGraph, ClearPodwayWorkspace, or ClearWorkspace.
+type ReadFence struct {
+	Tool             domain.ToolID
+	WorkspaceID      string
+	ToolEpoch        uint64
+	WorkspaceEpoch   uint64
+	PodwayResetEpoch uint64
 }
 
 // ToolReverseFetcher performs at most one scoped reverse lookup for a
@@ -98,14 +111,16 @@ type podwayCacheEntry struct {
 }
 
 type podwayFlight struct {
-	key       PodwaySessionKey
-	toolEpoch uint64
-	wsEpoch   uint64
-	waiters   int
-	cancel    context.CancelFunc
-	done      chan struct{}
-	rec       Record
-	err       error
+	key        PodwaySessionKey
+	toolEpoch  uint64
+	wsEpoch    uint64
+	gulWSEpoch uint64
+	gulWSID    string
+	waiters    int
+	cancel     context.CancelFunc
+	done       chan struct{}
+	rec        Record
+	err        error
 }
 
 // Coordinator orchestrates demand-driven, bounded selection-time reverse
@@ -118,7 +133,9 @@ type Coordinator struct {
 	tools                 map[domain.ToolID]ToolReverseFetcher
 	podway                PodwayReverseFetcher
 	toolEpochs            map[domain.ToolID]uint64
+	workspaceEpochs       map[string]uint64
 	podwayWorkspaceEpochs map[string]uint64
+	podwayResetEpoch      uint64
 	podwayWorktreeUUID    map[anchors.Ref]string
 	podwayCache           map[PodwaySessionKey]*podwayCacheEntry
 	cacheHead, cacheTail  *podwayCacheEntry
@@ -143,6 +160,7 @@ func NewCoordinator(graph *Graph, opts CoordinatorOptions) *Coordinator {
 		maxPodwayCache:        cacheLimit,
 		tools:                 make(map[domain.ToolID]ToolReverseFetcher),
 		toolEpochs:            make(map[domain.ToolID]uint64),
+		workspaceEpochs:       make(map[string]uint64),
 		podwayWorkspaceEpochs: make(map[string]uint64),
 		podwayWorktreeUUID:    make(map[anchors.Ref]string),
 		podwayCache:           make(map[PodwaySessionKey]*podwayCacheEntry),
@@ -175,6 +193,83 @@ func (c *Coordinator) RegisterPodway(fetcher PodwayReverseFetcher) {
 	c.podway = fetcher
 }
 
+// BeginRead captures the pre-read (toolEpoch, workspaceEpoch, podwayResetEpoch)
+// fence before upstream I/O starts. The returned value type requires no cleanup
+// on failure.
+func (c *Coordinator) BeginRead(tool domain.ToolID, workspaceID string) ReadFence {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return ReadFence{
+		Tool:             tool,
+		WorkspaceID:      workspaceID,
+		ToolEpoch:        c.toolEpochs[tool],
+		WorkspaceEpoch:   c.workspaceEpochs[workspaceID],
+		PodwayResetEpoch: c.podwayResetEpoch,
+	}
+}
+
+// UpsertPassive atomically verifies the 3-axis epoch fence (toolEpoch,
+// workspaceEpoch, podwayResetEpoch/worktreeUUID) and record normalization under
+// c.mu -> g.mu before indexing passively observed records into Graph. Returns
+// true when committed.
+func (c *Coordinator) UpsertPassive(fence ReadFence, records []Record) bool {
+	if len(records) == 0 {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.toolEpochs[fence.Tool] != fence.ToolEpoch {
+		return false
+	}
+	if fence.WorkspaceID != "" && c.workspaceEpochs[fence.WorkspaceID] != fence.WorkspaceEpoch {
+		return false
+	}
+	if fence.Tool == domain.ToolPodway && c.podwayResetEpoch != fence.PodwayResetEpoch {
+		return false
+	}
+	var filtered []Record
+	for _, rec := range records {
+		if rec.Tool != fence.Tool {
+			continue
+		}
+		if rec.WorkspaceID != "" && fence.WorkspaceID != "" && rec.WorkspaceID != fence.WorkspaceID {
+			continue
+		}
+		norm, _, _, ok := normalizeRecord(rec)
+		if !ok {
+			continue
+		}
+		if norm.Tool == domain.ToolPodway && norm.Scope.Kind == ScopePodwayWorkspace && norm.Scope.ID != "" {
+			if isValidWorktreeRef(norm.WorktreeRef) {
+				if curUUID, exists := c.podwayWorktreeUUID[norm.WorktreeRef]; exists && curUUID != norm.Scope.ID {
+					continue
+				}
+				c.podwayWorktreeUUID[norm.WorktreeRef] = norm.Scope.ID
+			}
+			if norm.RecordID != "" {
+				c.putCacheLocked(PodwaySessionKey{WorkspaceUUID: norm.Scope.ID, SessionID: norm.RecordID}, norm)
+			}
+		}
+		filtered = append(filtered, norm)
+	}
+	if len(filtered) == 0 {
+		return false
+	}
+	c.graph.UpsertBatch(filtered)
+	return true
+}
+
+// ClearToolGraph bumps tool's epoch fence and clears its Graph records while
+// preserving Podway's immutable (workspace.uuid, session) cache (used for
+// general Watch resyncs that do not replace tool registration or reset UUIDs).
+// Lock order: c.mu -> g.mu.
+func (c *Coordinator) ClearToolGraph(tool domain.ToolID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.toolEpochs[tool]++
+	c.graph.ClearTool(tool)
+}
+
 // ClearTool bumps the tool's epoch fence (preventing stale in-flight results
 // from resurrecting state), clears its Graph records, and evicts Podway's
 // immutable session cache when tool == ToolPodway. Lock order: c.mu -> g.mu.
@@ -183,6 +278,7 @@ func (c *Coordinator) ClearTool(tool domain.ToolID) {
 	defer c.mu.Unlock()
 	c.toolEpochs[tool]++
 	if tool == domain.ToolPodway {
+		c.podwayResetEpoch++
 		c.clearAllPodwayCacheLocked()
 		clear(c.podwayWorktreeUUID)
 		for uuid := range c.podwayWorkspaceEpochs {
@@ -190,6 +286,40 @@ func (c *Coordinator) ClearTool(tool domain.ToolID) {
 		}
 	}
 	c.graph.ClearTool(tool)
+}
+
+// ClearWorkspace bumps the Gul workspace epoch fence, evicts all Podway cache
+// entries and worktree UUID mappings belonging to workspaceID, and clears the
+// workspace's records from Graph atomically under c.mu -> g.mu.
+func (c *Coordinator) ClearWorkspace(workspaceID string) {
+	if workspaceID == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.workspaceEpochs[workspaceID]++
+	evictedUUIDs := make(map[string]bool)
+	for key, entry := range c.podwayCache {
+		if entry.rec.WorkspaceID == workspaceID {
+			evictedUUIDs[key.WorkspaceUUID] = true
+			if isValidWorktreeRef(entry.rec.WorktreeRef) && c.podwayWorktreeUUID[entry.rec.WorktreeRef] == key.WorkspaceUUID {
+				delete(c.podwayWorktreeUUID, entry.rec.WorktreeRef)
+			}
+			c.removeCacheEntryLocked(entry)
+		}
+	}
+	if len(evictedUUIDs) > 0 {
+		c.podwayResetEpoch++
+	}
+	for uuid := range evictedUUIDs {
+		c.podwayWorkspaceEpochs[uuid]++
+		for wt, mapped := range c.podwayWorktreeUUID {
+			if mapped == uuid {
+				delete(c.podwayWorktreeUUID, wt)
+			}
+		}
+	}
+	c.graph.ClearWorkspace(workspaceID)
 }
 
 // ClearPodwayWorkspace bumps the workspace.uuid epoch fence and evicts all
@@ -203,6 +333,39 @@ func (c *Coordinator) ClearPodwayWorkspace(workspaceUUID string) {
 	defer c.mu.Unlock()
 	c.clearPodwayWorkspaceLocked(workspaceUUID)
 	c.graph.ClearScope(ScopeKey{Kind: ScopePodwayWorkspace, ID: workspaceUUID})
+}
+
+// ObservePodwayWorktreeUUID records the latest Podway workspace.uuid observed
+// on worktreeRef from passive status/observe/archive reads without upserting
+// session records into Graph. When workspaceUUID changes on an existing
+// worktree, stale Graph records and (oldUUID, *) cache entries are evicted
+// atomically under c.mu -> g.mu.
+func (c *Coordinator) ObservePodwayWorktreeUUID(worktreeRef anchors.Ref, workspaceUUID string) {
+	if !isValidWorktreeRef(worktreeRef) || workspaceUUID == "" || isUnsafeScalar(workspaceUUID) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if oldUUID, exists := c.podwayWorktreeUUID[worktreeRef]; exists && oldUUID != workspaceUUID {
+		c.clearPodwayWorkspaceLocked(oldUUID)
+		c.graph.ClearScope(ScopeKey{Kind: ScopePodwayWorkspace, ID: oldUUID})
+	}
+	c.podwayWorktreeUUID[worktreeRef] = workspaceUUID
+}
+
+// PodwayUUIDForWorktree returns the last verified Podway workspace.uuid for
+// worktreeRef, or "" when none has been observed.
+func (c *Coordinator) PodwayUUIDForWorktree(worktreeRef anchors.Ref) string {
+	if !isValidWorktreeRef(worktreeRef) {
+		return ""
+	}
+	c.mu.Lock()
+	uuid := c.podwayWorktreeUUID[worktreeRef]
+	c.mu.Unlock()
+	if uuid != "" {
+		return uuid
+	}
+	return c.graph.podwayUUIDForWorktree(worktreeRef)
 }
 
 // ResolveSelection runs bounded on-demand reverse resolution for one selected
@@ -238,6 +401,7 @@ func (c *Coordinator) ResolveSelection(ctx context.Context, req SelectionRequest
 	}
 	podwayFetcher := c.podway
 	podwayToolEpoch := c.toolEpochs[domain.ToolPodway]
+	wsEpoch := c.workspaceEpochs[normalized.WorkspaceID]
 	c.mu.Unlock()
 
 	slices.SortFunc(jobs, func(a, b toolJob) int {
@@ -259,20 +423,24 @@ func (c *Coordinator) ResolveSelection(ctx context.Context, req SelectionRequest
 			audit.ToolCacheHits[job.tool]++
 		case outcome.CadenceSkipped:
 			audit.CadenceSkips[job.tool]++
+		case outcome.Skipped, outcome.Unavailable:
+			// Zero upstream reads issued (e.g. capability absent, disabled tool,
+			// or non-applicable anchor scope).
 		default:
 			audit.ToolReads[job.tool]++
 		}
 		if outcome.Unavailable {
 			unavailableTools[job.tool] = true
 		}
-		if err != nil || outcome.Unavailable || len(outcome.Records) == 0 {
+		if err != nil || outcome.Unavailable || outcome.Skipped || len(outcome.Records) == 0 {
 			continue
 		}
 		if hook := c.onBeforeToolUpsert; hook != nil {
 			hook(job.tool)
 		}
 		c.mu.Lock()
-		if c.toolEpochs[job.tool] == job.epoch {
+		wsValid := normalized.WorkspaceID == "" || c.workspaceEpochs[normalized.WorkspaceID] == wsEpoch
+		if c.toolEpochs[job.tool] == job.epoch && wsValid {
 			c.graph.UpsertBatch(outcome.Records)
 		}
 		c.mu.Unlock()
@@ -282,7 +450,24 @@ func (c *Coordinator) ResolveSelection(ctx context.Context, req SelectionRequest
 	// the selected Podway session's own context_refs) under the exact same
 	// <= 4 uncached `context show` budget + immutable (workspace.uuid, session) cache.
 	if podwayFetcher != nil && ctx.Err() == nil {
-		c.resolvePodway(ctx, normalized, podwayFetcher, podwayToolEpoch, &audit)
+		c.resolvePodway(ctx, normalized, podwayFetcher, podwayToolEpoch, wsEpoch, &audit)
+	}
+
+	// If a cold Podway session selection started before workspace.uuid was known,
+	// bind SubjectScope from the newly discovered UUID so Step 3 returns outgoing
+	// context_refs via LinksForRecord on the very first call.
+	if !normalized.IsAnchor && normalized.RecordID != "" && !normalized.SubjectScope.Valid() && normalized.WorktreeRef != "" {
+		isPodway := normalized.ActiveTool == domain.ToolPodway
+		if !isPodway {
+			if toolName, _, _, ok := ParseRefParts(normalized.TargetRef); ok && domain.ToolID(toolName) == domain.ToolPodway {
+				isPodway = true
+			}
+		}
+		if isPodway {
+			if uuid := c.PodwayUUIDForWorktree(normalized.WorktreeRef); uuid != "" {
+				normalized.SubjectScope = ScopeKey{Kind: ScopePodwayWorkspace, ID: uuid}
+			}
+		}
 	}
 
 	// 3. Assemble sanitized 1-hop link projection from Graph.
@@ -306,7 +491,7 @@ func (c *Coordinator) ResolveSelection(ctx context.Context, req SelectionRequest
 	return links, audit
 }
 
-func (c *Coordinator) resolvePodway(ctx context.Context, req SelectionRequest, fetcher PodwayReverseFetcher, toolEpoch uint64, audit *SelectionAudit) {
+func (c *Coordinator) resolvePodway(ctx context.Context, req SelectionRequest, fetcher PodwayReverseFetcher, toolEpoch, gulWSEpoch uint64, audit *SelectionAudit) {
 	candidates, err := fetcher.Candidates(ctx, req)
 	if err != nil || len(candidates) == 0 {
 		return
@@ -315,7 +500,7 @@ func (c *Coordinator) resolvePodway(ctx context.Context, req SelectionRequest, f
 	// Detect Podway workspace.uuid reset on any observed worktree and atomically
 	// evict stale records + cached (oldUUID, *) entries under c.mu -> g.mu.
 	c.mu.Lock()
-	if c.toolEpochs[domain.ToolPodway] != toolEpoch {
+	if c.toolEpochs[domain.ToolPodway] != toolEpoch || (req.WorkspaceID != "" && c.workspaceEpochs[req.WorkspaceID] != gulWSEpoch) {
 		c.mu.Unlock()
 		return
 	}
@@ -345,7 +530,7 @@ func (c *Coordinator) resolvePodway(ctx context.Context, req SelectionRequest, f
 		}
 		seenKeys[key] = true
 
-		if c.lookupAndUpsertPodwayCache(key, toolEpoch) {
+		if c.lookupAndUpsertPodwayCache(key, toolEpoch, req.WorkspaceID, gulWSEpoch) {
 			audit.PodwayCacheHits++
 			continue
 		}
@@ -356,14 +541,14 @@ func (c *Coordinator) resolvePodway(ctx context.Context, req SelectionRequest, f
 		}
 
 		audit.PodwayUncachedShows++
-		c.fetchPodwaySession(ctx, req, fetcher, cand, key, toolEpoch)
+		c.fetchPodwaySession(ctx, req, fetcher, cand, key, toolEpoch, gulWSEpoch)
 	}
 }
 
-func (c *Coordinator) lookupAndUpsertPodwayCache(key PodwaySessionKey, toolEpoch uint64) bool {
+func (c *Coordinator) lookupAndUpsertPodwayCache(key PodwaySessionKey, toolEpoch uint64, gulWSID string, gulWSEpoch uint64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.toolEpochs[domain.ToolPodway] != toolEpoch {
+	if c.toolEpochs[domain.ToolPodway] != toolEpoch || (gulWSID != "" && c.workspaceEpochs[gulWSID] != gulWSEpoch) {
 		return false
 	}
 	entry := c.podwayCache[key]
@@ -386,26 +571,28 @@ func (c *Coordinator) lookupAndUpsertPodwayCache(key PodwaySessionKey, toolEpoch
 // session. Cancelling one waiter leaves the shared flight running for remaining
 // waiters; when the last waiter leaves, the flight is detached immediately from
 // podwayFlights before cancellation so later healthy callers never join it.
-func (c *Coordinator) fetchPodwaySession(ctx context.Context, req SelectionRequest, fetcher PodwayReverseFetcher, cand PodwayCandidate, key PodwaySessionKey, toolEpoch uint64) (Record, bool) {
+func (c *Coordinator) fetchPodwaySession(ctx context.Context, req SelectionRequest, fetcher PodwayReverseFetcher, cand PodwayCandidate, key PodwaySessionKey, toolEpoch, gulWSEpoch uint64) (Record, bool) {
 	c.mu.Lock()
-	if c.toolEpochs[domain.ToolPodway] != toolEpoch {
+	if c.toolEpochs[domain.ToolPodway] != toolEpoch || (req.WorkspaceID != "" && c.workspaceEpochs[req.WorkspaceID] != gulWSEpoch) {
 		c.mu.Unlock()
 		return Record{}, false
 	}
 	wsEpoch := c.podwayWorkspaceEpochs[key.WorkspaceUUID]
 	flight := c.podwayFlights[key]
-	if flight != nil && (flight.toolEpoch != toolEpoch || flight.wsEpoch != wsEpoch) {
+	if flight != nil && (flight.toolEpoch != toolEpoch || flight.wsEpoch != wsEpoch || (req.WorkspaceID != "" && (flight.gulWSID != req.WorkspaceID || flight.gulWSEpoch != gulWSEpoch))) {
 		flight = nil
 	}
 	if flight == nil {
 		flightCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		flight = &podwayFlight{
-			key:       key,
-			toolEpoch: toolEpoch,
-			wsEpoch:   wsEpoch,
-			waiters:   1,
-			cancel:    cancel,
-			done:      make(chan struct{}),
+			key:        key,
+			toolEpoch:  toolEpoch,
+			wsEpoch:    wsEpoch,
+			gulWSEpoch: gulWSEpoch,
+			gulWSID:    req.WorkspaceID,
+			waiters:    1,
+			cancel:     cancel,
+			done:       make(chan struct{}),
 		}
 		c.podwayFlights[key] = flight
 		c.mu.Unlock()
@@ -419,7 +606,8 @@ func (c *Coordinator) fetchPodwaySession(ctx context.Context, req SelectionReque
 	case <-flight.done:
 		c.mu.Lock()
 		stillValid := c.toolEpochs[domain.ToolPodway] == flight.toolEpoch &&
-			c.podwayWorkspaceEpochs[key.WorkspaceUUID] == flight.wsEpoch
+			c.podwayWorkspaceEpochs[key.WorkspaceUUID] == flight.wsEpoch &&
+			(flight.gulWSID == "" || c.workspaceEpochs[flight.gulWSID] == flight.gulWSEpoch)
 		c.mu.Unlock()
 		if !stillValid || flight.err != nil {
 			return Record{}, false
@@ -458,7 +646,8 @@ func (c *Coordinator) runPodwayFlight(ctx context.Context, req SelectionRequest,
 		delete(c.podwayFlights, flight.key)
 	}
 	stillValid := c.toolEpochs[domain.ToolPodway] == flight.toolEpoch &&
-		c.podwayWorkspaceEpochs[flight.key.WorkspaceUUID] == flight.wsEpoch
+		c.podwayWorkspaceEpochs[flight.key.WorkspaceUUID] == flight.wsEpoch &&
+		(flight.gulWSID == "" || c.workspaceEpochs[flight.gulWSID] == flight.gulWSEpoch)
 	if stillValid && valid && isValidWorktreeRef(rec.WorktreeRef) {
 		if curUUID, ok := c.podwayWorktreeUUID[rec.WorktreeRef]; ok && curUUID != flight.key.WorkspaceUUID {
 			stillValid = false
@@ -480,6 +669,7 @@ func (c *Coordinator) runPodwayFlight(ctx context.Context, req SelectionRequest,
 }
 
 func (c *Coordinator) clearPodwayWorkspaceLocked(workspaceUUID string) {
+	c.podwayResetEpoch++
 	c.podwayWorkspaceEpochs[workspaceUUID]++
 	for key, entry := range c.podwayCache {
 		if key.WorkspaceUUID == workspaceUUID {

@@ -37,7 +37,7 @@ var haeryongLibraryReads = []HaeryongLibraryRead{
 	{ID: haeryongCapabilities, Path: "/api/v1/capabilities"},
 	{ID: "library-projects", Path: "/api/v1/projects", Query: []string{"cursor"}},
 	{ID: "library-projects-head", Method: http.MethodHead, Path: "/api/v1/projects"},
-	{ID: "library-documents", Path: "/api/v1/documents", Query: strings.Fields("document_purpose project_id lifecycle cursor revisit review")},
+	{ID: "library-documents", Path: "/api/v1/documents", Query: strings.Fields("document_purpose project_id lifecycle cursor revisit review context_ref")},
 	{ID: "library-document", Path: "/api/v1/documents/{id}"},
 	{ID: "library-versions", Path: "/api/v1/documents/{id}/versions", Query: []string{"cursor"}},
 	{ID: "library-version", Path: "/api/v1/versions/{id}"},
@@ -122,6 +122,9 @@ func validLibraryQuery(read HaeryongLibraryRead, query url.Values) bool {
 			if err != nil || rev < 1 || strconv.FormatInt(rev, 10) != values[0] {
 				return false
 			}
+		}
+		if field == "context_ref" && !contracts.ValidPublicContextRef(values[0]) {
+			return false
 		}
 	}
 	if read.ID == "get-drafts-id-files" || read.ID == "get-drafts-id-file" {

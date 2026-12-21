@@ -10,6 +10,8 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -383,9 +385,17 @@ func (r *cockpitRegistry) mulgaeSources(cli *clirunner.Tool, scope mulgaeScope, 
 		source.Remote = dto.Remote && contracts.HasRemoteProjection(dto)
 		source.Mulgae = &fanin.MulgaeSource{Target: target,
 			Read: func(ctx context.Context, authorize func(context.Context) bool) (clirunner.Result, error) {
+				var fence router.ReadFence
+				if r.correlation != nil {
+					fence = r.correlation.beginRouterRead(domain.ToolMulgae, target.WorkspaceID)
+				}
 				req := request
 				req.Authorize = authorize
-				return r.mulgae.Read(ctx, scope, req, run)
+				res, err := r.mulgae.Read(ctx, scope, req, run)
+				if err == nil && r.correlation != nil && res.Read.HasData() {
+					r.correlation.observeMulgaeWatch(fence, target.WorkspaceID, id, res.Read.LocalData())
+				}
+				return res, err
 			},
 			Peek: func(ctx context.Context, authorize func(context.Context) bool) (clirunner.Result, bool) {
 				req := request

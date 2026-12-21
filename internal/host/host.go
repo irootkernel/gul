@@ -409,8 +409,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		workspaces = features.Workspace.Workspaces
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
+	h.cockpitTools.correlation.attachDolgorae(readEngine, h.manager)
 	features.Cockpit = router.NewWithWorktrees(h.cockpitTools.resolve, h.cockpitTools.resolveWorktree, h.cockpitTools.listWorktrees).
-		WithWorkspaceRefs(h.cockpitTools.listWorkspaceRefs)
+		WithWorkspaceRefs(h.cockpitTools.listWorkspaceRefs).
+		WithReadObserver(h.cockpitTools.correlation.beginRouterRead, h.cockpitTools.correlation.observeRouterRead)
 	var usageNow func() time.Time
 	if h.config.CockpitClock != nil {
 		usageNow = h.config.CockpitClock.Now
@@ -422,6 +424,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	features.LibraryPrivatePaths = []string{h.config.DataDirectory}
 	h.Boundary.ConfigureLibrary(h.libraryOrigin)
 	features.CockpitEvents = h.cockpitTools.events
+	features.Correlation = h.cockpitTools.correlation.ResolveCorrelation
+	if features.Workspace != nil {
+		features.Workspace.OnWorkspaceRemoved = h.cockpitTools.clearWorkspace
+	}
 	if features.Settings != nil {
 		features.Settings.ToolChanged = h.cockpitTools.invalidate
 		features.Settings.ToolHealth = h.cockpitTools.health

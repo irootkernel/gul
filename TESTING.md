@@ -2634,3 +2634,30 @@ extractions without mutating sibling working trees or `~/.dolgorae`):
 - Podway `v0.2.20` (`d3237774`): `../.producer-packets/init07-bins/podway-v0.2.20/podway` (`3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5`)
 - Sanho `v0.2.11` (`d3dca298`, pinned `go1.27.4`): `../.producer-packets/init07-bins/sanho-v0.2.11/sanho` (`06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c`)
 - Reused K5/K10 packets: Haepari `v0.1.2` (`cfd557f6...`), Mulgae `EPIC-022` (`b753b681...`), Haeryong K10 (`e4033111...`).
+
+### E30-T2: Podway `v0.2.20`, Haeryong K10, host correlation API, and Phase 2 fixtures
+
+`E30-T2` verifies Podway `v0.2.20` (`XREFS` `session.context` / `podway context show` and Store `<= 16` `LEGACY_RUNTIME_STATE_UNSUPPORTED`), Haeryong Gate K10 `context_refs` projections and `?context_ref=` fail-closed queries, host-wide 8-tool correlation integration + hardened `POST /gul.v2.Cockpit/GetCorrelationLinks` (public keys only, server-derived `SubjectScope`, post-query ingress/workspace/D50 filtering, 3-axis pre-read epoch fencing), and reusable non-normative Phase 2 fixtures (`test/acceptance/checks/` `Gaori CTXRF` and `test/acceptance/handoffs/` `Sorage EPIC-028`):
+
+```sh
+bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/... \
+  ./internal/delivery/api/... \
+  ./internal/archtest/... \
+  ./test/acceptance/checks/... \
+  ./test/acceptance/handoffs/... \
+  ./test/acceptance/podwayfixture/...
+
+bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host \
+  -run 'TestCockpitCorrelation|TestCockpitPodway|TestCockpitGaori|TestCockpitSorage|TestCockpitHaepari|TestCockpitMulgae|TestCockpitSanho|TestCockpitPlatformAcceptance'
+
+# Opt-in isolated live-binary verification against Podway v0.2.20 (stripped from default Makefile test-unit/test-serial):
+GUL_E30_PODWAY_BIN="$(pwd)/../.producer-packets/init07-bins/podway-v0.2.20/podway" \
+  bash scripts/with-test-go.sh go test -race -count=1 -v \
+  ./internal/host -run 'TestCockpitPodwayV0220'
+
+bash scripts/with-test-go.sh make check && make api-check && \
+  node scripts/test-validate-product-makefile.mjs && \
+  bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+```

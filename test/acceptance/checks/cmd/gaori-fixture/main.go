@@ -95,6 +95,17 @@ func read(config checks.Config, command, schema string, target *string, dir stri
 	reply := map[string]any{"schema": schema, "tool_version": config.Handshake.Version,
 		"source": map[string]string{"revision": checkout.Revision}}
 	if command == "runs list" {
+		contextRef := flag(args, "--context-ref")
+		if contextRef != "" {
+			if !slices.Contains(config.Handshake.Capabilities, "context_refs") {
+				// Simulate live OBSRV v0.2.0 rejecting unknown --context-ref flag
+				// with exit 2 and empty stdout.
+				return 2
+			}
+			if !contracts.ValidPublicContextRef(contextRef) {
+				return failure(config, "invalid_arguments", 2)
+			}
+		}
 		cursor := flag(args, "--cursor")
 		var next *string
 		switch {
@@ -107,6 +118,9 @@ func read(config checks.Config, command, schema string, target *string, dir stri
 		}
 		if len(data) == 0 {
 			data = json.RawMessage(`{"runs":[],"skipped_runs":0}`)
+		}
+		if contextRef != "" {
+			data = filterRunsByContextRef(data, contextRef)
 		}
 		page := map[string]any{"next_cursor": next}
 		reply["page"] = page
@@ -144,6 +158,44 @@ func flag(args []string, name string) string {
 		return args[i+1]
 	}
 	return ""
+}
+
+func filterRunsByContextRef(raw json.RawMessage, want string) json.RawMessage {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return raw
+	}
+	runs, ok := doc["runs"].([]any)
+	if !ok {
+		return raw
+	}
+	filtered := make([]any, 0, len(runs))
+	for _, item := range runs {
+		row, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		refs, ok := row["context_refs"].([]any)
+		if !ok {
+			continue
+		}
+		matched := false
+		for _, r := range refs {
+			if s, ok := r.(string); ok && s == want {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			filtered = append(filtered, row)
+		}
+	}
+	doc["runs"] = filtered
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 func output(value any, status int) int {

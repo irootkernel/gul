@@ -31,6 +31,7 @@ type FeatureHandlers struct {
 	Push                *PushHandler
 	Cockpit             *router.Router
 	CockpitEvents       *fanin.Broker
+	Correlation         CorrelationResolver
 	Library             *router.Router
 	LibraryImportPicker LibraryImportPicker
 	LibrarySavePicker   LibrarySavePicker
@@ -58,6 +59,7 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux.Handle(cockpitDownloadPath, boundary.cockpit(features.Cockpit, true))
 	mux.HandleFunc(cockpitListWorktreesPath, boundary.cockpitListWorktrees(features.Cockpit))
 	mux.HandleFunc(cockpitListWorkspaceRefsPath, boundary.cockpitListWorkspaceRefs(features.Cockpit))
+	mux.HandleFunc(cockpitGetCorrelationLinksPath, boundary.cockpitGetCorrelationLinks(features.Correlation))
 	mux.HandleFunc(cockpitWatchPath, boundary.cockpitWatch(features.CockpitEvents))
 	mux.HandleFunc(cockpitFocusPath, boundary.cockpitFocus(features.CockpitEvents))
 	budget := connect.WithInterceptors(requestObservationInterceptor{boundary: boundary}, productBudget{boundary: boundary})

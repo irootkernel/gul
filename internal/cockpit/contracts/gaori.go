@@ -87,6 +87,9 @@ func projectGaoriRun(doc object, detailFields string) object {
 		}
 		out["tags"] = labels
 	}
+	if refs := publicContextRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
 	return out
 }
 

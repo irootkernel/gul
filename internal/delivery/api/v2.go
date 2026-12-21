@@ -485,7 +485,7 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 		InitialPrompt:      m.InitialPrompt,
 		AllowDelegation:    m.AllowDelegation,
 		MaxDelegationDepth: m.MaxDelegationDepth,
-		ContextRefs:        m.ContextRefs,
+		ContextRefs:        contracts.PublicContextRefs(m.ContextRefs),
 		AnchorTaskID:       m.AnchorTaskId,
 		AnchorEpicID:       m.AnchorEpicId,
 	})

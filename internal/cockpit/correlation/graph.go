@@ -143,6 +143,10 @@ func (g *Graph) ClearTool(tool domain.ToolID) {
 	}
 	for _, k := range toRemove {
 		if entry := g.records[k]; entry != nil {
+			if entry.rec.Tool == domain.ToolPodway && entry.rec.WorktreeRef != "" &&
+				g.podwayWorktreeUUID[entry.rec.WorktreeRef] == entry.rec.Scope.ID {
+				delete(g.podwayWorktreeUUID, entry.rec.WorktreeRef)
+			}
 			g.removeEntryLocked(entry)
 		}
 	}
@@ -168,6 +172,10 @@ func (g *Graph) ClearWorkspace(workspaceID string) {
 	}
 	for _, k := range toRemove {
 		if entry := g.records[k]; entry != nil {
+			if entry.rec.Tool == domain.ToolPodway && entry.rec.WorktreeRef != "" &&
+				g.podwayWorktreeUUID[entry.rec.WorktreeRef] == entry.rec.Scope.ID {
+				delete(g.podwayWorktreeUUID, entry.rec.WorktreeRef)
+			}
 			g.removeEntryLocked(entry)
 		}
 	}
@@ -712,6 +720,10 @@ func (g *Graph) clearScopeLocked(scope ScopeKey) {
 	}
 	for _, k := range toRemove {
 		if entry := g.records[k]; entry != nil {
+			if entry.rec.Tool == domain.ToolPodway && entry.rec.WorktreeRef != "" &&
+				g.podwayWorktreeUUID[entry.rec.WorktreeRef] == entry.rec.Scope.ID {
+				delete(g.podwayWorktreeUUID, entry.rec.WorktreeRef)
+			}
 			g.removeEntryLocked(entry)
 		}
 	}

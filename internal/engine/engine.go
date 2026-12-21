@@ -36,15 +36,17 @@ type Engine struct {
 	AttachmentDir      string
 	Hub                *Hub
 
-	mu           sync.Mutex
-	ctx          context.Context
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
-	watchers     map[string]watcherEntry
-	stopping     chan struct{}
-	submitting   map[string]bool
-	onPushSignal func()
-	pushRecorder func(ctx context.Context, sessionID, eventID, kind string) error
+	mu                 sync.Mutex
+	ctx                context.Context
+	cancel             context.CancelFunc
+	wg                 sync.WaitGroup
+	watchers           map[string]watcherEntry
+	stopping           chan struct{}
+	submitting         map[string]bool
+	onPushSignal       func()
+	pushRecorder       func(ctx context.Context, sessionID, eventID, kind string) error
+	beginSessionRead   func(workspaceID string) [2]uint64
+	onSessionsObserved func(fence [2]uint64, workspaceID string, summaries []Summary)
 }
 
 func New(meta MetaStore, client *dolgoraev2.Client, ready func(context.Context) error, attachmentDir string) *Engine {
@@ -69,6 +71,37 @@ func (e *Engine) SetPushRecorder(fn func(ctx context.Context, sessionID, eventID
 	e.mu.Lock()
 	e.pushRecorder = fn
 	e.mu.Unlock()
+}
+
+// SetSessionObserver installs pre-read fence capture and post-read passive
+// observation callbacks for Dolgorae sessions without importing correlation.
+func (e *Engine) SetSessionObserver(begin func(workspaceID string) [2]uint64, observe func(fence [2]uint64, workspaceID string, summaries []Summary)) {
+	e.mu.Lock()
+	e.beginSessionRead = begin
+	e.onSessionsObserved = observe
+	e.mu.Unlock()
+}
+
+func (e *Engine) startSessionFence(workspaceID string) [2]uint64 {
+	e.mu.Lock()
+	fn := e.beginSessionRead
+	e.mu.Unlock()
+	if fn == nil {
+		return [2]uint64{}
+	}
+	return fn(workspaceID)
+}
+
+func (e *Engine) emitSessionsObserved(fence [2]uint64, workspaceID string, summaries []Summary) {
+	if workspaceID == "" || len(summaries) == 0 {
+		return
+	}
+	e.mu.Lock()
+	fn := e.onSessionsObserved
+	e.mu.Unlock()
+	if fn != nil {
+		fn(fence, workspaceID, summaries)
+	}
 }
 
 func (e *Engine) recordAndNotifyPush(ctx context.Context, sessionID, eventID, kind string) {
@@ -502,11 +535,21 @@ func (e *Engine) List(ctx context.Context, subject string, params ListParams) ([
 	if err != nil {
 		return nil, err
 	}
+	wsByPath, ownedWorkspaces := e.workspaceMap(ctx, subject)
+	wsFences := make(map[string][2]uint64, len(ownedWorkspaces)+1)
+	if params.WorkspaceID != "" {
+		wsFences[params.WorkspaceID] = e.startSessionFence(params.WorkspaceID)
+	} else {
+		for _, ws := range ownedWorkspaces {
+			if ws.ID != "" {
+				wsFences[ws.ID] = e.startSessionFence(ws.ID)
+			}
+		}
+	}
 	sessions, err := e.Client.ListSessions(ctx, filter)
 	if err != nil {
 		return nil, mapAPIError(err)
 	}
-	wsByPath, _ := e.workspaceMap(ctx, subject)
 	metaMap := map[string]DirectSessionMetadata{}
 	if e.Meta != nil {
 		if metas, err := e.Meta.ListSessionMeta(ctx, subject); err == nil {
@@ -516,6 +559,7 @@ func (e *Engine) List(ctx context.Context, subject string, params ListParams) ([
 		}
 	}
 	out := make([]Summary, 0, len(sessions))
+	observedByWS := make(map[string][]Summary)
 	for _, snap := range sessions {
 		if (filter.Workspace != "" && snap.Workspace != filter.Workspace) ||
 			(filter.ContextRef != "" && !slices.Contains(snap.ContextRefs, filter.ContextRef)) {
@@ -531,8 +575,16 @@ func (e *Engine) List(ctx context.Context, subject string, params ListParams) ([
 			continue
 		}
 		out = append(out, sum)
+		if sum.WorkspaceID != "" {
+			observedByWS[sum.WorkspaceID] = append(observedByWS[sum.WorkspaceID], sum)
+		}
 		if snap.Status == "active" {
 			e.ensureWatcher(ctx, snap.SessionID)
+		}
+	}
+	for wsID, group := range observedByWS {
+		if fence, ok := wsFences[wsID]; ok {
+			e.emitSessionsObserved(fence, wsID, group)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -641,6 +693,7 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 			AllowActorCollaboration: true,
 		}
 	}
+	fence := e.startSessionFence(ws.ID)
 	snap, err := e.Client.CreateSession(ctx, req)
 	if err != nil {
 		return CreateResult{}, mapAPIError(err)
@@ -687,7 +740,10 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 
 	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
 	draft, _ := e.Meta.GetDraft(ctx, subject, snap.SessionID)
-	sum, _ := e.buildSummary(snap, wsByPath, &meta)
+	sum, ok := e.buildSummary(snap, wsByPath, &meta)
+	if ok && sum.WorkspaceID != "" {
+		e.emitSessionsObserved(fence, sum.WorkspaceID, []Summary{sum})
+	}
 	return CreateResult{
 		Summary:       sum,
 		Draft:         draft,
@@ -699,6 +755,13 @@ func (e *Engine) Get(ctx context.Context, subject, sessionID string) (SessionDet
 	ctx, err := e.SessionContext(ctx)
 	if err != nil {
 		return SessionDetail{}, err
+	}
+	_, ownedWorkspaces := e.workspaceMap(ctx, subject)
+	wsFences := make(map[string][2]uint64, len(ownedWorkspaces))
+	for _, owned := range ownedWorkspaces {
+		if owned.ID != "" {
+			wsFences[owned.ID] = e.startSessionFence(owned.ID)
+		}
 	}
 	snap, ws, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
@@ -715,7 +778,12 @@ func (e *Engine) Get(ctx context.Context, subject, sessionID string) (SessionDet
 			metaPtr = &m
 		}
 	}
-	sum, _ := e.buildSummary(snap, wsByPath, metaPtr)
+	sum, ok := e.buildSummary(snap, wsByPath, metaPtr)
+	if ok && sum.WorkspaceID != "" {
+		if fence, hasFence := wsFences[ws.ID]; hasFence {
+			e.emitSessionsObserved(fence, ws.ID, []Summary{sum})
+		}
+	}
 
 	interactions, intErr := e.Client.ListInteractions(ctx, sessionID, true)
 	tlItems, _ := e.fetchAllTimeline(ctx, sessionID, 10)

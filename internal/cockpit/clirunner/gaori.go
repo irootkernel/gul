@@ -9,7 +9,7 @@ import (
 func (t *Tool) readGaoriList(ctx context.Context, req Request, call invocation, retry bool) readCompletion {
 	list := t.read(ctx, call, retry)
 	p := req.Params
-	if list.err != nil || !list.result.EmptyGaoriList() || p.Cursor != "" || p.RunID != "" ||
+	if list.err != nil || !list.result.EmptyGaoriList() || p.Cursor != "" || p.RunID != "" || p.ContextRef != "" ||
 		p.Scope != "" && p.Scope != "all" || req.Purpose != PurposeUserRequest && req.Purpose != PurposePoll {
 		return list
 	}

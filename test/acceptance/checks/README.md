@@ -33,3 +33,18 @@ For E23-T4, reuse `checks.StartGatedRun` as shown in [the OBSRV-006 qualificatio
 See [the host fixture](../../../internal/host/cockpit_gaori_acceptance_test.go),
 [the pinned OBSRV-006 test](../../../internal/host/cockpit_gaori_real_test.go),
 and [the qualification commands](../../../TESTING.md#e23-t2-gaori-cutover).
+
+## E30-T2 Phase 2 `Gaori CTXRF` Non-Normative Fixture
+
+Prepared during Gul `E30-T2` (`ctxrf.go`, `ctxrf_test.go`, `cmd/gaori-fixture`) for Phase 2 handoff:
+
+- **Capability gate:** `checks.CTXRFHandshake()` advertises `Capabilities: ["context_refs"]` (consumed exclusively by Gaori's `clirunner.Tool.SupportsContextRefFilter()`). Default `checks.Handshake()` (`OBSRV-006`) omits it so live `OBSRV` builds incur 0 `--context-ref` spawns.
+- **Covered invariants:**
+  - `status.json` carries `context_refs` outside `status_hash` inputs (`ComputeStatusHash`).
+  - `.running.json` carries `context_refs` (`CTXRFRunningMarker`).
+  - `summary.json` and `summary_sha256` remain byte-for-byte invariant (`R4-21`, `ComputeSummaryBytes`).
+  - `runs list --context-ref <ref>` validates public refs (`invalid_arguments` exit 2 on malformed/private refs) and filters matching runs.
+  - `>187B` `scoped.<run-id>.<command-id>` rows omit `run_ref` while preserving caller `context_refs` (`R1-27`/`R4-18`, `OversizedScopedNativeID`).
+  - Private handle canaries in `context_refs` are stripped by Gul's single `contracts.PublicContextRefs` guard.
+
+When the live `Gaori CTXRF` binary arrives in Phase 2 (`E31-T1`), verify its handshake capability and CLI flags against `internal/cockpit/contracts/documents.go` and `internal/cockpit/clirunner/policy.go`, add an opt-in isolated live-binary test (stripped from default `Makefile` `test-unit`/`test-serial`), and retain these fast deterministic fixture tests for CI regression coverage.

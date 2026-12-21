@@ -56,6 +56,7 @@ type cockpitRegistry struct {
 	registered     map[domain.ToolID]*cockpitRegistration
 	events         *fanin.Broker
 	mulgae         *mulgaeReads
+	correlation    *cockpitCorrelation
 	inventoryMu    sync.Mutex
 	inventories    map[inventoryKey]cachedInventory
 	inventoryOrder []inventoryKey
@@ -76,6 +77,9 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 		}
 	}
 	r.events = fanin.New(r.sources, clock)
+	r.correlation = newCockpitCorrelation(r, now)
+	r.events.SetOnResync(r.correlation.onWatchResync)
+	r.events.SetOnObservation(r.correlation.observeFanin)
 	r.workspaceRefs = newWorkspaceRefIndex(r)
 	return r
 }
@@ -424,6 +428,7 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 		if tool == domain.ToolMulgae {
 			r.mulgae.purge()
 		}
+		r.correlation.clearTool(tool)
 	}
 	if tool == domain.ToolSanho && r.events != nil {
 		target.ObserveSanhoStatus = r.events.ResetSanhoMarker
@@ -574,6 +579,9 @@ func (h *Host) InvalidateCockpitRegistration(tool domain.ToolID) {
 }
 
 func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
+	if r.correlation != nil {
+		r.correlation.clearTool(tool)
+	}
 	if entry := r.registered[tool]; entry != nil {
 		entry.registrationEpoch.Add(1)
 		entry.mu.Lock()
@@ -583,6 +591,12 @@ func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
 		if tool == domain.ToolMulgae {
 			r.mulgae.purge()
 		}
+	}
+}
+
+func (r *cockpitRegistry) clearWorkspace(workspaceID string) {
+	if r != nil && r.correlation != nil {
+		r.correlation.clearWorkspace(workspaceID)
 	}
 }
 

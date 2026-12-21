@@ -59,6 +59,7 @@ type Tool struct {
 	env           []string // Sanho uses the same resolved environment for its probe and reads.
 	sanhoContract bool     // Delivered Sanho contract build using -C <worktree-root>.
 	pollHardened  bool     // Sanho observation_reads_hardened: true (TASK-015 / D34).
+	capabilities  []string // Verified handshake capabilities (consumed by Gaori SupportsContextRefFilter).
 	deadline      time.Duration
 	mu            sync.Mutex
 	active        map[targetKey]int
@@ -177,6 +178,9 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	t.reads, err = registeredReads(reg, handshake, t.sanhoContract)
 	if err != nil {
 		return nil, err
+	}
+	if reg.ID == domain.ToolGaori && len(handshake.Capabilities) > 0 {
+		t.capabilities = slices.Clone(handshake.Capabilities)
 	}
 	if reg.ID == domain.ToolPodway {
 		if err := identity.CheckPin(reg.Pin.Value); err != nil {

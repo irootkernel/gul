@@ -312,6 +312,9 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 	if err != nil {
 		return nil, settingsError(err)
 	}
+	if h.ToolChanged != nil && (m.DolgoraeEnabled != nil || m.DolgoraeAutoStart != nil) {
+		h.ToolChanged(domain.ToolDolgorae)
+	}
 	v, err := h.snapshot(ctx)
 	if err != nil {
 		return nil, err

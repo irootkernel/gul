@@ -198,6 +198,24 @@ type Target struct {
 
 type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error)
 
+// ReadFence is a value-type pre-read epoch snapshot captured before upstream
+// I/O begins so passive correlation indexing cannot resurrect cleared state.
+type ReadFence struct {
+	ToolEpoch, WorkspaceEpoch, PodwayResetEpoch uint64
+}
+
+// ReadObservation carries one completed read's native payload to the host's
+// passive correlation observer without coupling router to correlation.
+type ReadObservation struct {
+	Tool        domain.ToolID
+	Operation   string
+	WorkspaceID string
+	WorktreeRef anchors.Ref
+	Workspace   json.RawMessage
+	NativeData  json.RawMessage
+	Fence       ReadFence
+}
+
 type Router struct {
 	resolve              Resolver
 	resolveRenderProxy   func(ctx context.Context, subjectID, principalRef, workspace string, remote bool) (Target, error)
@@ -206,6 +224,8 @@ type Router struct {
 	worktree             ResolveWorktree
 	worktrees            ListWorktrees
 	workspaceRefs        ListWorkspaceRefs
+	beginRead            func(domain.ToolID, string) ReadFence
+	observeRead          func(ReadObservation)
 	contexts             map[string]stagedContext
 	renderLeases         map[renderContextKey]time.Time
 	renderBindings       map[renderContextKey]*renderBinding
@@ -236,6 +256,28 @@ func New(resolve Resolver) *Router {
 func (r *Router) WithRenderProxyResolver(fn func(ctx context.Context, subjectID, principalRef, workspace string, remote bool) (Target, error)) *Router {
 	r.resolveRenderProxy = fn
 	return r
+}
+
+// WithReadObserver installs pre-read fence capture and post-read passive
+// observation callbacks for host-owned correlation indexing.
+func (r *Router) WithReadObserver(begin func(domain.ToolID, string) ReadFence, observe func(ReadObservation)) *Router {
+	r.beginRead = begin
+	r.observeRead = observe
+	return r
+}
+
+func (r *Router) startReadFence(tool domain.ToolID, workspaceID string) ReadFence {
+	if r == nil || r.beginRead == nil {
+		return ReadFence{}
+	}
+	return r.beginRead(tool, workspaceID)
+}
+
+func (r *Router) emitReadObservation(obs ReadObservation) {
+	if r == nil || r.observeRead == nil || len(obs.NativeData) == 0 {
+		return
+	}
+	r.observeRead(obs)
 }
 
 // ConfigureUsage is called before serving requests. The snapshot resolver
@@ -460,6 +502,7 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		}
 		read = target.MulgaeRead
 	}
+	fence := r.startReadFence(input.Tool, workspace.WorkspaceID)
 	out, err := read(ctx, request)
 	if err != nil {
 		return Result{}, classify(err)
@@ -488,6 +531,15 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	if err != nil {
 		return Result{}, classify(err)
 	}
+	r.emitReadObservation(ReadObservation{
+		Tool:        input.Tool,
+		Operation:   input.Operation,
+		WorkspaceID: workspace.WorkspaceID,
+		WorktreeRef: anchors.Ref(input.WorktreeRef),
+		Workspace:   out.Read.LocalWorkspace(),
+		NativeData:  out.Read.LocalData(),
+		Fence:       fence,
+	})
 	result := Result{Data: data}
 	if input.Tool == domain.ToolSanho {
 		result.ObservedAt = new(out.Snapshot.FetchedAt.UTC())

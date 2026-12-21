@@ -102,9 +102,19 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 		(len(response.Schemas) == 0 || remote && !contracts.HasRemoteProjection(response)) {
 		return Result{}, incompatible()
 	}
+	fence := c.router.startReadFence(c.target.Registration.ID, c.target.Workspace.WorkspaceID)
 	result, failure := c.dispatch(ctx, op, policy, response, wire)
 	if failure != nil {
 		return Result{}, failure
+	}
+	if op.Class == "read" && len(result.native) != 0 {
+		c.router.emitReadObservation(ReadObservation{
+			Tool:        c.target.Registration.ID,
+			Operation:   op.ID,
+			WorkspaceID: c.target.Workspace.WorkspaceID,
+			NativeData:  result.native,
+			Fence:       fence,
+		})
 	}
 	if haepari {
 		result.ObservedAt = new(time.Now().UTC())
