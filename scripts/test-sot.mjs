@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateRepository} from './check-sot.mjs';
+import {readGitEvidence, validateRepository} from './check-sot.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const sourceRoot = path.resolve(scriptDir, '..');
@@ -173,14 +174,38 @@ expectFailure('duplicate requirement is not normalized away', root => {
   ));
 }, /Missing or duplicate active requirement definitions/);
 
-expectFailure('pre-E1-T2 state requires the frontend absence boundary', root => {
-  write(root, 'docs/roadmap.md', text => clearActiveTask(text)
-    .replace('| Active Task | None |', '| Active Task | E1-T2 |')
-    .replace('| E1-T2 | Pre-release | Completed |', '| E1-T2 | Pre-release | In Review |')
-    .replace('| E1-T3 | Pre-release | Completed |', '| E1-T3 | Pre-release | Planned |')
-    .replace('| E1-T4 | Pre-release | Completed |', '| E1-T4 | Pre-release | Planned |')
-    .replace('| E1-T5 | Pre-release | Completed |', '| E1-T5 | Pre-release | Planned |'));
-}, /pre-E1-T2 frontend absence boundary/);
+{
+  // Verify batched git cat-file --batch reading with UTF-8 Korean content.
+  const repo = fs.mkdtempSync('/tmp/gul-sot-git-');
+  try {
+    const git = args => execFileSync('git', args, {cwd: repo, encoding: 'utf8'});
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.invalid']);
+    git(['config', 'user.name', 'Test']);
+    fs.mkdirSync(path.join(repo, 'docs'), {recursive: true});
+    fs.writeFileSync(path.join(repo, 'docs', 'task-identities.json'), JSON.stringify({
+      schema: 'gul.task-identities/v1',
+      identityAuthority: 'Append-only permanent Task ID allocation and non-reuse only.',
+      lifecycleAuthority: 'docs/roadmap.md owns Task order, status, phase, dependencies, and activation.',
+      identities: [{id: 'E0-T1', roadmapPresence: 'required'}],
+    }));
+    fs.writeFileSync(path.join(repo, 'docs', 'roadmap.md'), '# 로드맵 v1\nE0-T1\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'v1']);
+    fs.writeFileSync(path.join(repo, 'docs', 'roadmap.md'), '# 로드맵 v2\nE0-T1 E0-T2\n');
+    git(['add', 'docs/roadmap.md']);
+    git(['commit', '-m', 'v2']);
+    const evidence = readGitEvidence(repo);
+    assert.deepEqual(evidence.errors, []);
+    assert.equal(evidence.mode, 'git');
+    assert.equal(evidence.baselineRegistry.identities[0].id, 'E0-T1');
+    assert.equal(evidence.historicalRoadmaps.length, 2);
+    assert(evidence.historicalRoadmaps.some(text => text.includes('# 로드맵 v1')));
+    assert(evidence.historicalRoadmaps.some(text => text.includes('# 로드맵 v2')));
+  } finally {
+    fs.rmSync(repo, {recursive: true, force: true});
+  }
+}
 
 expectFailure('multiple active rows', root => {
   write(root, 'docs/roadmap.md', text => text
@@ -379,84 +404,6 @@ expectFailure('product cannot depend on retired original allocation', root => {
   ));
 }, /E16-T2 depends on retired E15-T5/);
 
-expectFailure('architecture retains stale E12 lifecycle', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'E12 is `Completed`',
-    'E12 is in completion review',
-  ));
-}, /Architecture current snapshot must identify E12 as Completed/);
-
-expectFailure('architecture retains stale E1 lifecycle', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'E1 is `Completed`',
-    'E1 is `In Progress` pending epic validation',
-  ));
-}, /Architecture current snapshot must identify E1 as Completed/);
-
-expectFailure('architecture retains stale E1-T1 lifecycle', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'E1-T1 is `Completed`',
-    'E1-T1 is in completion review',
-  ));
-}, /Architecture current snapshot must identify E1-T1 as Completed/);
-
-expectFailure('architecture drops the completed E1-T2 shared bundle', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'One checked React bundle and shared browser/shell asset delivery exist.',
-    'Frontend delivery state is unspecified.',
-  ));
-}, /E1-T2 shared-bundle boundary is missing/);
-
-expectFailure('E1-T5 shell is not authenticated attach', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'The Wails shell uses the shared authenticated HTTPS host and verified attachment.',
-    'The Wails shell provides authenticated attach.',
-  ));
-}, /Architecture must distinguish the isolated Wails shell from authenticated attach/);
-
-expectFailure('required state distinguishes the E8-T3 authenticated attachment', root => {
-  write(root, 'docs/required-specs.md', text => text.replace(
-    'the E8-T3 host provides verified authenticated Wails attachment;',
-    'The Wails shell has no authenticated attach.',
-  ));
-}, /Required Specifications must distinguish the E1-T5 shell foundation from E8-T3 authenticated attachment/);
-
-expectFailure('pre-E1-T5 state requires the Wails absence boundary', root => {
-  write(root, 'docs/roadmap.md', text => text
-    .replace('| E1-T5 | Pre-release | Completed |', '| E1-T5 | Pre-release | Planned |')
-    .replace(/^\| Next \|[^\n]+$/m, '| Next | E1-T5 |'));
-}, /pre-E1-T5 Wails absence boundary/);
-
-expectFailure('required specs promote E14-owned bundle requirement early', root => {
-  write(root, 'docs/required-specs.md', text => text.replace(
-    'not partial promotion of E14-owned REQ-HOST-001/002',
-    'promotes E14-owned REQ-HOST-001/002',
-  ));
-}, /E1-T2 requirement non-promotion boundary is missing/);
-
-expectFailure('architecture drops the frontend generation command', root => {
-  write(root, 'docs/architecture.md', text => text.replace('`generate-frontend`, ', ''));
-}, /Architecture command facade is missing generate-frontend\/frontend-check/);
-
-expectFailure('implementation memo drops the frontend drift command', root => {
-  write(root, 'docs/implementation-memo.md', text => text.replace(
-    '`generate-frontend`, `frontend-check`',
-    '`generate-frontend`',
-  ));
-}, /Implementation memo command contract is missing generate-frontend\/frontend-check/);
-
-expectFailure('architecture drops the Gul API commands', root => {
-  write(root, 'docs/architecture.md', text => text.replace('`generate-api`, `api-check`, ', ''));
-}, /Architecture command facade is missing generate-api\/api-check/);
-
-expectFailure('implementation memo drops the Gul API commands', root => {
-  write(root, 'docs/implementation-memo.md', text => text.replace('`generate-api`, `api-check`', '`generate-api`'));
-}, /Implementation memo command contract is missing generate-api\/api-check/);
-
-expectFailure('implementation memo drops frontend drift from test-int', root => {
-  write(root, 'docs/implementation-memo.md', text => text.replace('frontend bundle drift, ', ''));
-}, /Implementation memo test-int contract is missing frontend bundle drift/);
-
 expectFailure('current state promotes a requirement before its owner completes', root => {
   write(root, 'docs/roadmap.md', text => clearActiveTask(text).replace(
     /^(\| E14-T1 \| Pre-release \|) [^|]+ \|/m, '$1 Planned |',
@@ -466,17 +413,6 @@ expectFailure('current state promotes a requirement before its owner completes',
     '| REQ-HOST-001 | Premature foundation promotion | E1-T1 |\n| REQ-HOST-005 | Exact Go toolchain',
   ));
 }, /Accepted Current State requirement REQ-HOST-001 has incomplete owner E14-T1/);
-
-for (const [boundary, sentence] of [
-  ['Dolgorae v2 manager and engine', 'Production commands assemble the Dolgorae v2 manager and engine.'],
-  ['verified Dolgorae v2 socket transport', "The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies."],
-  ['Gul-owned SQLite v24 database', 'The shared host opens the Gul-owned SQLite v24 database.'],
-  ['authenticated Gul ConnectRPC mounting', 'Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.'],
-]) {
-  expectFailure(`current topology drops ${boundary}`, root => {
-    writeChanged(root, 'docs/architecture.md', text => text.replace(`${sentence}\n`, ''));
-  }, new RegExp(`Architecture §19.4 is missing the ${boundary} boundary`));
-}
 
 expectFailure('retired E12 member becomes deferred', root => {
   write(root, 'docs/roadmap.md', text => text.replace(

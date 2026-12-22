@@ -1,12 +1,12 @@
 import {expect, test} from "bun:test";
-import {readdirSync, readFileSync} from "node:fs";
+import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {InvokeQueueFull} from "./cockpit-invoke-queue";
 import {
   ContentF001, failure, inspectionB, ReceiptA, ReceiptB, recordingQueue, result, RunA, RunB, RunsCursor, runsPage, statusA,
   type ViewRequests,
 } from "../browser/reviews-fixture";
-import {classifyInvoke, createReviewsClient, failureFromClass, reviewsRequests, runPanelState, type ReviewFailure} from "./reviews-client";
+import {classifyInvoke, createReviewsClient, failureFromClass, reviewsRequests, runPanelState, type MulgaeOperation, type ReviewFailure} from "./reviews-client";
 
 const views = JSON.parse(readFileSync(join(import.meta.dir, "../../test/acceptance/reviews/testdata/view-requests.json"), "utf8")) as ViewRequests;
 const W = views.workspace_placeholder;
@@ -65,6 +65,18 @@ test("each read uses its queue class and passes results through (§1.3)", async 
   expect(calls.map(call => [call.cls, (call.input as {operation: string}).operation])).toEqual([
     ["list", "runs list"], ["backfill", "runs list"], ["inspect", "status"], ["inspect", "inspect"], ["backfill", "inspect"], ["backfill", "findings"], ["inspect", "read-report"],
   ]);
+  const admitted = new Set<MulgaeOperation>(["runs list", "status", "inspect", "findings", "read-finding", "read-report"]);
+  const seenOps = new Set<MulgaeOperation>();
+  for (const call of calls) {
+    const payload = call.input as {tool: string; workspace: string; operation: MulgaeOperation; cli: Record<string, unknown>};
+    expect(payload.tool).toBe("mulgae");
+    expect(payload.workspace).toBe(W);
+    expect(admitted.has(payload.operation)).toBe(true);
+    seenOps.add(payload.operation);
+  }
+  await client.content(W, RunB, ReceiptB, {kind: "finding", finding: "F001"}, signal());
+  expect(seenOps.size).toBe(5);
+  expect((calls.at(-1)!.input as {operation: MulgaeOperation}).operation).toBe("read-finding");
 });
 
 test("local_ingress is strict: only true enables content", async () => {
@@ -153,43 +165,4 @@ test("a 200 shape violation is incompatible, and an aborted read rejects", async
   const controller = new AbortController();
   const {queue} = recordingQueue(() => { controller.abort(); throw new DOMException("aborted", "AbortError"); });
   await expect(createReviewsClient(queue, noRequest).runs(W, controller.signal)).rejects.toBeDefined();
-});
-
-/** Every `tool: "mulgae"` object in a source, with its balanced text and operation values. */
-export function mulgaeObjects(source: string) {
-  const objects: {text: string; operations: string[]}[] = [];
-  for (const match of source.matchAll(/\btool:\s*["']mulgae["']/g)) {
-    const start = source.lastIndexOf("{", match.index);
-    let depth = 0, end = start;
-    for (; end < source.length; end++) {
-      if (source[end] === "{") depth++;
-      if (source[end] === "}" && --depth === 0) break;
-    }
-    const text = source.slice(start, end + 1);
-    const top = text.slice(1, -1).replace(/\{[^{}]*\}/g, "{}");
-    objects.push({text, operations: [...top.matchAll(/\boperation:\s*([^,;}]+)/g)].map(member => member[1]!.trim())});
-  }
-  return objects;
-}
-
-test("every Mulgae request object names one literal admitted read", () => {
-  const reads = ["runs list", "status", "inspect", "findings", "read-finding", "read-report"];
-  const dir = import.meta.dir;
-  const files = readdirSync(dir).filter(name => /^reviews-.*\.tsx?$/.test(name) && !name.includes(".test.")).map(name => join(dir, name));
-  files.push(join(dir, "platform/library-transport.ts"));
-  let checked = 0;
-  for (const file of files) {
-    for (const object of mulgaeObjects(readFileSync(file, "utf8"))) {
-      if (object.operations.length === 0) continue; // Watch objects carry no operation.
-      expect(object.operations, `${file}: ${object.text}`).toHaveLength(1);
-      const literal = object.operations[0]!;
-      expect(/^["'][^"']+["']$/.test(literal), `${file}: ${literal}`).toBe(true);
-      expect(reads, `${file}: ${literal}`).toContain(literal.slice(1, -1));
-      checked++;
-    }
-  }
-  expect(checked).toBe(14); // Six transport types and eight builders.
-  const q = '"';
-  expect(mulgaeObjects(`x({tool: ${q}mulgae${q}, operation: kind, cli: {RunID: r}})`)[0]!.operations).toEqual(["kind"]);
-  expect(mulgaeObjects(`x({tool: ${q}mulgae${q}, cli: {operation: ${q}cancel${q}}, operation: ${q}status${q}})`)[0]!.operations).toEqual([`${q}status${q}`]);
 });

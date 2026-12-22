@@ -3,6 +3,37 @@ import {ConversationKind, DeltaKind, Health, InteractionState, SessionMode, Sess
 import {conversationCopy, deltaCopy, healthCopy, ko, modeCopy, shellCopy, stateCopy, cockpitCopy} from "./ko";
 import {interactionStateCopy} from "../read-operator";
 
+const approvedNonHangulTokens = new Set([
+  "Role",
+  "STEP",
+  "Podway",
+  "podway",
+  "Gaori",
+  "gaori",
+  "Mulgae",
+  "mulgae",
+  "haepari",
+  "haeryong",
+  "sorage",
+  "sanho",
+  "gaebokchi",
+  "Gul",
+  "v0.2",
+]);
+
+function collectStringLeaves(value: unknown, prefix: string, out: [string, string][] = []): [string, string][] {
+  if (typeof value === "string") {
+    out.push([prefix, value]);
+    return out;
+  }
+  if (value && typeof value === "object") {
+    for (const [key, entry] of Object.entries(value)) {
+      collectStringLeaves(entry, `${prefix}.${key}`, out);
+    }
+  }
+  return out;
+}
+
 for (const [name, values, catalog] of [
   ["mode", SessionMode, modeCopy], ["session", SessionState, stateCopy],
   ["health", Health, healthCopy], ["conversation", ConversationKind, conversationCopy],
@@ -17,10 +48,20 @@ for (const [name, values, catalog] of [
   }
 });
 
-test("action and error copy remains useful Korean text", () => {
-  for (const key of ["readError", "writeInvalid", "writeUnknown", "writeConflict", "providerBlocked", "draftSaveError", "operatorStopAndClose", "operatorCloseConsentHint"] as const) {
-    expect(ko[key]).toMatch(/[가-힣]/);
-    expect(ko[key].length).toBeGreaterThan(3);
+test("every exported ko and cockpitCopy leaf is non-empty UTF-8 Hangul or approved identifier with zero leaked enum tokens", () => {
+  const leaves = [
+    ...collectStringLeaves(ko, "ko"),
+    ...collectStringLeaves(cockpitCopy, "cockpitCopy"),
+  ];
+  expect(leaves.length).toBeGreaterThan(0);
+  for (const [path, value] of leaves) {
+    expect(value.trim().length, `${path} must be non-empty`).toBeGreaterThan(0);
+    expect(value, `${path} leaked enum token`).not.toMatch(/UNSPECIFIED|STATE_|MODE_|ACTION_|HEALTH_/);
+    const hasHangul = /[가-힣]/.test(value);
+    expect(
+      hasHangul || approvedNonHangulTokens.has(value),
+      `${path}=${JSON.stringify(value)} must contain Hangul or be an approved identifier`,
+    ).toBe(true);
   }
 });
 

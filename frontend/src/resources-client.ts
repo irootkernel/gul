@@ -1,6 +1,13 @@
 import {InvokeQueueFull, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
 import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
-import {object, text, type CockpitFocus, type CockpitRequest, type HaepariArguments} from "./platform/library-transport";
+import {object, text, type CockpitFocus, type CockpitRequest, type HaepariArguments, type HaepariInvoke} from "./platform/library-transport";
+
+export type HaepariOperation = "resources.list" | "jobs.list" | "locks.list" | "inspect" | "events";
+type _AssertHaepariUnion = [HaepariOperation] extends [HaepariInvoke["operation"]]
+  ? ([HaepariInvoke["operation"]] extends [HaepariOperation] ? true : never)
+  : never;
+const _haepariUnionCheck: _AssertHaepariUnion = true;
+void _haepariUnionCheck;
 import {
   parseEventsPage, parseJob, parseJobs, parseLocks, parseMore, parseObservedAt, parsePage, parseResources, ShapeError,
   type EventsPage, type Job, type LockRequest, type Resource,
@@ -42,7 +49,7 @@ async function settle<T>(
   response: Promise<Response>,
   parse: (data: Record<string, unknown>) => T,
   signal: AbortSignal,
-  operation: string,
+  operation: `haepari.${HaepariOperation}`,
 ): Promise<ReadOutcome<T>> {
   let reply: Response;
   try {
@@ -79,20 +86,19 @@ async function settle<T>(
 const listQuery = (cursor?: string, extra: Record<string, string> = {}) => ({limit: "100", ...extra, ...(cursor ? {cursor} : {})});
 
 export function createResourcesClient(queue: CockpitInvokeQueue, request: CockpitRequest) {
+  const invoke = (cls: "list" | "backfill" | "inspect", operation: HaepariOperation, args: HaepariArguments, signal: AbortSignal) =>
+    queue.invoke(cls, {tool: "haepari", operation, arguments: args}, signal);
   return {
     resources(signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<Resource>>> {
-      const args: HaepariArguments = {query: listQuery(cursor)};
-      return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "resources.list", arguments: args}, signal),
+      return settle(invoke(cursor ? "backfill" : "list", "resources.list", {query: listQuery(cursor)}, signal),
         data => ({rows: parseResources(data), more: parseMore(data)}), signal, "haepari.resources.list");
     },
     jobs(all: boolean, signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<Job>>> {
-      const args: HaepariArguments = {query: listQuery(cursor, all ? {} : {active: "1"})};
-      return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "jobs.list", arguments: args}, signal),
+      return settle(invoke(cursor ? "backfill" : "list", "jobs.list", {query: listQuery(cursor, all ? {} : {active: "1"})}, signal),
         data => ({rows: parseJobs(data), more: parseMore(data)}), signal, "haepari.jobs.list");
     },
     locks(signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<LockRequest>>> {
-      const args: HaepariArguments = {query: listQuery(cursor, {active: "1"})};
-      return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "locks.list", arguments: args}, signal),
+      return settle(invoke(cursor ? "backfill" : "list", "locks.list", {query: listQuery(cursor, {active: "1"})}, signal),
         data => {
           const now = data.now;
           if (now !== undefined && now !== null && typeof now !== "string") throw new ShapeError("now");
@@ -100,12 +106,10 @@ export function createResourcesClient(queue: CockpitInvokeQueue, request: Cockpi
         }, signal, "haepari.locks.list");
     },
     inspect(job: string, signal: AbortSignal): Promise<ReadOutcome<Job>> {
-      const args: HaepariArguments = {params: {id: job}};
-      return settle(queue.invoke("inspect", {tool: "haepari", operation: "inspect", arguments: args}, signal), parseJob, signal, "haepari.inspect");
+      return settle(invoke("inspect", "inspect", {params: {id: job}}, signal), parseJob, signal, "haepari.inspect");
     },
     events(job: string, after: number, signal: AbortSignal): Promise<ReadOutcome<EventsPage>> {
-      const args: HaepariArguments = {params: {id: job}, query: {after: String(after), limit: "1000"}};
-      return settle(queue.invoke("backfill", {tool: "haepari", operation: "events", arguments: args}, signal), parseEventsPage, signal, "haepari.events");
+      return settle(invoke("backfill", "events", {params: {id: job}, query: {after: String(after), limit: "1000"}}, signal), parseEventsPage, signal, "haepari.events");
     },
     watch(job: string | undefined, focus: CockpitFocus, signal: AbortSignal) {
       return request("Watch", job ? {tool: "haepari", job, focus} : {tool: "haepari", focus}, signal);

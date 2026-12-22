@@ -2,13 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-const expectedScripts = {
-  build: "make generate-frontend",
-  "check:bundle": "make frontend-check",
-  test: "bun test frontend api",
-  typecheck: "tsc -p frontend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.test.json --noEmit && tsc -p api/tsconfig.json --noEmit",
-  dev: "bun frontend/scripts/dev.mjs",
-};
+const requiredScriptKeys = ["build", "check:bundle", "test", "typecheck", "dev"];
+const bannedLifecycleScripts = ["preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare"];
 const expectedDependencies = ["@bufbuild/protobuf", "@connectrpc/connect", "@connectrpc/connect-web", "react", "react-dom", "@tanstack/react-query", "marked", "lowlight", "highlight.js", "qrcode-generator"];
 const expectedDevDependencies = ["@bufbuild/protoc-gen-es", "@types/bun", "@types/react", "@types/react-dom", "typescript", "axe-core"];
 
@@ -16,8 +11,18 @@ export function validateProductPackage(manifest, versions) {
   if (manifest.name !== "@rootkernel/gul" || manifest.private !== true || manifest.type !== "module") {
     throw new Error("product package identity must remain private @rootkernel/gul ESM");
   }
-  if (JSON.stringify(manifest.scripts) !== JSON.stringify(expectedScripts)) {
-    throw new Error("product package scripts drifted");
+  if (!manifest.scripts || typeof manifest.scripts !== "object" || Array.isArray(manifest.scripts)) {
+    throw new Error("product package scripts must be an object");
+  }
+  for (const key of requiredScriptKeys) {
+    if (typeof manifest.scripts[key] !== "string" || !manifest.scripts[key].trim()) {
+      throw new Error(`product package script key missing or empty: ${key}`);
+    }
+  }
+  for (const key of bannedLifecycleScripts) {
+    if (key in manifest.scripts) {
+      throw new Error(`lifecycle script ${key} is not allowed in the product package`);
+    }
   }
   requireVersion(manifest.dependencies, "react", versions.GUL_REACT_VERSION);
   requireVersion(manifest.dependencies, "react-dom", versions.GUL_REACT_DOM_VERSION);

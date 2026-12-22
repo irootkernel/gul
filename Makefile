@@ -34,8 +34,10 @@ test-prepare:
 	@bash -n scripts/*.sh
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs
-	@node scripts/test-validate-product-makefile.mjs
+	@node scripts/test-build-contracts.mjs
 	@node scripts/test-validate-frontend-config.mjs
+	@node scripts/check-frontend-boundaries.mjs --self-test
+	@node scripts/check-frontend-boundaries.mjs
 	@GOTOOLCHAIN=local go test ./internal/archtest
 	@GOTOOLCHAIN=local go mod download
 	@bun install --frozen-lockfile --ignore-scripts
@@ -49,12 +51,12 @@ test-unit:
 	@python3 -B scripts/test-package-app.py
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs
-	@node scripts/test-validate-product-makefile.mjs
+	@bash scripts/test-run-hermetic-go-test.sh
 	@node scripts/test-validate-frontend-config.mjs
 	@bun run typecheck
 	@bun run test
-	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN -u GUL_E30_PODWAY_BIN -u GUL_E30_LIVE_QUALIFICATION -u GUL_E31_GAORI_BIN -u GUL_E31_SORAGE_BIN -u GUL_E31_LIVE_ACCEPTANCE -u GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS GOTOOLCHAIN=local go test -race -timeout=20m ./...
-	@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul
+	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=20m ./...
+	@bash scripts/run-hermetic-go-test.sh go test -race -tags release ./cmd/gul
 
 check:
 	@./scripts/toolchain-check.sh
@@ -82,7 +84,7 @@ test-serial:
 	@$(MAKE) --no-print-directory test-prepare
 	@$(MAKE) --no-print-directory check
 	@$(MAKE) --no-print-directory test-sot
-	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN -u GUL_E30_PODWAY_BIN -u GUL_E30_LIVE_QUALIFICATION -u GUL_E31_GAORI_BIN -u GUL_E31_SORAGE_BIN -u GUL_E31_LIVE_ACCEPTANCE -u GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS $(MAKE) --no-print-directory test-unit
+	@bash scripts/run-hermetic-go-test.sh $(MAKE) --no-print-directory test-unit
 	@$(MAKE) --no-print-directory test-e2e
 	@$(MAKE) --no-print-directory test-library-shell
 	@$(MAKE) --no-print-directory test-desktop-webview

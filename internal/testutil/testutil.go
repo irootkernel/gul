@@ -336,7 +336,7 @@ func isLogFilename(lower string) bool {
 func isExcludedSecretFile(name string) bool {
 	lower := strings.ToLower(name)
 	switch lower {
-	case "localhost.pem", "cookies", "cookies-journal", "singletonlock", "core.json", "core.lock", "api-token":
+	case "localhost.pem", "cookies", "cookies-journal", "singletonlock", "core.json", "core.lock":
 		return true
 	}
 	if strings.HasPrefix(lower, ".gul-backup-") || strings.HasPrefix(lower, ".gul-state-") {

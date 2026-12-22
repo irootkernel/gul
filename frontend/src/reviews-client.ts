@@ -1,6 +1,13 @@
 import {InvokeQueueFull, type CockpitInvokeQueue, type InvokeClass} from "./cockpit-invoke-queue";
 import {clientErrorMetadata, extractResponseErrorMetadata, type ObservedErrorMetadata} from "./components/error-card";
 import {object, text, type CockpitFocus, type CockpitRequest, type MulgaeInvoke} from "./platform/library-transport";
+
+export type MulgaeOperation = "runs list" | "status" | "inspect" | "findings" | "read-finding" | "read-report";
+type _AssertMulgaeUnion = [MulgaeOperation] extends [MulgaeInvoke["operation"]]
+  ? ([MulgaeInvoke["operation"]] extends [MulgaeOperation] ? true : never)
+  : never;
+const _mulgaeUnionCheck: _AssertMulgaeUnion = true;
+void _mulgaeUnionCheck;
 import {
   parseContent, parseFindingsPage, parseInspection, parseNext, parseObservedAt, parseRunsPage, parseStatus, ShapeError,
   type Content, type FindingsPage, type Inspection, type RunPanelState, type RunsPage, type RunStatus,
@@ -64,7 +71,7 @@ async function settle<T>(
   response: Promise<Response>,
   parse: (data: unknown) => T,
   signal: AbortSignal,
-  opName: string,
+  opName: `mulgae.${MulgaeOperation}`,
 ): Promise<ReadOutcome<T>> {
   let reply: Response;
   try {

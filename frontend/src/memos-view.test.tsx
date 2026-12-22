@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
-import {readdirSync, readFileSync} from "node:fs";
-import {join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {renderToStaticMarkup} from "react-dom/server";
+import {SafeMarkdown} from "./safe-markdown";
 
 function runInteractiveMemos(scenario: string) {
   const script = `
@@ -1832,43 +1832,11 @@ for (const [label, row, expectedStateKey] of [
   }, 15000);
 }
 
-test("source guard: zero unsafe HTML sinks, zero localStorage/indexedDB, sessionStorage confined to memos-storage.ts, zero .recovery property access, zero direct fetch/Watch, and zero excluded Sorage routes in memos-*.ts(x)", () => {
-  const dir = fileURLToPath(new URL(".", import.meta.url));
-  const files = readdirSync(dir)
-    .filter(name => /^memos-.*\.(ts|tsx)$/.test(name) && !name.includes(".test."))
-    .sort();
-  expect(files).toEqual(["memos-client.ts", "memos-model.ts", "memos-recovery.ts", "memos-storage.ts", "memos-view.tsx"]);
-
-  const forbidden: [string, RegExp][] = [
-    ["dangerouslySetInnerHTML", /\bdangerouslySetInnerHTML\b/],
-    ["innerHTML", /\binnerHTML\b/],
-    ["outerHTML", /\bouterHTML\b/],
-    ["document.write", /\bdocument\.write\b/],
-    ["iframe", /<\s*iframe\b/i],
-    ["srcdoc", /\bsrcdoc\b/i],
-    ["localStorage", /\blocalStorage\b/],
-    ["indexedDB", /\bindexedDB\b/],
-    ["direct fetch", /\bfetch\s*\(/],
-    ["Watch call", /request\s*\(\s*["']Watch["']/],
-    ["asUser in memos", /\basUser\b/],
-    ["browser Idempotency-Mode header", /["']Idempotency-Mode["']/i],
-    [".recovery property access", /\.recovery\b|\[["']recovery["']\]/],
-    ["excluded compose/upload/diagnostics", /\b(?:handoff\.upload|handoff\.import_path|handoff\.revise|handoff\.artifact\.reveal|diagnostics\.get|vault\.move|token\.rotate)\b/],
-  ];
-
-  for (const name of files) {
-    const src = readFileSync(join(dir, name), "utf8");
-    const withoutStrings = src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, '""');
-    for (const [label, pattern] of forbidden) {
-      const target = label === ".recovery property access" ? withoutStrings : src;
-      expect({file: name, label, matched: pattern.test(target)}).toEqual({file: name, label, matched: false});
-    }
-    if (name !== "memos-storage.ts") {
-      expect({file: name, label: "sessionStorage outside memos-storage.ts", matched: /\bsessionStorage\b/.test(src)}).toEqual({
-        file: name,
-        label: "sessionStorage outside memos-storage.ts",
-        matched: false,
-      });
-    }
-  }
+test("SafeMarkdown renders XSS, HTML, Markdown link, and URI canaries as inert text", () => {
+  const html = renderToStaticMarkup(
+    <SafeMarkdown text={"# Memo\n\n<script>alert(1)</script> <img src=x onerror=alert(1)> <iframe srcdoc=\"evil\"></iframe> [evil](https://evil.test) [js](javascript:alert(1))"} />,
+  );
+  expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  expect(html).not.toMatch(/<(?:script|a|img|iframe)\b/i);
+  expect(html).not.toMatch(/<[^>]*\s(?:href|src|srcdoc|onerror)=/i);
 });

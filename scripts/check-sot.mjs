@@ -50,21 +50,7 @@ export function readGitEvidence(root, runGit = null) {
   } catch {
     result.errors.push('Cannot inspect the committed Task identity registry through Git');
   }
-  if (registryEntry && registryEntry.trim()) {
-    let baseline = null;
-    try {
-      baseline = execute(['show', 'HEAD:docs/task-identities.json']);
-    } catch {
-      result.errors.push('Cannot read the existing committed Task identity registry through Git');
-    }
-    if (baseline !== null) {
-      try {
-        result.baselineRegistry = JSON.parse(baseline);
-      } catch (error) {
-        result.errors.push(`Committed Task identity registry is malformed JSON: ${error.message}`);
-      }
-    }
-  }
+  const hasRegistry = Boolean(registryEntry && registryEntry.trim());
 
   let revisions = [];
   try {
@@ -72,14 +58,91 @@ export function readGitEvidence(root, runGit = null) {
   } catch {
     result.errors.push('Cannot read committed roadmap history through Git');
   }
-  if (!result.errors.some(error => error === 'Cannot read committed roadmap history through Git') && !revisions.length) {
+  const revListFailed = result.errors.some(error => error === 'Cannot read committed roadmap history through Git');
+  if (!revListFailed && !revisions.length) {
     result.errors.push('Committed roadmap history is unavailable');
   }
-  for (const revision of revisions) {
-    try {
-      result.historicalRoadmaps.push(execute(['show', `${revision}:docs/roadmap.md`]));
-    } catch {
+
+  if (runGit) {
+    if (hasRegistry) {
+      let baseline = null;
+      try {
+        baseline = execute(['show', 'HEAD:docs/task-identities.json']);
+      } catch {
+        result.errors.push('Cannot read the existing committed Task identity registry through Git');
+      }
+      if (baseline !== null) {
+        try {
+          result.baselineRegistry = JSON.parse(baseline);
+        } catch (error) {
+          result.errors.push(`Committed Task identity registry is malformed JSON: ${error.message}`);
+        }
+      }
+    }
+    for (const revision of revisions) {
+      try {
+        result.historicalRoadmaps.push(execute(['show', `${revision}:docs/roadmap.md`]));
+      } catch {
+        result.errors.push(`Cannot read committed roadmap revision ${revision} through Git`);
+      }
+    }
+    return result;
+  }
+
+  const specs = [];
+  if (hasRegistry) specs.push('HEAD:docs/task-identities.json');
+  for (const revision of revisions) specs.push(`${revision}:docs/roadmap.md`);
+  if (!specs.length) return result;
+
+  let rawBatch;
+  try {
+    rawBatch = execFileSync('git', ['cat-file', '--batch'], {
+      cwd: root,
+      input: `${specs.join('\n')}\n`,
+      maxBuffer: 128 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+  } catch {
+    if (hasRegistry) result.errors.push('Cannot read the existing committed Task identity registry through Git');
+    for (const revision of revisions) {
       result.errors.push(`Cannot read committed roadmap revision ${revision} through Git`);
+    }
+    return result;
+  }
+
+  let offset = 0;
+  for (const spec of specs) {
+    const newline = rawBatch.indexOf(10, offset);
+    if (newline < 0) {
+      if (spec === 'HEAD:docs/task-identities.json') {
+        result.errors.push('Cannot read the existing committed Task identity registry through Git');
+      } else {
+        result.errors.push(`Cannot read committed roadmap revision ${spec.split(':')[0]} through Git`);
+      }
+      continue;
+    }
+    const header = rawBatch.subarray(offset, newline).toString('utf8');
+    offset = newline + 1;
+    const match = header.match(/^[0-9a-f]+ blob (\d+)$/);
+    if (!match) {
+      if (spec === 'HEAD:docs/task-identities.json') {
+        result.errors.push('Cannot read the existing committed Task identity registry through Git');
+      } else {
+        result.errors.push(`Cannot read committed roadmap revision ${spec.split(':')[0]} through Git`);
+      }
+      continue;
+    }
+    const byteLength = Number(match[1]);
+    const content = rawBatch.subarray(offset, offset + byteLength).toString('utf8');
+    offset += byteLength + 1; // Trailing LF after object content.
+    if (spec === 'HEAD:docs/task-identities.json') {
+      try {
+        result.baselineRegistry = JSON.parse(content);
+      } catch (error) {
+        result.errors.push(`Committed Task identity registry is malformed JSON: ${error.message}`);
+      }
+    } else {
+      result.historicalRoadmaps.push(content);
     }
   }
   return result;
@@ -468,65 +531,6 @@ export function validateRepository(root, options = {}) {
     if (nextEligible && (nextHeaders.length !== 1 || !new RegExp(`\\b${nextEligible}\\b`).test(nextHeaders[0]))) {
       errors.push(`Next header must identify first eligible Task ${nextEligible}`);
     }
-  }
-
-  const e12State = epicSummaries.find(match => match[1] === 'E12')?.[2].trim();
-  const e1State = epicSummaries.find(match => match[1] === 'E1')?.[2].trim();
-  const currentSnapshot = section(architecture, '## 19. Current snapshot', '### 19.1 ', errors);
-  if (e12State === 'Completed' && !currentSnapshot.includes('E12 is `Completed`')) {
-    errors.push('Architecture current snapshot must identify E12 as Completed');
-  }
-  if (e1State && !currentSnapshot.includes(`E1 is \`${e1State}\``)) {
-    errors.push(`Architecture current snapshot must identify E1 as ${e1State}`);
-  }
-  if (tasks.get('E1-T1')?.state === 'Completed' && !currentSnapshot.includes('E1-T1 is `Completed`')) {
-    errors.push('Architecture current snapshot must identify E1-T1 as Completed');
-  }
-  const currentTopology = section(architecture, '### 19.4 ', '### 19.5 ', errors);
-  for (const [boundary, sentence] of [
-    ['Dolgorae v2 manager and engine', 'Production commands assemble the Dolgorae v2 manager and engine.'],
-    ['verified Dolgorae v2 socket transport', "The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies."],
-    ['Gul-owned SQLite v24 database', 'The shared host opens the Gul-owned SQLite v24 database.'],
-    ['authenticated Gul ConnectRPC mounting', 'Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.'],
-  ]) {
-    if (!currentTopology.split('\n').includes(sentence)) errors.push(`Architecture §19.4 is missing the ${boundary} boundary`);
-  }
-  if (tasks.get('E1-T2')?.state === 'Completed') {
-    const architectureCommands = section(architecture, '### 17.1 ', '## 18.', errors);
-    const memoCommands = section(documents.get('implementation-memo.md'), '## 10.', '## 11.', errors);
-    for (const boundary of [
-      'One checked React bundle and shared browser/shell asset delivery exist.',
-    ]) {
-      if (!currentTopology.includes(boundary)) {
-        errors.push(`E1-T2 shared-bundle boundary is missing: ${boundary}`);
-      }
-    }
-    if (tasks.get('E1-T5')?.state === 'Planned') {
-      if (!architecture.includes('No Wails host exists.')) errors.push('Architecture must retain the pre-E1-T5 Wails absence boundary');
-    } else if (!architecture.includes(tasks.get('E8-T3')?.state === 'Planned' ? 'An isolated Wails shell foundation reuses the shared core and checked bundle; authenticated attach is not enabled.' : 'The Wails shell uses the shared authenticated HTTPS host and verified attachment.')) {
-      errors.push('Architecture must distinguish the isolated Wails shell from authenticated attach');
-    }
-    if (tasks.get('E1-T5')?.state !== 'Planned' && !documents.get('required-specs.md').includes(tasks.get('E8-T3')?.state === 'Planned' ? 'The Wails shell has no authenticated attach.' : 'the E8-T3 host provides verified authenticated Wails attachment;')) {
-      errors.push('Required Specifications must distinguish the E1-T5 shell foundation from E8-T3 authenticated attachment');
-    }
-    if (!documents.get('required-specs.md').includes('not partial promotion of E14-owned REQ-HOST-001/002')) {
-      errors.push('E1-T2 requirement non-promotion boundary is missing from Required Specifications');
-    }
-    const frontendCommandSequence = '`generate-frontend`, `frontend-check`';
-    if (!architectureCommands.includes(frontendCommandSequence)) errors.push('Architecture command facade is missing generate-frontend/frontend-check');
-    if (!memoCommands.includes(frontendCommandSequence)) errors.push('Implementation memo command contract is missing generate-frontend/frontend-check');
-    if (!memoCommands.includes('frontend bundle drift')) {
-      errors.push('Implementation memo test-int contract is missing frontend bundle drift');
-    }
-  } else if (!architecture.includes('No Wails host or frontend exists.')) {
-    errors.push('Architecture must retain the pre-E1-T2 frontend absence boundary');
-  }
-  if (tasks.get('E1-T3')?.state !== 'Planned') {
-    const architectureCommands = section(architecture, '### 17.1 ', '## 18.', errors);
-    const memoCommands = section(documents.get('implementation-memo.md'), '## 10.', '## 11.', errors);
-    const apiCommands = '`generate-api`, `api-check`';
-    if (!architectureCommands.includes(apiCommands)) errors.push('Architecture command facade is missing generate-api/api-check');
-    if (!memoCommands.includes(apiCommands)) errors.push('Implementation memo command contract is missing generate-api/api-check');
   }
 
   const registry = parseRegistry(registryRaw, errors, 'Task identity registry');

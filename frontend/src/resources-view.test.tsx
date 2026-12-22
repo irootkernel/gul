@@ -1,6 +1,4 @@
 import {expect, test} from "bun:test";
-import {readdirSync, readFileSync} from "node:fs";
-import {join} from "node:path";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
 import {jobDoc, lockDoc, resourceDoc} from "../browser/resources-fixture";
@@ -137,7 +135,7 @@ test("projects map by ref; unmapped refs name the query state; holders stay in t
 });
 
 test("tool text stays plain", () => {
-  const hostile = ["<b>x</b>", "[x](https://e.test)", "https://e.test", "<img src=x onerror=alert(1)>", "rtl‮evil", "nul\u0000x", "line\nbreak"];
+  const hostile = ["<b>x</b>", "[x](https://e.test)", "https://e.test", "<script>alert(1)</script>", "<iframe srcdoc=\"x\"></iframe>", "javascript:alert(1)", "<img src=x onerror=alert(1)>", "rtl‮evil", "nul\u0000x", "line\nbreak"];
   for (const value of hostile) {
     const state = live({
       sections: {
@@ -151,10 +149,10 @@ test("tool text stays plain", () => {
     });
     for (const wide of [false, true]) {
       const html = render({state, wide, mapping: {rows: [{workspace: "w", displayName: value, repoRef: repoA}], unresolved: 0, observedAt: observed_at}});
-      expect(html, value).not.toMatch(/<a[\s>]|<b>|<img/);
+      expect(html, value).not.toMatch(/<(?:a|b|img|iframe|script)[\s>]/i);
       expect(html).not.toContain("‮");
       expect(html).not.toContain("\u0000");
-      expect(html).not.toMatch(/<[^>]*\s(href|src)=/);
+      expect(html).not.toMatch(/<[^>]*\s(?:href|src|srcdoc|onerror)=/i);
     }
   }
 });
@@ -218,16 +216,6 @@ test("the view mounts without reads and gates the Workspace list on a joinable r
   const html = renderToStaticMarkup(<QueryClientProvider client={query}><ResourcesView clients={clients} /></QueryClientProvider>);
   expect(html).toContain(`data-resources-state="loading"`);
   expect(query.getQueryCache().find({queryKey: ["workspaces"]})?.observers.every(observer => observer.options.enabled === false) ?? true).toBe(true);
-});
-
-test("Resources sources never render markdown or raw HTML", () => {
-  const dir = import.meta.dir;
-  const files = readdirSync(dir).filter(name => /^(resources-|workspace-refs|cockpit-observation)/.test(name) && !name.includes(".test."));
-  expect(files.length).toBeGreaterThanOrEqual(7);
-  for (const file of files) {
-    const source = readFileSync(join(dir, file), "utf8");
-    expect(source, file).not.toMatch(/safe-markdown|read-markdown|dangerouslySetInnerHTML/);
-  }
 });
 
 test("R22: ListTools 503 toolsError takes precedence over stale watch error in ResourcesObservation", () => {

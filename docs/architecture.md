@@ -2153,11 +2153,12 @@ Mulgae `EPIC-021`/`EPIC-022` contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
   client hides a `.mulgae/` or `mulgae://` locator
   matched on an NFKC copy without format characters: a field value becomes
   "(숨김)" and a free-text token "[숨김]". Every tool string renders as a
-  plain text node. `reviews-source-guard.test.ts` rejects in
-  `reviews-*.ts(x)` any Markdown or highlighting import, link element, spread
-  attribute, and attribute value other than a literal, a copy entry,
-  `reviewsAttr(…)` over a closed table, a handler, or a boolean for
-  `disabled`, `aria-expanded`, `aria-pressed` and `hidden`. CI and content
+  plain text node. `scripts/check-frontend-boundaries.mjs` (run in
+  `test-prepare`) rejects in `reviews-*.ts(x)` any Markdown or highlighting
+  import, `<a>`/`<area>` element, `createElement("a")` call, or `href=`/`src=`
+  attribute alongside the repo-wide frontend DOM-sink, storage, and route
+  boundary guards, while `reviews-view.test.tsx` verifies `inert()` DOM
+  rendering behaviorally. CI and content
   decisions are advisory labels. The run's `head_oid` is labelled as the
   admission-time HEAD for `stage` (and `workspace` if ever populated, while
   delivered `workspace` runs report `head_oid: null`, `head_state:

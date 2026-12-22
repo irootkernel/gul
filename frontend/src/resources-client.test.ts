@@ -1,8 +1,6 @@
 import {expect, test} from "bun:test";
-import {readdirSync, readFileSync} from "node:fs";
-import {join} from "node:path";
 import {InvokeQueueFull} from "./cockpit-invoke-queue";
-import {classifyFailure, createResourcesClient} from "./resources-client";
+import {classifyFailure, createResourcesClient, type HaepariOperation} from "./resources-client";
 import {jobDoc, lockDoc, recordingQueue, reads, resourceDoc} from "../browser/resources-fixture";
 
 const observed_at = "2026-12-10T00:00:05Z";
@@ -35,6 +33,11 @@ test("each read sends its exact body at its queue class and passes the page toke
     {cls: "inspect", input: {tool: "haepari", operation: "inspect", arguments: {params: {id: "job-1"}}}},
     {cls: "backfill", input: {tool: "haepari", operation: "events", arguments: {params: {id: "job-1"}, query: {after: "6", limit: "1000"}}}},
   ] as never);
+  for (const call of calls) {
+    const payload = call.input as {tool: string; operation: HaepariOperation};
+    expect(payload.tool).toBe("haepari");
+    expect(reads).toContain(payload.operation);
+  }
 });
 
 test("Watch and Focus bypass the queue with the T3-D12 body", async () => {
@@ -96,44 +99,4 @@ test("an aborted read rejects instead of classifying", async () => {
   const controller = new AbortController();
   const {queue} = recordingQueue(() => { controller.abort(); throw new DOMException("aborted", "AbortError"); });
   await expect(createResourcesClient(queue, noRequest).resources(controller.signal)).rejects.toBeDefined();
-});
-
-/** Every `tool: "haepari"` object in the given sources and its operation values. */
-export function haepariObjects(source: string) {
-  const objects: {text: string; operations: string[]}[] = [];
-  const tool = /\btool:\s*["']haepari["']/g;
-  for (const match of source.matchAll(tool)) {
-    const start = source.lastIndexOf("{", match.index);
-    const end = source.indexOf("}", match.index);
-    const text = source.slice(start, end + 1);
-    const members = [...text.matchAll(/\boperation:\s*([^,;}]+)/g)].map(member => member[1]!.trim());
-    objects.push({text, operations: members});
-  }
-  return objects;
-}
-
-test("every Haepari request object is brace-free with one literal read (rv2 F10)", () => {
-  const dir = import.meta.dir;
-  const files = readdirSync(dir).filter(name => /^resources-.*\.tsx?$/.test(name) && !name.includes(".test.")).map(name => join(dir, name));
-  files.push(join(dir, "platform/library-transport.ts"));
-  let checked = 0;
-  for (const file of files) {
-    const source = readFileSync(file, "utf8");
-    for (const object of haepariObjects(source)) {
-      const inner = object.text.slice(1, -1);
-      expect(inner.includes("{"), `${file}: ${object.text}`).toBe(false);
-      if (object.operations.length === 0) continue; // Watch objects carry no operation.
-      expect(object.operations, `${file}: ${object.text}`).toHaveLength(1);
-      for (const literal of object.operations[0]!.split("|").map(part => part.trim())) {
-        expect(/^["'][^"']+["']$/.test(literal), `${file}: ${literal}`).toBe(true);
-        expect(reads, `${file}: ${literal}`).toContain(literal.slice(1, -1));
-        checked++;
-      }
-    }
-  }
-  expect(checked).toBeGreaterThanOrEqual(10);
-  // The check itself rejects a hidden non-read and a union.
-  const q = '"';
-  const hidden = haepariObjects(`x({tool: ${q}haepari${q}, operation: ${q}jobs.list${q} | ${q}changes.wait${q}; arguments: a})`)[0]!;
-  expect(hidden.operations[0]!.split("|").map(part => part.trim().slice(1, -1))).toContain("changes.wait");
 });
