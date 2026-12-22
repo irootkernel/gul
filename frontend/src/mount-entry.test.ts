@@ -1,5 +1,5 @@
-import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
+import {test} from "bun:test";
+import {runInProcessScenario} from "./test-support/dom-harness";
 
 test("current browser delivery reuses one root and mounts authenticated ReadApp", () => {
   // Keep the React DOM mock inside one child so other tests use real imports.
@@ -60,8 +60,5 @@ test("current browser delivery reuses one root and mounts authenticated ReadApp"
     assert.equal(rendered.at(-1).props.request, library);
     assert.equal(browserAuthCalls, browserCount);
   `;
-  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)), timeout: 10_000,
-    stdout: "pipe", stderr: "pipe"});
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 });

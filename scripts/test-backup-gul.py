@@ -441,5 +441,35 @@ class BackupTests(unittest.TestCase):
         self.assertEqual((package / "gul/note.txt").read_text(), "changed data")
 
 
+DEPLOY_TESTS = frozenset({
+    "test_cli_handles_quoted_paths_and_rejects_missing_backup",
+    "test_control_character_database_names_preserve_contents",
+    "test_corruption_and_permissions_are_refused",
+    "test_missing_or_damaged_required_gul_database_refuses_backup",
+    "test_ordinary_shm_named_file_changes_fail_entire_pair",
+    "test_restore_rejects_package_change_after_initial_verification",
+    "test_sealed_package_requires_valid_gul_database_header",
+    "test_sqlite_startup_configuration_cannot_escape_private_copy",
+    "test_wal_without_shm_does_not_acquire_sidecars",
+    "test_wrapper_path_lookup_and_symlink_refusal",
+})
+
+
 if __name__ == "__main__":
-    unittest.main()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run isolated Gul backup tests.")
+    parser.add_argument("--mode", choices=("all", "routine", "deploy"), default="all")
+    args = parser.parse_args()
+
+    loader = unittest.defaultTestLoader
+    all_names = loader.getTestCaseNames(BackupTests)
+    if args.mode == "routine":
+        names = [name for name in all_names if name not in DEPLOY_TESTS]
+    elif args.mode == "deploy":
+        names = [name for name in all_names if name in DEPLOY_TESTS]
+    else:
+        names = list(all_names)
+    suite = unittest.TestSuite(BackupTests(name) for name in names)
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)

@@ -8,9 +8,12 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/rootkernel/gul/internal/testutil"
 )
 
-func TestDarwinAPFSStoredCase(t *testing.T) {
+func TestDeployInt_DarwinAPFSStoredCase(t *testing.T) {
+	testutil.RequireDeploy(t)
 	requireAPFS := os.Getenv("GUL_REQUIRE_APFS_ANCHOR_TEST") == "1"
 	unavailable := func(message string, detail any) {
 		t.Helper()

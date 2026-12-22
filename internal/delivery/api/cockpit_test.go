@@ -28,6 +28,8 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/testutil"
+	"github.com/rootkernel/gul/internal/testutil/hostseed"
 )
 
 const cockpitTestRemote = "https://gul.example.ts.net"
@@ -136,12 +138,8 @@ func TestCockpitUploadAbortAndSessionRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	store, err := storage.Open(t.Context(), filepath.Join(dir, "gul.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store, accounts, subject := openCockpitFixtureStore(t, filepath.Join(dir, "gul.sqlite"))
 	defer store.Close()
-	accounts, subject := cockpitFixtureAccount(t, store)
 	const origin = "https://127.0.0.1:17423"
 	boundary, err := NewBrowserBoundary(accounts, auth.NewSessions(store.Auth()), origin)
 	if err != nil {
@@ -202,18 +200,14 @@ func TestCockpitUploadAbortAndSessionRevocation(t *testing.T) {
 	}
 }
 
-func cockpitFixtureAccount(t *testing.T, store *storage.Store) (*auth.Service, string) {
+func openCockpitFixtureStore(t *testing.T, dbPath string) (*storage.Store, *auth.Service, string) {
 	t.Helper()
-	accounts := auth.NewService(store.Auth())
-	grant, err := accounts.GrantLocalSetup(t.Context())
+	subject := hostseed.WriteAccountSQLite(t, dbPath, "cockpit fixture password")
+	store, err := storage.Open(t.Context(), dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	subject, err := accounts.FirstRunSetup(t.Context(), grant, []byte("cockpit fixture password"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return accounts, subject
+	return store, auth.NewService(store.Auth()), subject
 }
 
 func authenticatedPost(ctx context.Context, origin, path string, body string, session auth.Credentials) *http.Request {
@@ -632,12 +626,8 @@ func newHaeryongProxyFixture(t *testing.T, operation http.HandlerFunc) *haeryong
 		t.Fatal(err)
 	}
 	t.Cleanup(client.CloseIdleConnections)
-	store, err := storage.Open(t.Context(), filepath.Join(dir, "gul.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store, accounts, subject := openCockpitFixtureStore(t, filepath.Join(dir, "gul.sqlite"))
 	t.Cleanup(func() { _ = store.Close() })
-	accounts, subject := cockpitFixtureAccount(t, store)
 	f.server = httptest.NewUnstartedServer(nil)
 	origin := "https://" + f.server.Listener.Addr().String()
 	f.boundary, err = NewBrowserBoundary(accounts, auth.NewSessions(store.Auth()), origin, cockpitTestRemote)
@@ -716,7 +706,8 @@ func setHaeryongChunk(req *http.Request, digest [32]byte) {
 	req.Header.Set("Haeryong-Upload-Unknown", "unreviewed")
 }
 
-func TestHaeryongProxyStreamingBackpressure(t *testing.T) {
+func TestDeployUnit_HaeryongProxyStreamingBackpressure(t *testing.T) {
+	testutil.RequireDeploy(t)
 	payload := strings.Repeat("0123456789abcdef", 1<<20)
 	digest := sha256.Sum256([]byte(payload))
 	for _, tc := range []struct {

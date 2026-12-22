@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
 import {renderToStaticMarkup} from "react-dom/server";
 import {SafeMarkdown} from "./safe-markdown";
+import {runInProcessScenario} from "./test-support/dom-harness";
 
 function runInteractiveMemos(scenario: string) {
   const script = `
@@ -160,18 +160,11 @@ function runInteractiveMemos(scenario: string) {
       button.onClick();
     }
     ${scenario}`;
-  const child = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 15000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 }
 
 test("interactive Memos lifecycle: project-scoped default open, allProjects, literal query, nextCursor, text-only Markdown, closed read-only until reopen, and all 5 mutations with expectedRowVersion", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -381,7 +374,7 @@ test("interactive Memos lifecycle: project-scoped default open, allProjects, lit
 });
 
 test("interactive Memos tab-wide pending gate persists across Handoffs<->Memos switch, 409 conflict preserves draft, 512 KiB validation + IME blocks submit, and unavailable shows zero start/restart button", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -538,7 +531,7 @@ test("interactive Memos tab-wide pending gate persists across Handoffs<->Memos s
 });
 
 test("T3-R1-01 & T3-R1-02: sparse edit drafts never persist untouched body, delete when reverted clean, reconcile 409 conflicts without overwriting peer body, and omit untouched masked title on body-only edits", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -666,7 +659,7 @@ test("T3-R1-01 & T3-R1-02: sparse edit drafts never persist untouched body, dele
 });
 
 test("T3-R1-03: recovery keeps historical confirmation separate and fetches fresh memo.get before enabling detail actions (including closed v4 and 503 failure)", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -762,7 +755,7 @@ test("T3-R1-03: recovery keeps historical confirmation separate and fetches fres
 });
 
 test("T3-R1-04: out-of-order deferred memo.get is invalidated on mutation settlement and mobile close detail", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -853,7 +846,7 @@ test("T3-R1-04: out-of-order deferred memo.get is invalidated on mutation settle
 });
 
 test("T3-R1-04 settlement race & T3-R1-08 retry refusal banner: slow open memo.get cannot revert committed done state, and retry 409 refusal stays visible after active clears", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -958,7 +951,7 @@ test("T3-R1-04 settlement race & T3-R1-08 retry refusal banner: slow open memo.g
 });
 
 test("T3-R1-05: initial busy health shows busy (not ready) and failed project.list never shows noProjects before refresh", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1023,7 +1016,7 @@ test("T3-R1-05: initial busy health shows busy (not ready) and failed project.li
 });
 
 test("T3-R1-06, T3-R1-08 & T3-R1-10: IME guard survives implicit Enter click (detail=0) on editor & search, passive notices region avoids write-lock label, and retry refusal renders after active clears", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1144,7 +1137,7 @@ test("T3-R1-06, T3-R1-08 & T3-R1-10: IME guard survives implicit Enter click (de
 });
 
 test("T3-R2-01: normalized sparse edit draft clears whitespace-only title diffs on direct execute and replay, preserves genuinely later edits, and avoids false divergence on re-entry", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1276,7 +1269,7 @@ test("T3-R2-01: normalized sparse edit draft clears whitespace-only title diffs 
 });
 
 test("T3-R3-01: replay checks draft baseRowVersion and prunes settled overrides individually so newer v6 edits survive and Apply+Save never resends stale v5 body", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1514,7 +1507,7 @@ test("T3-R3-01: replay checks draft baseRowVersion and prunes settled overrides 
 });
 
 test("T3-R2-02: clearing project scope advances list generation and aborts in-flight initial list and continuation responses", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1618,7 +1611,7 @@ test("T3-R2-02: clearing project scope advances list generation and aborts in-fl
 });
 
 test("T3-R2-03: recovering while on Handoffs shows confirmation without refetching Handoffs, then switching to Memos runs memo.get + memo.list once and handles 503 + Retry cleanly", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1735,7 +1728,7 @@ test("T3-R2-03: recovering while on Handoffs shows confirmation without refetchi
 });
 
 test("E29-FB-002e: MemosView automatically recovers from unavailable after Sorage daemon restart without manual refresh", () => {
-  runInteractiveMemos(`
+  return runInteractiveMemos(`
     const {MemosView} = await import("./frontend/src/memos-view.tsx");
     const {MemoRecoveryController} = await import("./frontend/src/memos-recovery.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1764,14 +1757,14 @@ test("E29-FB-002e: MemosView automatically recovers from unavailable after Sorag
     };
 
     const recovery = new MemoRecoveryController();
-    const app = react.createElement(MemosView, {clients, recovery});
+    const app = react.createElement(MemosView, {clients, recovery, recoveryBackoffMs: [15, 30, 60]});
     let page = await draw(app);
     assert.ok(page.includes(memosCopy.state.unavailable));
     assert.equal(listCalls, 0);
 
     // Daemon restarts in the background while user keeps Memos open.
     sorageHealth = "compatible";
-    await new Promise(resolve => setTimeout(resolve, 2200));
+    await new Promise(resolve => setTimeout(resolve, 60));
     await draw(app);
     await draw(app);
     page = await draw(app);
@@ -1787,7 +1780,7 @@ for (const [label, row, expectedStateKey] of [
   ["incompatible", {toolId: "sorage", health: "incompatible"}, "incompatible"],
 ] as const) {
   test(`E34-T3: MemosView stops recovery polling across >4s backoff window on terminal ${label} health`, () => {
-    runInteractiveMemos(`
+    return runInteractiveMemos(`
       const {MemosView} = await import("./frontend/src/memos-view.tsx");
       const {MemoRecoveryController} = await import("./frontend/src/memos-recovery.ts");
       const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -1812,24 +1805,24 @@ for (const [label, row, expectedStateKey] of [
       };
 
       const recovery = new MemoRecoveryController();
-      const app = react.createElement(MemosView, {clients, recovery});
+      const app = react.createElement(MemosView, {clients, recovery, recoveryBackoffMs: [15, 30, 60]});
       let page = await draw(app);
       assert.ok(page.includes(memosCopy.state.unavailable));
 
-      // First 2s probe reads terminal health; draw() transitions to terminal state and cancels the scheduled 4s backoff timer.
+      // First probe reads terminal health; draw() transitions to terminal state and cancels the scheduled backoff timer.
       sorageRow = ${JSON.stringify(row)};
-      await new Promise(resolve => setTimeout(resolve, 2200));
+      await new Promise(resolve => setTimeout(resolve, 60));
       page = await draw(app);
       assert.ok(page.includes(memosCopy.state[${JSON.stringify(expectedStateKey)}]));
       const callsAtStop = healthCalls;
 
-      // Wait >4s (past the 2s -> 4s second backoff step at t=6s) to prove polling actually stopped.
-      await new Promise(resolve => setTimeout(resolve, 4400));
+      // Wait past the 15 -> 30 -> 60ms backoff steps to prove polling actually stopped.
+      await new Promise(resolve => setTimeout(resolve, 160));
       await draw(app);
-      assert.equal(healthCalls, callsAtStop, "recovery polling MUST stop on terminal " + ${JSON.stringify(label)} + " health across the 4s backoff window");
+      assert.equal(healthCalls, callsAtStop, "recovery polling MUST stop on terminal " + ${JSON.stringify(label)} + " health across the backoff window");
       await draw(null);
     `);
-  }, 15000);
+  });
 }
 
 test("SafeMarkdown renders XSS, HTML, Markdown link, and URI canaries as inert text", () => {

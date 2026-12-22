@@ -18,6 +18,7 @@ import (
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/testutil/hostseed"
 	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 )
 
@@ -42,20 +43,14 @@ func TestLibraryPanelNativeTransferWithFixture(t *testing.T) {
 	if err := os.Mkdir(private, 0700); err != nil {
 		t.Fatal(err)
 	}
-	store, err := storage.Open(t.Context(), filepath.Join(private, "gul.sqlite"))
+	dbPath := filepath.Join(private, "gul.sqlite")
+	subject := hostseed.WriteAccountSQLite(t, dbPath, "isolated Library API password")
+	store, err := storage.Open(t.Context(), dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	accounts := auth.NewService(store.Auth())
-	grant, err := accounts.GrantLocalSetup(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, err := accounts.FirstRunSetup(t.Context(), grant, []byte("isolated Library API password"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	sessions := auth.NewSessions(store.Auth())
 	login, err := sessions.Issue(t.Context(), subject)
 	if err != nil {

@@ -198,7 +198,8 @@ function walkFiles(dir) {
 
 export function checkFrontendSourceText(relPath, source, {enforceNoSpawnSync = false} = {}) {
   const normalized = relPath.split(path.sep).join("/");
-  const isTest = /\.test\.(?:ts|tsx|js|mjs)$/.test(normalized);
+  const isTest = /\.test\.(?:ts|tsx|js|mjs)$/.test(normalized)
+    || normalized.startsWith("frontend/src/test-support/");
   const violations = [];
   let testSpawnSyncCount = 0;
 

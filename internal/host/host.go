@@ -47,6 +47,16 @@ var ErrLocalDeliveryFailed = errors.New("Gul owner is bound, but local HTTPS del
 const NativeHeader = "X-Gul-Native-Host"
 const DefaultPort = 17423
 
+func resolveListenPort(port int) (int, error) {
+	if port < 0 || port > 65535 {
+		return 0, errors.New("invalid Gul loopback port")
+	}
+	if port == 0 {
+		return DefaultPort, nil
+	}
+	return port, nil
+}
+
 // Assembly binds explicit application services to the host-owned store and lifetime.
 type Assembly struct {
 	manager    *dolgoraev2.Manager
@@ -247,12 +257,9 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if e != nil {
 		return e
 	}
-	port := h.config.Port
-	if port < 0 || port > 65535 {
-		return errors.New("invalid Gul loopback port")
-	}
-	if port == 0 {
-		port = DefaultPort
+	port, e := resolveListenPort(h.config.Port)
+	if e != nil {
+		return e
 	}
 	h.listener, e = net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if e != nil {

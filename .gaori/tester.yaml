@@ -20,6 +20,16 @@ commands:
     tags: [integration, test]
     parser: generic
     timeout_sec: 1800
+  test-deploy-unit:
+    command: ["make", "test-deploy-unit"]
+    tags: [deploy, unit]
+    parser: generic
+    timeout_sec: 1200
+  test-deploy-int:
+    command: ["make", "test-deploy-int"]
+    tags: [deploy, integration]
+    parser: generic
+    timeout_sec: 2400
   test-e2e:
     command: ["make", "test-e2e"]
     tags: [e2e, test]

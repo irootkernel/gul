@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
 import {renderToStaticMarkup} from "react-dom/server";
 import {ChecksError} from "./checks-client";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {CheckExcerpt, ChecksReadNotice} from "./checks-detail";
 import {ChecksRunList, ChecksWorktrees} from "./checks-view";
 import {checksCopy as copy} from "./i18n/ko";
@@ -159,13 +159,11 @@ function runChecksHooks(scenario: string) {
     const submit = () => controls.get("form").onSubmit({preventDefault() {}});
     ${scenario}
   `;
-  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script], cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 5000, stdout: "pipe", stderr: "pipe"});
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 }
 
 test("list and detail stay bound to the selection, while excerpt and estimate require a click", () => {
-  runChecksHooks(`
+  return runChecksHooks(`
     const {ChecksRuns, ChecksStats} = await import("./frontend/src/checks-view.tsx");
     const calls = [];
     let excerpt = 0;
@@ -337,7 +335,7 @@ const workspaceHarness = `
 `;
 
 test("an empty Watch snapshot clears the explicit runs list, next page, detail and excerpt", () => {
-  runChecksHooks(`${workspaceHarness}
+  return runChecksHooks(`${workspaceHarness}
     await draw(app);
     submit();
     await draw(app);
@@ -360,7 +358,7 @@ test("an empty Watch snapshot clears the explicit runs list, next page, detail a
 });
 
 test("busy tool health preserves the sibling selection, Watch and pending excerpt", () => {
-  runChecksHooks(`${workspaceHarness}
+  return runChecksHooks(`${workspaceHarness}
     await draw(app);
     click("sibling");
     await draw(app);
@@ -389,7 +387,7 @@ test("busy tool health preserves the sibling selection, Watch and pending excerp
 });
 
 test("ChecksRuns validates ContextRef strictly client-side and forwards valid public refs", () => {
-  runChecksHooks(`
+  return runChecksHooks(`
     const {ChecksRuns} = await import("./frontend/src/checks-view.tsx");
     const calls = [];
     const client = createChecksClient(async (method, input) => {
@@ -446,7 +444,7 @@ test("ChecksRuns validates ContextRef strictly client-side and forwards valid pu
 });
 
 test("an incompatible attached checkout leaves the healthy sibling selectable", () => {
-  runChecksHooks(`${workspaceHarness}
+  return runChecksHooks(`${workspaceHarness}
     await draw(app);
     health = "target_incompatible";
     assert.ok((await draw(app)).includes(copy.state.target_incompatible));

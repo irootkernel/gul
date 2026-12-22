@@ -19,6 +19,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/testutil"
 	"github.com/rootkernel/gul/test/acceptance/handoffs"
 	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 	"github.com/rootkernel/gul/test/acceptance/resources"
@@ -177,7 +178,8 @@ func e28WaitDolgoraeHealth(t *testing.T, f *platformFixture, want pb.SettingsHea
 //     and live-disabling then re-enabling Dolgorae restores Dolgorae cleanly without breaking Sorage.
 //  2. Stopping, disabling, unregistering, or pinning an incompatible Sorage leaves Dolgorae,
 //     Library, Workspaces, and wildcard Watch working cleanly.
-func TestCockpitE28D50(t *testing.T) {
+func TestDeployInt_CockpitE28D50(t *testing.T) {
+	testutil.RequireDeploy(t)
 	for _, enabled := range []bool{false, true} {
 		t.Run(podwayDolgoraeMode(enabled), func(t *testing.T) {
 			fx := handoffs.Start(t, handoffs.Options{})
@@ -344,12 +346,13 @@ func TestCockpitE28D50(t *testing.T) {
 	})
 }
 
-// TestCockpitE28R225 is the assembled E28 R2-25 isolation qualification:
+// TestDeployInt_CockpitE28R225 is the assembled E28 R2-25 isolation qualification:
 // removing, disabling, stopping, or hiding Sorage leaves Haepari (and Dolgorae/Workspaces)
 // unaffected with zero Sorage calls during Haepari reads; removing, disabling, stopping, or
 // hiding Haepari leaves Sorage Handoffs & Memos reads, mutations, downloads, and Watch
 // unaffected with zero Haepari calls during Sorage work.
-func TestCockpitE28R225(t *testing.T) {
+func TestDeployInt_CockpitE28R225(t *testing.T) {
+	testutil.RequireDeploy(t)
 	sorageFx := handoffs.Start(t, handoffs.Options{})
 	haepariFx := resources.Start(t, resources.Options{})
 	haepariFx.Set(resources.DefaultState(t))

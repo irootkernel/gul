@@ -256,7 +256,7 @@ func sourceViolations(root string) ([]string, error) {
 			return nil
 		}
 		ext := filepath.Ext(rel)
-		frontend := strings.HasPrefix(rel, "frontend/src/") && (ext == ".ts" || ext == ".tsx" || ext == ".js" || ext == ".jsx" || ext == ".mjs") && !regexp.MustCompile(`\.(?:test|d)\.(?:ts|tsx|js|jsx|mjs)$`).MatchString(rel)
+		frontend := strings.HasPrefix(rel, "frontend/src/") && !strings.HasPrefix(rel, "frontend/src/test-support/") && (ext == ".ts" || ext == ".tsx" || ext == ".js" || ext == ".jsx" || ext == ".mjs") && !regexp.MustCompile(`\.(?:test|d)\.(?:ts|tsx|js|jsx|mjs)$`).MatchString(rel)
 		goFile := ext == ".go" && !strings.HasSuffix(rel, "_test.go") && production(filepath.ToSlash(filepath.Dir(rel)))
 		if !frontend && !goFile && rel != "frontend/index.html" {
 			return nil

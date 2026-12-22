@@ -29,6 +29,7 @@ import (
 	configstore "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/testutil"
 	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 	"github.com/rootkernel/gul/test/acceptance/podwayfixture"
 	_ "modernc.org/sqlite"
@@ -37,7 +38,8 @@ import (
 const listPodwayWorktrees = "/gul.v2.Cockpit/ListWorktrees"
 const writerMismatch = "WORKSPACE_CONTRACT_MISMATCH"
 
-func TestCockpitPodwayD50(t *testing.T) {
+func TestDeployInt_CockpitPodwayD50(t *testing.T) {
+	testutil.RequireDeploy(t)
 	type failureMode struct {
 		name   string
 		health domain.ToolHealth

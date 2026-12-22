@@ -25,29 +25,12 @@ import (
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/testutil/hostseed"
 	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 )
 
 const renderer = "http://127.0.0.1:28426"
 const alternateRenderer = "http://127.0.0.1:28427"
-
-func TestLibraryLogicalRedirect(t *testing.T) {
-	for _, tc := range []struct{ target, location string }{
-		{"/doc-1/ver-2?page=dir%2Fmain.html&page_query=chapter%3D1&page_fragment=section",
-			"/cockpit/library/view?document_id=doc-1&page=dir%2Fmain.html&page_fragment=section&page_query=chapter%3D1&version_id=ver-2"},
-		{"/doc-1/ver-2?page=..%2Fsecret", ""},
-		{"/doc-1/ver-2?page=main.html&page=duplicate.html", ""},
-		{"/doc-1/ver-2?page=main.html&page_query=chapter%3D1%26extra%3Dsecret", ""},
-		{"/doc-1/ver-2?page=main.html&page_query=chapter%3D1%26chapter%3D2", ""},
-		{"/doc-1/ver-2?page=main.html&q=secret", ""},
-		{"/doc-1/ver-2?page=main.html&version_id=other", ""},
-	} {
-		query, err := libraryLogicalSelection(httptest.NewRequest(http.MethodGet, "https://test"+strings.TrimSuffix(contracts.LibraryLogicalPrefix, "/")+tc.target, nil), "")
-		if tc.location == "" && err == nil || tc.location != "" && (err != nil || contracts.LibraryViewPath+"?"+query.Encode() != tc.location) {
-			t.Errorf("%s: %v %v", tc.target, query, err)
-		}
-	}
-}
 
 type libraryHostFixture struct {
 	host          *Host
@@ -84,17 +67,9 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 	config.CockpitServices = map[domain.ToolID]CockpitService{domain.ToolHaeryong: platformLibraryBinding(registration)}
 	bc := &advancingClock{}
 	config.BoundaryClock = bc.Now
+	subject := hostseed.CopyToDataDir(t, config.DataDirectory, "fixture library password")
 	h := started(t, config)
 	f.Wire(h.LibraryOrigin(), "", [2]string{renderer, ""}, [2]string{alternateRenderer, ""})
-	ap := h.Boundary.Accounts
-	setup, err := ap.GrantLocalSetup(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, err := ap.FirstRunSetup(t.Context(), setup, []byte("fixture library password"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	session, err := h.Boundary.Sessions.Issue(t.Context(), subject)
 	if err != nil {
 		t.Fatal(err)
@@ -730,16 +705,5 @@ func TestLibraryHostProxyUsesPrincipalOwnershipWithoutAuthCookie(t *testing.T) {
 	}
 	if status, _ := fetchSandbox(f.host.LibraryOrigin() + "/__haeryong/loader.js"); status != http.StatusForbidden {
 		t.Fatalf("revoked session still authorized loader: status=%d", status)
-	}
-}
-
-func TestValidLibraryViewQueryAllowsDraftIDExclusive(t *testing.T) {
-	const id = "10000000-0000-0000-0000-000000000001"
-	const id2 = "10000000-0000-0000-0000-000000000002"
-	if !validLibraryViewQuery(url.Values{"draft_id": {id}, "page": {"index.html"}}) {
-		t.Fatal("valid draft_id query rejected")
-	}
-	if validLibraryViewQuery(url.Values{"draft_id": {id}, "version_id": {id2}, "document_id": {id}}) {
-		t.Fatal("mixed draft_id and version_id query accepted")
 	}
 }

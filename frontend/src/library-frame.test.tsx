@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import {fileURLToPath} from "node:url";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {NoteText} from "./library/notes";
 import {openLibraryViewerEntry} from "./read-app";
 import {consoleFragment, consolePage, consolePageQuery, libraryConsoleRoute, libraryViewURL} from "./read-router";
@@ -170,12 +170,5 @@ test("R23: ReaderControls displays ErrorCard with observed request_id on 503 sav
     html = await draw(app);
     assert.ok(!html.includes("role=alert") && !html.includes(read429Id), html);
   `;
-  const child = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 10000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 });

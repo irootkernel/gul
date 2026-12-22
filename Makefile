@@ -1,4 +1,4 @@
-.PHONY: app check toolchain-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-serial test-ui test-library-shell test-desktop-webview test-sot
+.PHONY: app check toolchain-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-deploy-unit test-deploy-int test-e2e test test-serial test-ui test-library-shell test-desktop-webview test-sot
 
 app:
 	@bash scripts/package-app.sh "$(APP_OUTPUT)" "$(APP_CHANNEL)"
@@ -37,17 +37,17 @@ test-prepare:
 	@node scripts/test-build-contracts.mjs
 	@node scripts/test-validate-frontend-config.mjs
 	@node scripts/check-frontend-boundaries.mjs --self-test
-	@node scripts/check-frontend-boundaries.mjs
-	@GOTOOLCHAIN=local go test ./internal/archtest
+	@node scripts/check-frontend-boundaries.mjs --enforce-no-spawn-sync
+	@GOTOOLCHAIN=local go test -timeout=5m ./internal/archtest
 	@GOTOOLCHAIN=local go mod download
 	@bun install --frozen-lockfile --ignore-scripts
 
 test-unit:
 	@./scripts/toolchain-check.sh --backup-only
 	@./scripts/toolchain-check.sh --go-only
-	@./scripts/test-toolchain-check.sh
+	@./scripts/test-toolchain-check.sh --mode routine
 	@python3 -B e2e/test_run.py
-	@python3 scripts/test-backup-gul.py
+	@python3 scripts/test-backup-gul.py --mode routine
 	@python3 -B scripts/test-package-app.py
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs
@@ -55,8 +55,8 @@ test-unit:
 	@node scripts/test-validate-frontend-config.mjs
 	@bun run typecheck
 	@bun run test
-	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=20m ./...
-	@bash scripts/run-hermetic-go-test.sh go test -race -tags release ./cmd/gul
+	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=10m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh unit)
+	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=5m -tags release -skip '^TestDeploy(Unit|Int)_' ./cmd/gul
 
 check:
 	@./scripts/toolchain-check.sh
@@ -67,7 +67,19 @@ check:
 	@git --no-pager diff --check
 
 test-int:
-	@$(MAKE) --no-print-directory check
+	@./scripts/toolchain-check.sh --go-only
+	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh int)
+
+test-deploy-unit:
+	@./scripts/toolchain-check.sh --backup-only
+	@./scripts/toolchain-check.sh --go-only
+	@./scripts/test-toolchain-check.sh --mode deploy
+	@python3 scripts/test-backup-gul.py --mode deploy
+	@GUL_TEST_DEPLOY=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $$(bash scripts/go-test-tiers.sh deploy-unit)
+
+test-deploy-int:
+	@./scripts/toolchain-check.sh --go-only
+	@GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $$(bash scripts/go-test-tiers.sh deploy-int)
 
 test-e2e:
 	@./scripts/toolchain-check.sh --go-only
@@ -84,7 +96,8 @@ test-serial:
 	@$(MAKE) --no-print-directory test-prepare
 	@$(MAKE) --no-print-directory check
 	@$(MAKE) --no-print-directory test-sot
-	@bash scripts/run-hermetic-go-test.sh $(MAKE) --no-print-directory test-unit
+	@$(MAKE) --no-print-directory test-unit
+	@$(MAKE) --no-print-directory test-int
 	@$(MAKE) --no-print-directory test-e2e
 	@$(MAKE) --no-print-directory test-library-shell
 	@$(MAKE) --no-print-directory test-desktop-webview
@@ -98,5 +111,5 @@ test-library-shell:
 	@bash scripts/with-test-go.sh python3 -B frontend/browser/verify-library-shell.py
 
 test-desktop-webview:
-	@GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -tags gul_test_probe -count=1 -run '^TestNativeWailsHTTPS$$' ./internal/desktop
+	@GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -timeout=10m -tags gul_test_probe -count=1 -skip '^(TestBranchBWKWebViewLiveHaeryong|TestInit02NativeWailsK2)$$' ./internal/desktop
 	@if [ -f "../.producer-packets/k10-haeryong-epic018/haeryong" ]; then GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -tags gul_test_probe -count=1 -run '^TestBranchBWKWebViewLiveHaeryong$$' ./internal/desktop; else echo "SKIP TestBranchBWKWebViewLiveHaeryong (../.producer-packets/k10-haeryong-epic018/haeryong not present)"; fi

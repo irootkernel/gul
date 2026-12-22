@@ -26,6 +26,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	configstore "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/testutil"
 	"github.com/rootkernel/gul/test/acceptance/gaebokchifixture"
 	"github.com/rootkernel/gul/test/acceptance/sanhofixture"
 )
@@ -369,7 +370,8 @@ func TestCockpitGaebokchiEPIC016Qualification(t *testing.T) {
 	t.Run("SyntheticUnknownStatus", e24UsageUnknownStatus)
 }
 
-func TestCockpitE24R225(t *testing.T) {
+func TestDeployInt_CockpitE24R225(t *testing.T) {
+	testutil.RequireDeploy(t)
 	sanho := sanhofixture.OpenEPIC004(t)
 	usage := gaebokchifixture.NewEPIC016(t, gaebokchifixture.Complete)
 	f := e24Platform(t, sanho.Registration.CLI.Environment["HOME"])

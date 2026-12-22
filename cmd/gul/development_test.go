@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -44,24 +45,13 @@ func TestLaunchdCommandUsesBuildSelectedDefaultsWithoutCreatingOwner(t *testing.
 			t.Fatal(err)
 		}
 	}
-	write, err := os.CreateTemp(t.TempDir(), "launchd-stdout")
-	if err != nil {
+	var out bytes.Buffer
+	env := defaultCommandEnv()
+	env.stdout = &out
+	if err := runCommandWithEnv(t.Context(), env, []string{"launchd-plist"}, noDesktop); err != nil {
 		t.Fatal(err)
 	}
-	defer write.Close()
-	original := os.Stdout
-	defer func() { os.Stdout = original }()
-	os.Stdout = write
-	err = runCommand(t.Context(), []string{"launchd-plist"}, noDesktop)
-	os.Stdout = original
-	write.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	plist, err := os.ReadFile(write.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
+	plist := out.Bytes()
 	decoder := xml.NewDecoder(strings.NewReader(string(plist)))
 	var values []string
 	for {

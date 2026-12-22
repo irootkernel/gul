@@ -5,8 +5,74 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 checker="$script_dir/toolchain-check.sh"
 manifest="$script_dir/../toolchain/versions.env"
 
+mode="all"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --mode)
+      [ "$#" -ge 2 ] || { printf 'Usage: %s [--mode all|routine|deploy]\n' "$0" >&2; exit 2; }
+      mode="$2"
+      shift 2
+      ;;
+    --mode=*)
+      mode="${1#--mode=}"
+      shift
+      ;;
+    *)
+      printf 'Usage: %s [--mode all|routine|deploy]\n' "$0" >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "$mode" in
+  all|routine|deploy) ;;
+  *)
+    printf 'Usage: %s [--mode all|routine|deploy]\n' "$0" >&2
+    exit 2
+    ;;
+esac
+
 # shellcheck disable=SC1090
 . "$manifest"
+
+fixture_dir=$(mktemp -d "${TMPDIR:-/tmp}/gul-toolchain.XXXXXX")
+cleanup() { rm -rf "$fixture_dir"; }
+trap cleanup EXIT HUP INT TERM
+
+write_command() {
+  local name=$1
+  local output=$2
+  local command_path="$fixture_dir/$name"
+  printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$output" > "$command_path"
+  chmod +x "$command_path"
+}
+
+write_unavailable_command() {
+  local command_path="$fixture_dir/$1"
+  printf '#!/bin/sh\nexit 127\n' > "$command_path"
+  chmod +x "$command_path"
+}
+
+cat > "$fixture_dir/uname" <<'EOF'
+#!/bin/sh
+case "${1-}" in
+  -s) printf '%s\n' Darwin ;;
+  -m) printf '%s\n' arm64 ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$fixture_dir/uname"
+write_command sw_vers 14.7.5
+write_command go "go version go$GUL_GO_VERSION darwin/arm64"
+write_command wails3 "v$GUL_WAILS_MIN_VERSION"
+write_command node "v$GUL_NODE_MIN_VERSION"
+write_command bun "$GUL_BUN_MIN_VERSION"
+write_command buf 1.69.0
+write_command protoc "libprotoc $GUL_PROTOC_MIN_VERSION"
+write_command git "git version $GUL_GIT_MIN_VERSION"
+write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
+
+if [ "$mode" = "all" ] || [ "$mode" = "routine" ]; then
 
 if [ "$GUL_GO_VERSION" != "1.27.1" ]; then
   printf 'ERROR Go must remain exactly pinned to 1.27.1, found %s\n' "$GUL_GO_VERSION" >&2
@@ -27,24 +93,6 @@ if [ "$GUL_TYPESCRIPT_VERSION" != "7.0.2" ] ||
   printf 'ERROR frontend dependency authority drifted from the accepted E1-T2 pins\n' >&2
   exit 1
 fi
-
-fixture_dir=$(mktemp -d "${TMPDIR:-/tmp}/gul-toolchain.XXXXXX")
-cleanup() { rm -rf "$fixture_dir"; }
-trap cleanup EXIT HUP INT TERM
-
-write_command() {
-  local name=$1
-  local output=$2
-  local command_path="$fixture_dir/$name"
-  printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$output" > "$command_path"
-  chmod +x "$command_path"
-}
-
-write_unavailable_command() {
-  local command_path="$fixture_dir/$1"
-  printf '#!/bin/sh\nexit 127\n' > "$command_path"
-  chmod +x "$command_path"
-}
 
 expect_version_at_least() {
   if ! "$checker" --version-at-least "$1" "$2"; then
@@ -67,25 +115,6 @@ expect_version_below 1.27.1-rc.1 "$GUL_GO_VERSION"
 expect_version_below 35.1-rc1 "$GUL_PROTOC_MIN_VERSION"
 expect_version_below 35.1rc1 "$GUL_PROTOC_MIN_VERSION"
 expect_version_below 1.66.1-rc.1 "$GUL_BUF_MIN_VERSION"
-
-cat > "$fixture_dir/uname" <<'EOF'
-#!/bin/sh
-case "${1-}" in
-  -s) printf '%s\n' Darwin ;;
-  -m) printf '%s\n' arm64 ;;
-  *) exit 2 ;;
-esac
-EOF
-chmod +x "$fixture_dir/uname"
-write_command sw_vers 14.7.5
-write_command go "go version go$GUL_GO_VERSION darwin/arm64"
-write_command wails3 "v$GUL_WAILS_MIN_VERSION"
-write_command node "v$GUL_NODE_MIN_VERSION"
-write_command bun "$GUL_BUN_MIN_VERSION"
-write_command buf 1.69.0
-write_command protoc "libprotoc $GUL_PROTOC_MIN_VERSION"
-write_command git "git version $GUL_GIT_MIN_VERSION"
-write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
 
 write_unavailable_command go
 if PATH="$fixture_dir:/usr/bin:/bin" "$checker" >"$fixture_dir/out" 2>"$fixture_dir/err"; then
@@ -253,30 +282,6 @@ write_command go "go version go$GUL_GO_VERSION darwin/arm64"
 write_command buf 1.69.0
 PATH="$fixture_dir:/usr/bin:/bin" "$checker" --bun-only >/dev/null
 
-bun_only_dir="$fixture_dir/bun-only"
-mkdir "$bun_only_dir"
-cat > "$bun_only_dir/bun" <<EOF
-#!/bin/sh
-printf '%s\\n' '$GUL_BUN_MIN_VERSION'
-EOF
-chmod +x "$bun_only_dir/bun"
-PATH="$bun_only_dir:/usr/bin:/bin" "$checker" --bun-only >/dev/null
-if PATH="$bun_only_dir:/usr/bin:/bin" "$checker" >"$fixture_dir/out" 2>"$fixture_dir/err"; then
-  printf 'ERROR --bun-only fixture did not isolate Bun from the full toolchain\n' >&2
-  exit 1
-fi
-
-write_command bun 1.4.1
-if PATH="$fixture_dir:$PATH" make -C "$script_dir/.." test-prepare >"$fixture_dir/out" 2>"$fixture_dir/err"; then
-  printf 'ERROR test-prepare accepted an old system Bun\n' >&2
-  exit 1
-fi
-if ! grep -q "Bun: expected >= $GUL_BUN_MIN_VERSION, found 1.4.1" "$fixture_dir/err"; then
-  printf 'ERROR test-prepare did not stop at the Bun minimum gate\n' >&2
-  exit 1
-fi
-write_command bun "$GUL_BUN_MIN_VERSION"
-
 rm "$fixture_dir/bun"
 if PATH="$fixture_dir:/usr/bin:/bin" "$checker" --bun-only >"$fixture_dir/out" 2>"$fixture_dir/err"; then
   printf 'ERROR missing Bun unexpectedly passed\n' >&2
@@ -311,6 +316,34 @@ if ! grep -q "missing command 'wails3'" "$fixture_dir/err"; then
   exit 1
 fi
 
+fi
+
+if [ "$mode" = "all" ] || [ "$mode" = "deploy" ]; then
+
+bun_only_dir="$fixture_dir/bun-only"
+mkdir "$bun_only_dir"
+cat > "$bun_only_dir/bun" <<EOF
+#!/bin/sh
+printf '%s\\n' '$GUL_BUN_MIN_VERSION'
+EOF
+chmod +x "$bun_only_dir/bun"
+PATH="$bun_only_dir:/usr/bin:/bin" "$checker" --bun-only >/dev/null
+if PATH="$bun_only_dir:/usr/bin:/bin" "$checker" >"$fixture_dir/out" 2>"$fixture_dir/err"; then
+  printf 'ERROR --bun-only fixture did not isolate Bun from the full toolchain\n' >&2
+  exit 1
+fi
+
+write_command bun 1.4.1
+if PATH="$fixture_dir:$PATH" make -C "$script_dir/.." test-prepare >"$fixture_dir/out" 2>"$fixture_dir/err"; then
+  printf 'ERROR test-prepare accepted an old system Bun\n' >&2
+  exit 1
+fi
+if ! grep -q "Bun: expected >= $GUL_BUN_MIN_VERSION, found 1.4.1" "$fixture_dir/err"; then
+  printf 'ERROR test-prepare did not stop at the Bun minimum gate\n' >&2
+  exit 1
+fi
+write_command bun "$GUL_BUN_MIN_VERSION"
+
 write_unavailable_command python3
 if PATH="$fixture_dir:/usr/bin:/bin" "$checker" --backup-only >"$fixture_dir/out" 2>"$fixture_dir/err"; then
   printf 'ERROR backup accepted missing Python\n' >&2
@@ -324,4 +357,6 @@ fi
 write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
 PATH="$fixture_dir:/usr/bin:/bin" "$checker" --backup-only >/dev/null
 
-printf 'toolchain checker fixtures passed\n'
+fi
+
+printf 'toolchain checker fixtures passed (mode=%s)\n' "$mode"

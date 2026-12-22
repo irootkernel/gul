@@ -1,5 +1,5 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
+import {runInProcessScenario} from "../test-support/dom-harness";
 import {mergeCatalogEntries} from "./catalog";
 import {createHaeryongClient} from "./client";
 import {
@@ -211,10 +211,11 @@ test("findActiveDraftForDocument follows next_cursor past page 1", async () => {
 });
 
 test("pending draft state helpers and isAcceptedOperationReply persist in-memory + history.state for 202 payloads", () => {
-  const origHistory = globalThis.history;
+  const origHistoryDesc = Object.getOwnPropertyDescriptor(globalThis, "history");
   let state: unknown = {preserved: true};
   Object.defineProperty(globalThis, "history", {
     configurable: true,
+    writable: true,
     value: {
       get state() { return state; },
       replaceState(next: unknown) { state = next; },
@@ -233,7 +234,8 @@ test("pending draft state helpers and isAcceptedOperationReply persist in-memory
     expect(isAcceptedOperationReply(200, {draft_id: draftId, state: "ready"})).toBe(false);
   } finally {
     clearPendingDraftAction("ws1", draftId);
-    Object.defineProperty(globalThis, "history", {configurable: true, value: origHistory});
+    if (origHistoryDesc) Object.defineProperty(globalThis, "history", origHistoryDesc);
+    else Reflect.deleteProperty(globalThis, "history");
   }
 });
 
@@ -327,20 +329,22 @@ function runIsolatedReactScenario(scenario: string) {
     const docId = "10000000-0000-0000-0000-000000000001";
     const verId = "10000000-0000-0000-0000-000000000002";
     const projId = "10000000-0000-0000-0000-000000000000";
+    const {clearPendingDraftAction: __resetPending} = await import("./frontend/src/library/draft-reader.tsx");
+    __resetPending("ws1", "d1");
+    __resetPending("ws1", draftId);
+    try {
     ${scenario}
+    } finally {
+      __resetPending("ws1", "d1");
+      __resetPending("ws1", draftId);
+      cleanups.forEach(fn => fn?.());
+    }
   `;
-  const child = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../../", import.meta.url)),
-    timeout: 15_000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 }
 
 test("DraftReaderView clears confirmation on SSE revision change, scopes /jobs, and handles 202 + persisted uncertain actions", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     let revision = 1, etag = "\\"draft-1\\"", state = "ready", publishedVersionId = null;
@@ -446,7 +450,7 @@ test("DraftReaderView clears confirmation on SSE revision change, scopes /jobs, 
 });
 
 test("LibraryViewerShell candidate switch invalidates in-flight Open, closes stale session, and opens new candidate", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {LibraryViewerShell} = await import("./frontend/src/library-viewer-shell.tsx");
     const draftA = "10000000-0000-0000-0000-00000000000a";
     const draftB = "10000000-0000-0000-0000-00000000000b";
@@ -568,12 +572,11 @@ test("LibraryViewerShell candidate switch invalidates in-flight Open, closes sta
     assert.equal(openedPayloads[1].content_origins_key, "key-B");
     assert.equal(mountedFrames.length, 1);
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("DraftReaderView does not lock on 429, clears lock when /operations 404 + ready, and triggers NativeReplaceDraft", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     let revision = 1, etag = "\\"draft-1\\"", state = "ready", failMode = "429";
@@ -656,12 +659,11 @@ test("DraftReaderView does not lock on 429, clears lock when /operations 404 + r
     assert.equal(panelCalls[0][1].if_match, "\\"draft-1\\"");
     assert.equal(revision, 2);
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("PublishedReaderView reconciles 202 Review/Revisit and resolves Context references/backlinks including 410 TARGET_GONE", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
     let revState = "unreviewed", revFlag = false;
@@ -751,12 +753,11 @@ test("PublishedReaderView reconciles 202 Review/Revisit and resolves Context ref
     assert.equal(errNode.props.error?.code, "TARGET_GONE");
     assert.equal(openedPaths.length, 0);
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R3 remediations: ReadBootstrap resolves omitted published_version_id, 409 OUTCOME_UNKNOWN manual unlock, confirm focus return, openNativeLibrary draft_id, gul-library-navigate preserves lease, and PublishedReaderView clears stale state", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
@@ -947,7 +948,6 @@ test("R3 remediations: ReadBootstrap resolves omitted published_version_id, 409 
     assert.equal(afterFailTree.some(n => typeof n.type === "function" && n.type.name === "ErrorCard"), true);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
@@ -1137,12 +1137,11 @@ test("R4 remediations: createLibraryAuth grant rotation, draft revision passed t
     assert.equal(shellClose, 0);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R6 remediations: preserve gulLibraryDraftPending, clear draft download on sync rev change, reset shell saving across rev switch, clear note on drawer exit, and allow paginated/direct HTML drafts", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {preservedHistoryState} = await import("./frontend/src/read-router.ts");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
@@ -1383,12 +1382,11 @@ test("R6 remediations: preserve gulLibraryDraftPending, clear draft download on 
 
     globalThis.URL = prevURL;
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R7 remediations: discard draft state on 403 loss, auto-open desktop preview without hiding main window, re-bootstrap HTML page after files state, and stamp pending key on popstate", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {
       DraftReaderView,
       savePendingDraftAction,
@@ -1533,12 +1531,11 @@ test("R7 remediations: discard draft state on 403 loss, auto-open desktop previe
 
     globalThis.URL = prevURL;
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R8 remediations: concurrent 403 invalidates delayed reconcile/load snapshot, native navigate re-bootstraps from files state, and embedded location sync calls onReplacePath", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView, savePendingDraftAction} = await import("./frontend/src/library/draft-reader.tsx");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
     const {LibraryViewerShell} = await import("./frontend/src/library-viewer-shell.tsx");
@@ -1699,12 +1696,11 @@ test("R8 remediations: concurrent 403 invalidates delayed reconcile/load snapsho
     assert.equal(r8NativeFrames.length, 1);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R9 remediations: fence 202/409 commitDraftDecision after 403 loss, clear loading on clearDraftState, guard catalog pagination on filter reload, and refresh active revision banner on SSE", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
     const {UnifiedLibraryCatalog} = await import("./frontend/src/library/catalog.tsx");
@@ -1849,12 +1845,11 @@ test("R9 remediations: fence 202/409 commitDraftDecision after 403 loss, clear l
     assert.equal(renderPubR9().some(n => n.type === "a" && n.props.children === "개정 초안 보기"), false);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R10 remediations: skip onChanged after post-patch 403 loss, invalidate stale in-flight catalog load on filter change, and unify PublishedReaderView revisionDraft sequence", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
     const {UnifiedLibraryCatalog} = await import("./frontend/src/library/catalog.tsx");
@@ -1979,12 +1974,11 @@ test("R10 remediations: skip onChanged after post-patch 403 loss, invalidate sta
     assert.equal(renderPubR10().some(n => n.type === "a" && n.props.children === "개정 초안 보기"), false);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R11 remediations: settled sub-request 403 clears draft and skips onChanged, revision bump clears stale ?page= for files-only/default_page fallback, and patch form preserves edits on same-revision refresh while resetting upload_id across revisions", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
 
@@ -2140,12 +2134,11 @@ test("R11 remediations: settled sub-request 403 clears draft and skips onChanged
     assert.equal(afterNewRev[2].props.value, "");
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R12 remediations: 403 draft download clears draft state, stale paginated 410 ignores newer revision, openDesktopViewer fences stale Grant, and in-flight Open honors latest selected page", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {LibraryViewerShell} = await import("./frontend/src/library-viewer-shell.tsx");
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
@@ -2337,12 +2330,11 @@ test("R12 remediations: 403 draft download clears draft state, stale paginated 4
     assert.equal(locationUpdates.some(l => l.page === "a.html"), false);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R13 remediations: embedded shell 403 clears parent draft, pre-handshake page swap updates expected firstPage, PublishedReaderView fences stale Grant, and ReadBootstrap/moreFiles reject mismatched draft revision", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {PublishedReaderView} = await import("./frontend/src/library/published-reader.tsx");
     const {LibraryViewerShell} = await import("./frontend/src/library-viewer-shell.tsx");
@@ -2558,12 +2550,11 @@ test("R13 remediations: embedded shell 403 clears parent draft, pre-handshake pa
     assert.equal(afterMismatch.some(n => String(n.props?.children || "").includes("rev2.txt")), false);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R14 remediations: retired Renew 403 ignores onAccessLoss, desktop __GUL_LIBRARY_DRAFT_REVISION__ pins ReadBootstrap, unmount invalidates loadDraft, and published lookup 403 clears draft state", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {LibraryViewerShell} = await import("./frontend/src/library-viewer-shell.tsx");
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
@@ -2727,12 +2718,11 @@ test("R14 remediations: retired Renew 403 ignores onAccessLoss, desktop __GUL_LI
     assert.equal(afterPub403.some(n => typeof n.type === "function" && n.type.name === "ErrorCard" && n.props.error?.status === 403), true);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });
 
 test("R15-05: POST /publish 200 followed by 403 post-publish lookup clears draft state and distinguishes post-publish lookup error", () => {
-  runIsolatedReactScenario(`
+  return runIsolatedReactScenario(`
     const {DraftReaderView} = await import("./frontend/src/library/draft-reader.tsx");
     const {createHaeryongClient} = await import("./frontend/src/library/client.ts");
     let changedCalls = 0;
@@ -2784,6 +2774,5 @@ test("R15-05: POST /publish 200 followed by 403 post-publish lookup clears draft
     assert.equal(afterTree.some(n => n.type === "button" && n.props.children === "발행"), false);
 
     cleanups.forEach(fn => fn?.());
-    process.exit(0);
   `);
 });

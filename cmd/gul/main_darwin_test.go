@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -82,6 +83,73 @@ func TestRunCommandClearsHaepariCarriersFirst(t *testing.T) {
 		if _, present := os.LookupEnv(name); present {
 			t.Fatalf("%s survived runCommand", name)
 		}
+	}
+}
+
+func TestRunCommandWithEnvCallsClearCarriers(t *testing.T) {
+	cleared := false
+	c := commandConfig(t)
+	var stderr bytes.Buffer
+	env := commandEnv{
+		userHomeDir:    func() (string, error) { return filepath.Dir(c.DataDirectory), nil },
+		executablePath: func() (string, error) { return "/usr/local/bin/gul", nil },
+		lookPath:       func(string) (string, error) { return "", exec.ErrNotFound },
+		stdout:         io.Discard,
+		stderr:         &stderr,
+		clearCarriers:  func() { cleared = true },
+	}
+	args := []string{"serve", "--unknown", "--data-directory", c.DataDirectory, "--dolgorae-executable", c.DolgoraeExecutable}
+	if err := runCommandWithEnv(t.Context(), env, args, noDesktop); err == nil {
+		t.Fatal("unknown flag accepted")
+	}
+	if !cleared {
+		t.Fatal("runCommandWithEnv did not call clearCarriers")
+	}
+}
+
+func TestLaunchdPlistUsesCommandEnvSeam(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, port, logDir := packageDefaults(home)
+	for _, dir := range []string{data, logDir} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, logFile := range []string{"stdout.log", "stderr.log"} {
+		if err := os.WriteFile(filepath.Join(logDir, logFile), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	cleared := false
+	env := commandEnv{
+		userHomeDir:    func() (string, error) { return home, nil },
+		executablePath: func() (string, error) { return "/Applications/Gul.app/Contents/MacOS/gul", nil },
+		lookPath: func(name string) (string, error) {
+			if name == "dolgorae" {
+				return "", exec.ErrNotFound
+			}
+			return "", errors.New("unexpected lookPath: " + name)
+		},
+		stdout:        &stdout,
+		stderr:        &stderr,
+		clearCarriers: func() { cleared = true },
+	}
+	args := []string{"launchd-plist", "--data-directory", data, "--port", strconv.Itoa(port)}
+	if err := runCommandWithEnv(t.Context(), env, args, noDesktop); err != nil {
+		t.Fatalf("launchd-plist failed: %v (%s)", err, stderr.String())
+	}
+	if !cleared {
+		t.Fatal("launchd-plist did not call clearCarriers")
+	}
+	if !strings.Contains(stdout.String(), "/Applications/Gul.app/Contents/MacOS/gul") {
+		t.Fatalf("launchd-plist did not use injected executablePath: %s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), data) {
+		t.Fatalf("launchd-plist did not use injected data directory: %s", stdout.String())
 	}
 }
 
@@ -233,26 +301,14 @@ func TestLibraryPortDevelopmentIsolation(t *testing.T) {
 
 func captureDiagnoseJSON(t *testing.T, args []string) (diagnoseReport, error) {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldStdout := os.Stdout
-	os.Stdout = w
-	done := make(chan []byte, 1)
-	go func() {
-		var buf bytes.Buffer
-		_, _ = io.Copy(&buf, r)
-		done <- buf.Bytes()
-	}()
-	cmdErr := runCommand(t.Context(), args, noDesktop)
-	_ = w.Close()
-	os.Stdout = oldStdout
-	raw := <-done
-	_ = r.Close()
+	var stdout, stderr bytes.Buffer
+	env := defaultCommandEnv()
+	env.stdout = &stdout
+	env.stderr = &stderr
+	cmdErr := runCommandWithEnv(t.Context(), env, args, noDesktop)
 	var rep diagnoseReport
-	if err := json.Unmarshal(raw, &rep); err != nil {
-		t.Fatalf("diagnose --json output=%q unmarshal err=%v", string(raw), err)
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil {
+		t.Fatalf("diagnose --json output=%q stderr=%q unmarshal err=%v", stdout.String(), stderr.String(), err)
 	}
 	return rep, cmdErr
 }

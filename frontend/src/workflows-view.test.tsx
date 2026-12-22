@@ -1,6 +1,6 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
 import {renderToStaticMarkup} from "react-dom/server";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {workflowsCopy as copy} from "./i18n/ko";
 import {createWorkflowsClient, type Snapshot} from "./workflows-client";
 import {ArchiveNotice, ItemRecord, ItemValue, Observation, WorkflowDetail, WorkflowGraph, scopedAttempt} from "./workflows-detail";
@@ -230,9 +230,7 @@ test("opening an archive row reads its summary, then each graph or trace click i
     await draw("another");
     assert.deepEqual(pageCalls, [["panel", undefined], ["panel", token], ["panel", undefined], ["panel", token], ["another", undefined]]);
   `;
-  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script], cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 5_000, stdout: "pipe", stderr: "pipe"});
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 });
 
 test("item metadata remains visible without a local detail control and opened values are escaped", async () => {

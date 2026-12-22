@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
 import {renderToStaticMarkup} from "react-dom/server";
 import {handoffsCopy as copy} from "./i18n/ko";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {parseHandoff, parseHandoffEvents, parseReviewNote, type HandoffsAreaState} from "./handoffs-model";
 import {HandoffsObservation, type HandoffsObservationProps} from "./handoffs-view";
 import {initialHandoffsState, type HandoffDetailState, type HandoffsState} from "./handoffs-watch";
@@ -159,14 +159,7 @@ function runInteractiveHandoffs(scenario: string) {
       button.onClick();
     }
     ${scenario}`;
-  const child = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 10000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 }
 
 const mdHandoff = parseHandoff({
@@ -529,7 +522,7 @@ test("renders inert metadata, real 5-state filter, sender labels, per-op action 
 });
 
 test("interactive flow: sub-view switch + roving tabs, metadata-only open, explicit verified read_with_effect load/download, conflict refresh, pinned string confirmPinned + step-up, and mobile focus restore", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient, sha256Hex} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -762,7 +755,7 @@ test("interactive flow: sub-view switch + roving tabs, metadata-only open, expli
 });
 
 test("interactive edge guards: artifact digest mismatch withholds preview & refreshes metadata, stream read error reconciles metadata, and selection-generation fence blocks late action banners", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient, sha256Hex} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -893,7 +886,7 @@ test("interactive edge guards: artifact digest mismatch withholds preview & refr
 });
 
 test("interactive T2-R2-01 & T2-R2-02: rowVersion change invalidates open destructive prompt & step-up, and fresh prompt removes general comment", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -1138,7 +1131,7 @@ test("interactive T2-R2-01 & T2-R2-02: rowVersion change invalidates open destru
 });
 
 test("interactive T2-R2-03: revision between handoff.get (r1) and handoff.artifact (r2) withholds preview until coherent refresh and explicit click", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient, sha256Hex} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -1249,7 +1242,7 @@ test("interactive T2-R2-03: revision between handoff.get (r1) and handoff.artifa
 });
 
 test("interactive T2-R3-01: reopening a mismatched Handoff keeps mismatch warning active and Load/Download blocked across pending and 503 handoff.get until coherent refresh", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient, sha256Hex} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -1402,7 +1395,7 @@ test("interactive T2-R3-01: reopening a mismatched Handoff keeps mismatch warnin
 });
 
 test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open destructive prompt and step-up state without manual refresh", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -1530,7 +1523,7 @@ test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open
 });
 
 test("E28-FB-002: rejected step-up after mid-flight Watch rowVersion invalidation does not publish stale password-retry feedback", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -1693,7 +1686,7 @@ test("E29-FB-002a: Handoff detail localizes known English status and actor token
 });
 
 test("E29-FB-002e: HandoffsMemosArea automatically recovers Sorage health from unavailable to live after daemon restart without manual refresh", () => {
-  runInteractiveHandoffs(`
+  return runInteractiveHandoffs(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
@@ -1758,14 +1751,14 @@ test("E29-FB-002e: HandoffsMemosArea automatically recovers Sorage health from u
       cockpitQueue: queue,
     };
 
-    const app = react.createElement(HandoffsMemosArea, {clients});
+    const app = react.createElement(HandoffsMemosArea, {clients, recoveryBackoffMs: [15, 30, 60]});
     let page = await draw(app);
     assert.ok(page.includes(handoffsCopy.state.unavailable));
     assert.equal(watchStarts, 0);
 
     // Simulate Sorage daemon restart without clicking any manual refresh button.
     sorageHealth = "compatible";
-    await new Promise(resolve => setTimeout(resolve, 2200));
+    await new Promise(resolve => setTimeout(resolve, 60));
     await draw(app);
     await draw(app);
     page = await draw(app);

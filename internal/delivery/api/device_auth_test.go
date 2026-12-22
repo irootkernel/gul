@@ -14,6 +14,7 @@ import (
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/testutil/hostseed"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -25,20 +26,14 @@ func TestDeviceAuthRPCProtectionAndSharedPasswordBudget(t *testing.T) {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	store, err := storage.Open(t.Context(), filepath.Join(dir, "gul.sqlite"))
+	dbPath := filepath.Join(dir, "gul.sqlite")
+	subject := hostseed.WriteAccountSQLite(t, dbPath, password)
+	store, err := storage.Open(t.Context(), dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	accounts := auth.NewService(store.Auth())
-	grant, err := accounts.GrantLocalSetup(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, err := accounts.FirstRunSetup(t.Context(), grant, []byte(password))
-	if err != nil {
-		t.Fatal(err)
-	}
 	now := time.Now().UTC()
 	sessions := auth.NewSessionsWithClock(store.Auth(), func() time.Time { return now })
 	boundary, err := NewBrowserBoundary(accounts, sessions, origin)

@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
 import {renderToStaticMarkup} from "react-dom/server";
 import {channelsCopy as copy} from "./i18n/ko";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {
   defaultChannelListFilters,
   defaultChannelMessageFilters,
@@ -157,14 +157,7 @@ function runInteractiveChannels(scenario: string, options: {wide?: boolean} = {}
       button.onClick();
     }
     ${scenario}`;
-  const child = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 15000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 }
 
 const sampleDetail = parseChannelDetail({
@@ -323,7 +316,7 @@ test("ChannelsObservation renders every REQ-COCKPIT-010 and capability-absent st
 });
 
 test("interactive: HandoffsMemosArea shares ONE single sorage.changes Watch stream across Handoffs<->Channels, listens to domains.channels + resync, supports nextCursor, after continuation, filters, bodyPending, and zero write controls", () => {
-  runInteractiveChannels(`
+  return runInteractiveChannels(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -534,7 +527,7 @@ test("interactive: HandoffsMemosArea shares ONE single sorage.changes Watch stre
 });
 
 test("interactive: channel.messages integer after sequence continuation, mobile focus restore, roving 3-tab keyboard, and missing channels.read capability fail-closed", () => {
-  runInteractiveChannels(`
+  return runInteractiveChannels(`
     const {ChannelsView} = await import("./frontend/src/channels-view.tsx");
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
@@ -648,7 +641,7 @@ test("interactive: channel.messages integer after sequence continuation, mobile 
 });
 
 test("interactive: handoff.list 403 denied does not block Channels when Watch stream is live and channel.list succeeds", () => {
-  runInteractiveChannels(`
+  return runInteractiveChannels(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
     const {createMemosClient} = await import("./frontend/src/memos-client.ts");
@@ -728,7 +721,7 @@ test("interactive: handoff.list 403 denied does not block Channels when Watch st
 });
 
 test("interactive: E29-T2-R2 preserves detail stale on mid-flight Watch bump and auto-refreshes open unavailable Channel detail on recovery", () => {
-  runInteractiveChannels(`
+  return runInteractiveChannels(`
     const {ChannelsView} = await import("./frontend/src/channels-view.tsx");
     const {createChannelsClient} = await import("./frontend/src/channels-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");

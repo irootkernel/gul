@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,22 +52,13 @@ func TestLaunchdPlistDolgoraeModePreservesExplicitExecutable(t *testing.T) {
 		if explicit {
 			args = append(args, "--dolgorae-executable", executable)
 		}
-		output, err := os.CreateTemp(t.TempDir(), "launchd-output")
-		if err != nil {
+		var out bytes.Buffer
+		env := defaultCommandEnv()
+		env.stdout = &out
+		if err := runCommandWithEnv(t.Context(), env, args, noDesktop); err != nil {
 			t.Fatal(err)
 		}
-		original := os.Stdout
-		os.Stdout = output
-		err = runCommand(t.Context(), args, noDesktop)
-		os.Stdout = original
-		output.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := os.ReadFile(output.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
+		raw := out.Bytes()
 		if found := strings.Contains(string(raw), "<string>--dolgorae-executable</string>"); found != explicit {
 			t.Fatalf("launchd executable override present=%v, explicit=%v", found, explicit)
 		}

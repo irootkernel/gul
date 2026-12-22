@@ -14,6 +14,8 @@ const requiredTargets = [
   "test-prepare",
   "test-unit",
   "test-int",
+  "test-deploy-unit",
+  "test-deploy-int",
   "test-e2e",
   "test",
   "test-serial",
@@ -107,26 +109,42 @@ function dryRunTarget(root, target) {
 export function validateDryRunPlans(plans) {
   const prepare = plans.get("test-prepare") ?? "";
   const unit = plans.get("test-unit") ?? "";
+  const integration = plans.get("test-int") ?? "";
+  const deployUnit = plans.get("test-deploy-unit") ?? "";
+  const deployInt = plans.get("test-deploy-int") ?? "";
   const serial = plans.get("test-serial") ?? "";
 
   assert.match(prepare, /\bnode scripts\/test-build-contracts\.mjs\b/, "test-prepare must run test-build-contracts.mjs");
-  assert.match(prepare, /\bnode scripts\/check-frontend-boundaries\.mjs\b/, "test-prepare must run check-frontend-boundaries.mjs");
+  assert.match(prepare, /\bnode scripts\/check-frontend-boundaries\.mjs --enforce-no-spawn-sync\b/, "test-prepare must enforce --enforce-no-spawn-sync");
   assert.match(unit, /^bash scripts\/test-run-hermetic-go-test\.sh$/m, "test-unit must run test-run-hermetic-go-test.sh");
   assert.match(
     unit,
-    /^bash scripts\/run-hermetic-go-test\.sh go test -race\b.*\s\.\/\.\.\.$/m,
-    "test-unit must wrap go test -race ./... in bash scripts/run-hermetic-go-test.sh",
+    /^bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=10m -skip '\^TestDeploy\(Unit\|Int\)_' \$\(bash scripts\/go-test-tiers\.sh unit\)$/m,
+    "test-unit must wrap tiered unit go test in bash scripts/run-hermetic-go-test.sh",
   );
   assert.match(
     unit,
-    /^bash scripts\/run-hermetic-go-test\.sh go test -race -tags release \.\/cmd\/gul$/m,
+    /^bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=5m -tags release -skip '\^TestDeploy\(Unit\|Int\)_' \.\/cmd\/gul$/m,
     "test-unit must wrap go test -race -tags release ./cmd/gul in bash scripts/run-hermetic-go-test.sh",
   );
   assert.match(
-    serial,
-    /^bash scripts\/run-hermetic-go-test\.sh .* test-unit$/m,
-    "test-serial must wrap test-unit in bash scripts/run-hermetic-go-test.sh",
+    integration,
+    /^bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=15m -skip '\^TestDeploy\(Unit\|Int\)_' \$\(bash scripts\/go-test-tiers\.sh int\)$/m,
+    "test-int must wrap tiered int go test in bash scripts/run-hermetic-go-test.sh",
   );
+  assert.match(
+    deployUnit,
+    /^GUL_TEST_DEPLOY=1 bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=15m -count=1 -run '\^TestDeployUnit_' \$\(bash scripts\/go-test-tiers\.sh deploy-unit\)$/m,
+    "test-deploy-unit must wrap TestDeployUnit_ go test in bash scripts/run-hermetic-go-test.sh",
+  );
+  assert.match(
+    deployInt,
+    /^GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=25m -count=1 -run '\^TestDeployInt_' \$\(bash scripts\/go-test-tiers\.sh deploy-int\)$/m,
+    "test-deploy-int must wrap TestDeployInt_ go test in bash scripts/run-hermetic-go-test.sh",
+  );
+  for (const stage of ["test-prepare", "test-unit", "test-int", "test-e2e", "test-library-shell", "test-desktop-webview"]) {
+    assert.match(serial, new RegExp(`\\b${stage}\\b`), `test-serial must invoke ${stage}`);
+  }
   assert.doesNotMatch(prepare, /validate-product-makefile\.mjs/);
   assert.doesNotMatch(unit, /validate-product-makefile\.mjs/);
 }
@@ -147,41 +165,64 @@ function runSelfChecks() {
   );
 
   const validPlans = new Map([
-    ["test-prepare", "node scripts/test-build-contracts.mjs\nnode scripts/check-frontend-boundaries.mjs\n"],
+    ["test-prepare", "node scripts/test-build-contracts.mjs\nnode scripts/check-frontend-boundaries.mjs --enforce-no-spawn-sync\n"],
     ["test-unit", [
       "bash scripts/test-run-hermetic-go-test.sh",
-      "bash scripts/run-hermetic-go-test.sh go test -race -timeout=20m ./...",
-      "bash scripts/run-hermetic-go-test.sh go test -race -tags release ./cmd/gul",
+      "bash scripts/run-hermetic-go-test.sh go test -race -timeout=10m -skip '^TestDeploy(Unit|Int)_' $(bash scripts/go-test-tiers.sh unit)",
+      "bash scripts/run-hermetic-go-test.sh go test -race -timeout=5m -tags release -skip '^TestDeploy(Unit|Int)_' ./cmd/gul",
     ].join("\n")],
-    ["test-serial", "bash scripts/run-hermetic-go-test.sh /usr/bin/make --no-print-directory test-unit\n"],
+    ["test-int", "bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -skip '^TestDeploy(Unit|Int)_' $(bash scripts/go-test-tiers.sh int)\n"],
+    ["test-deploy-unit", "GUL_TEST_DEPLOY=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $(bash scripts/go-test-tiers.sh deploy-unit)\n"],
+    ["test-deploy-int", "GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $(bash scripts/go-test-tiers.sh deploy-int)\n"],
+    ["test-serial", "test-prepare\ntest-unit\ntest-int\ntest-e2e\ntest-library-shell\ntest-desktop-webview\n"],
   ]);
   assert.doesNotThrow(() => validateDryRunPlans(validPlans));
   assert.throws(
     () => validateDryRunPlans(new Map([
       ...validPlans,
       ["test-unit", validPlans.get("test-unit").replace(
-        "bash scripts/run-hermetic-go-test.sh go test -race -timeout=20m ./...",
-        "go test -race -timeout=20m ./...",
+        "bash scripts/run-hermetic-go-test.sh go test -race -timeout=10m",
+        "go test -race -timeout=10m",
       )],
     ])),
-    /wrap go test -race \.\/\.\.\. in bash scripts\/run-hermetic-go-test\.sh/,
+    /wrap tiered unit go test in bash scripts\/run-hermetic-go-test\.sh/,
   );
   assert.throws(
     () => validateDryRunPlans(new Map([
       ...validPlans,
-      ["test-unit", validPlans.get("test-unit").replace(
-        "bash scripts/run-hermetic-go-test.sh go test -race -tags release ./cmd/gul",
-        "go test -race -tags release ./cmd/gul",
+      ["test-int", validPlans.get("test-int").replace(
+        "bash scripts/run-hermetic-go-test.sh go test",
+        "go test",
       )],
     ])),
-    /wrap go test -race -tags release \.\/cmd\/gul in bash scripts\/run-hermetic-go-test\.sh/,
+    /wrap tiered int go test in bash scripts\/run-hermetic-go-test\.sh/,
   );
   assert.throws(
     () => validateDryRunPlans(new Map([
       ...validPlans,
-      ["test-serial", "/usr/bin/make --no-print-directory test-unit\n"],
+      ["test-deploy-unit", validPlans.get("test-deploy-unit").replace(
+        "bash scripts/run-hermetic-go-test.sh go test",
+        "go test",
+      )],
     ])),
-    /wrap test-unit in bash scripts\/run-hermetic-go-test\.sh/,
+    /wrap TestDeployUnit_ go test in bash scripts\/run-hermetic-go-test\.sh/,
+  );
+  assert.throws(
+    () => validateDryRunPlans(new Map([
+      ...validPlans,
+      ["test-deploy-int", validPlans.get("test-deploy-int").replace(
+        "bash scripts/run-hermetic-go-test.sh go test",
+        "go test",
+      )],
+    ])),
+    /wrap TestDeployInt_ go test in bash scripts\/run-hermetic-go-test\.sh/,
+  );
+  assert.throws(
+    () => validateDryRunPlans(new Map([
+      ...validPlans,
+      ["test-serial", "test-prepare\ntest-unit\n"],
+    ])),
+    /test-serial must invoke test-int/,
   );
 }
 

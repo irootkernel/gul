@@ -5,6 +5,7 @@ import {newToolRegistration, parseToolEnvironment, ToolRegistry, toolSaveErrorMe
 import {toolsKey, useToolHealth} from "./tool-health";
 import type {ReadClients} from "./read-clients";
 import {test, expect} from "bun:test";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
 import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, reconcileHostInputs, resolveSettingsTab, safeConnectionURL, SettingsPanel, settingsError, settingsKey, settingsTabs, workspacesKey, type DefaultDraft} from "./settings";
@@ -453,6 +454,5 @@ test("E34-T3: SettingsPanel resets activeTab back to general when transitioning 
     assert.equal(tabs.get("settings-tab-general"), true);
     assert.equal(tabs.get("settings-tab-tools"), false);
   `;
-  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script], cwd: new URL("../..", import.meta.url).pathname, timeout: 10000, stdout: "pipe", stderr: "pipe"});
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 });

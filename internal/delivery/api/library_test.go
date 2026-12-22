@@ -14,6 +14,7 @@ import (
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/testutil/hostseed"
 )
 
 func TestLibraryHTTPSFetchMetadata(t *testing.T) {
@@ -73,20 +74,14 @@ func TestLibraryGrantBindsOriginalLiveSession(t *testing.T) {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	store, err := storage.OpenWithClock(ctx, filepath.Join(dir, "fixture.sqlite"), func() time.Time { return now })
+	dbPath := filepath.Join(dir, "fixture.sqlite")
+	subject := hostseed.WriteAccountSQLite(t, dbPath, "library fixture password")
+	store, err := storage.OpenWithClock(ctx, dbPath, func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	accounts := auth.NewService(store.Auth())
-	setup, err := accounts.GrantLocalSetup(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, err := accounts.FirstRunSetup(ctx, setup, []byte("library fixture password"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	sessions := auth.NewSessionsWithClock(store.Auth(), func() time.Time { return now })
 	credentials, err := sessions.Issue(ctx, subject)
 	if err != nil {
@@ -212,20 +207,14 @@ func TestProtectLibraryDocumentAndDraftViewQueries(t *testing.T) {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	store, err := storage.OpenWithClock(ctx, filepath.Join(dir, "fixture.sqlite"), func() time.Time { return now })
+	dbPath := filepath.Join(dir, "fixture.sqlite")
+	subject := hostseed.WriteAccountSQLite(t, dbPath, "library fixture password")
+	store, err := storage.OpenWithClock(ctx, dbPath, func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	accounts := auth.NewService(store.Auth())
-	setup, err := accounts.GrantLocalSetup(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, err := accounts.FirstRunSetup(ctx, setup, []byte("library fixture password"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	sessions := auth.NewSessionsWithClock(store.Auth(), func() time.Time { return now })
 	credentials, err := sessions.Issue(ctx, subject)
 	if err != nil {

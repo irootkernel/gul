@@ -487,12 +487,21 @@ func TestInvalidLoopbackPortsFailClosed(t *testing.T) {
 }
 
 func TestZeroPortSelectsFixedDefault(t *testing.T) {
+	port, err := resolveListenPort(0)
+	if err != nil || port != DefaultPort {
+		t.Fatalf("resolveListenPort(0) = (%d, %v), want (%d, nil)", port, err, DefaultPort)
+	}
+	for _, invalid := range []int{-1, 65536} {
+		if _, err := resolveListenPort(invalid); err == nil {
+			t.Fatalf("resolveListenPort(%d) unexpectedly succeeded", invalid)
+		}
+	}
 	c := config(t)
 	c.Port = 0
 	h := New(c)
 	if err := h.Start(t.Context()); err != nil {
 		if errors.Is(err, ErrPortCollision) {
-			return // An existing owner is never displaced or given a fallback.
+			t.Skip("127.0.0.1:17423 occupied by active local Gul owner")
 		}
 		t.Fatal(err)
 	}

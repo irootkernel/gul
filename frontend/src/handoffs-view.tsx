@@ -1354,6 +1354,7 @@ function SorageWatchedArea({
   targetHandoffId,
   targetChannelId,
   navigate,
+  recoveryBackoffMs,
 }: {
   subview: "handoffs" | "channels";
   clients: ReadClients;
@@ -1361,6 +1362,7 @@ function SorageWatchedArea({
   targetHandoffId?: string | undefined;
   targetChannelId?: string | undefined;
   navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  recoveryBackoffMs?: readonly number[] | undefined;
 }) {
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
   const health = toolHealthState(tools, "sorage");
@@ -1411,6 +1413,7 @@ function SorageWatchedArea({
     unavailable: health === "unavailable",
     visible: docFocus !== "hidden",
     recover: () => checkHealth(true),
+    ...(recoveryBackoffMs ? {backoffMs: recoveryBackoffMs} : {}),
   });
 
   const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
@@ -1450,13 +1453,14 @@ function SorageWatchedArea({
   />;
 }
 
-export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs", recovery, target, navigate}: {
+export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs", recovery, target, navigate, recoveryBackoffMs}: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
   initialSubview?: HandoffsMemosSubview;
   recovery?: MemoRecoveryController;
   target?: CockpitDeepLink | undefined;
   navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  recoveryBackoffMs?: readonly number[] | undefined;
 }) {
   const [subview, setSubview] = useState<HandoffsMemosSubview>(target?.subview ?? initialSubview);
   const targetToken = `${target?.subview ?? ""}|${target?.handoff ?? ""}|${target?.memo ?? ""}|${target?.channel ?? ""}`;
@@ -1532,13 +1536,13 @@ export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs
     <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} className="cockpit-subpanel">
       {subview === "memos"
         ? clients.memos
-          ? <MemosView clients={clients} recovery={activeRecovery} targetMemoId={target?.memo} navigate={navigate} />
+          ? <MemosView clients={clients} recovery={activeRecovery} targetMemoId={target?.memo} navigate={navigate} recoveryBackoffMs={recoveryBackoffMs} />
           : <section className="gul-empty-card cockpit-empty-card" data-memos-unavailable="true">
             <h2>{copy.tabs.memos}</h2>
             <p>{copy.state.unavailable}</p>
           </section>
         : <SorageWatchedArea subview={subview} clients={clients} saveBlob={saveBlob}
-            targetHandoffId={target?.handoff} targetChannelId={target?.channel} navigate={navigate} />}
+            targetHandoffId={target?.handoff} targetChannelId={target?.channel} navigate={navigate} recoveryBackoffMs={recoveryBackoffMs} />}
     </div>
   </section>;
 }

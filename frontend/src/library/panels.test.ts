@@ -1,5 +1,5 @@
 import {expect, test} from "bun:test";
-import {fileURLToPath} from "node:url";
+import {runInProcessScenario} from "../test-support/dom-harness";
 import {createLibraryPanelClient, LibraryReadError} from "./client";
 import {impactTokens} from "./impact";
 import type {LibraryRequest} from "../platform/library-transport";
@@ -39,17 +39,11 @@ function exercisePanel(scenario: string) {
     const document = "10000000-0000-0000-0000-000000000001";
     ${scenario}
   `;
-  const child = Bun.spawnSync({
-    cmd:[process.execPath,"--eval",script],
-    cwd:fileURLToPath(new URL("../../../",import.meta.url)),
-    timeout:10_000,
-    stdout:"pipe",stderr:"pipe",
-  });
-  expect({exit:child.exitCode,error:child.stderr.toString()}).toEqual({exit:0,error:""});
+  return runInProcessScenario(script);
 }
 
 test("HTTP 200 cancelling is an acknowledged job and remains pending until an SSE refresh", () => {
-  exercisePanel(`
+  return exercisePanel(`
     const {LibraryJobs} = await import("./frontend/src/library/jobs.tsx");
     const job = {job_id:version,kind:"import",state:"running",cancel_requested:false};
     let key, writes = 0, reads = 0;
@@ -87,7 +81,7 @@ test("HTTP 200 cancelling is an acknowledged job and remains pending until an SS
 });
 
 test("replacing the Reader panel aborts previews and disables prior confirmations", () => {
-  exercisePanel(`
+  return exercisePanel(`
     const {LibraryPanels} = await import("./frontend/src/library/panels.tsx");
     const calls = [];
     let resolvePlan, planSignal;
@@ -117,7 +111,7 @@ test("replacing the Reader panel aborts previews and disables prior confirmation
 });
 
 test("protected purge shows removal and reloads Trash immediately", () => {
-  exercisePanel(`
+  return exercisePanel(`
     const {LibraryPanels} = await import("./frontend/src/library/panels.tsx");
     let trashReads = 0;
     const api = {async call(method) {
@@ -144,7 +138,7 @@ test("protected purge shows removal and reloads Trash immediately", () => {
 });
 
 test("explicit Note retry after confirmed non-delivery sends the original key and draft", () => {
-  exercisePanel(`
+  return exercisePanel(`
     const {LibraryNotes} = await import("./frontend/src/library/notes.tsx");
     const list = "/api/v1/versions/"+version+"/annotations";
     const writes = [], outcomes = [];

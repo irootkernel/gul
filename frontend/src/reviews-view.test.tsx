@@ -3,7 +3,7 @@ import {Code, ConnectError} from "@connectrpc/connect";
 import {create} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {fileURLToPath} from "node:url";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {ListToolsResponseSchema, ListWorkspacesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {
   ContentF001, digest, findingRows, HeadOID, inspectionB, LocalOnlyCanary, ReceiptA, ReceiptB, repo, RunA, RunB, RunC, rowA, rowB, rowC,
@@ -389,14 +389,7 @@ test("R22: workspace-empty ListTools plus unscoped 503 renders ErrorCard with re
     assert.ok(rendered.includes("503"), rendered);
     assert.ok(rendered.includes("provider_offline"), rendered);
   `;
-  const child = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 10000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  await runInProcessScenario(script);
 
   // R22b: prior Watch sawFrame=true + prior unscoped error/data timestamps (e.g. scoped succeeds -> later empties while unscoped fails 503)
   // MUST NOT let stale sum or sawFrame=true hide ErrorCard/request_id, and MUST keep Watch stopped.
@@ -526,12 +519,5 @@ test("R22: workspace-empty ListTools plus unscoped 503 renders ErrorCard with re
     assert.ok(rendered.includes("503"), rendered);
     assert.ok(rendered.includes("provider_offline"), rendered);
   `;
-  const child2 = Bun.spawnSync({
-    cmd: [process.execPath, "--eval", transitionScript],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)),
-    timeout: 10000,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect({exit: child2.exitCode, error: child2.stderr.toString()}).toEqual({exit: 0, error: ""});
+  await runInProcessScenario(transitionScript);
 });

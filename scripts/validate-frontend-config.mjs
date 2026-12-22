@@ -8,7 +8,7 @@ const expectedBrowser = {
 };
 const expectedTest = {
   types: ["bun", "react", "react-dom"],
-  include: ["src/**/*.test.ts", "src/**/*.test.tsx", "browser/*.tsx"],
+  include: ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test-support/**/*.ts", "browser/*.tsx"],
 };
 
 export function validateFrontendConfig(browser, test) {

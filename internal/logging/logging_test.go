@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rootkernel/gul/internal/testutil"
 )
 
 func logDirectory(t *testing.T) string {
@@ -190,7 +192,8 @@ func TestProcessStderrCaptureIsRedacted(t *testing.T) {
 	}
 }
 
-func TestRotationStaysBoundedWithConcurrentWriters(t *testing.T) {
+func TestDeployUnit_RotationStaysBoundedWithConcurrentWriters(t *testing.T) {
+	testutil.RequireDeploy(t)
 	directory := logDirectory(t)
 	log, err := Open(directory)
 	if err != nil {

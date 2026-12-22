@@ -25,6 +25,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/testutil"
 	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 	"github.com/rootkernel/gul/test/acceptance/resources"
 	"github.com/rootkernel/gul/test/acceptance/reviews"
@@ -267,7 +268,8 @@ func e26Admitted(t *testing.T, b platformBrowser, input map[string]any) *platfor
 // Resources and Reviews work without Dolgorae, and Dolgorae, Library and
 // Workspaces work with both tools stopped, disabled, unregistered or
 // incompatible.
-func TestCockpitE26D50(t *testing.T) {
+func TestDeployInt_CockpitE26D50(t *testing.T) {
+	testutil.RequireDeploy(t)
 	for _, enabled := range []bool{false, true} {
 		t.Run(podwayDolgoraeMode(enabled), func(t *testing.T) {
 			// The fixture has no Dolgorae executable, so the host cannot start
@@ -394,10 +396,11 @@ func TestCockpitE26D50(t *testing.T) {
 	})
 }
 
-// TestCockpitE26R225 is the assembled R2-25 qualification (I5 §5.4(1)):
+// TestDeployInt_CockpitE26R225 is the assembled R2-25 qualification (I5 §5.4(1)):
 // removing or disabling Haepari or Mulgae in any mode leaves the other
 // tool's remote reads and Watch unchanged.
-func TestCockpitE26R225(t *testing.T) {
+func TestDeployInt_CockpitE26R225(t *testing.T) {
+	testutil.RequireDeploy(t)
 	f := newPlatform(t)
 	e := newE26Host(t, f)
 	// Workspace B lets out_of_scope save a scope that excludes A (TE-R2-N1).

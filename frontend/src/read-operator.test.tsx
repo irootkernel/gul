@@ -4,7 +4,7 @@ import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/
 import {create, toBinary} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {fileURLToPath} from "node:url";
+import {runInProcessScenario} from "./test-support/dom-harness";
 import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema, OperatorAction, RunActionStatus, RunActionResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {OperatorCardView, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair, safeWriterOwnerDisplay} from "./read-operator";
 import type {ReadClients} from "./read-clients";
@@ -164,10 +164,7 @@ test("a remote protected refusal prompts for step-up and permits an explicit ret
       assert.equal(render().some(node => node.props.children === "답변했습니다"), true);
     }
   `;
-  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script],
-    cwd: fileURLToPath(new URL("../../", import.meta.url)), timeout: 10_000,
-    stdout: "pipe", stderr: "pipe"});
-  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
+  return runInProcessScenario(script);
 });
 
 for (const status of [AttemptStatus.ACCEPTED, AttemptStatus.REJECTED]) test("cached pending card respects known attempt " + status, () => {

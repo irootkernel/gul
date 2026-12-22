@@ -516,11 +516,13 @@ export function MemosView({
   recovery,
   targetMemoId,
   navigate,
+  recoveryBackoffMs,
 }: {
   clients: ReadClients;
   recovery: MemoRecoveryController;
   targetMemoId?: string | undefined;
   navigate?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+  recoveryBackoffMs?: readonly number[] | undefined;
 }) {
   const client = clients.memos!;
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
@@ -853,6 +855,7 @@ export function MemosView({
     unavailable: recoveryUnavailable,
     visible: docFocus !== "hidden",
     recover: recoverMemos,
+    ...(recoveryBackoffMs ? {backoffMs: recoveryBackoffMs} : {}),
   });
 
   // React to confirmed settlement from MemoRecoveryController (both fresh execute & replay-only recovery,

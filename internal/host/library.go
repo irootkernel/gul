@@ -118,9 +118,9 @@ func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes
 		}
 		query, err := url.ParseQuery(req.URL.RawQuery)
 		if logical && err == nil {
-			query, err = libraryLogicalSelection(req, api.LibraryGrantWorkspace(req.Context()))
+			query, err = api.LibraryLogicalSelection(req, api.LibraryGrantWorkspace(req.Context()))
 		}
-		if err != nil || !validLibraryViewQuery(query) {
+		if err != nil || !api.ValidLibraryViewQuery(query) {
 			api.ObserveRejection(req.Context(), "not_found", "route_not_found", "")
 			http.NotFound(w, req)
 			return
@@ -194,55 +194,4 @@ func (r *cockpitRegistry) libraryDocumentScopes(ctx context.Context) []string {
 	}
 	slices.Sort(scopes)
 	return scopes
-}
-
-func validLibraryViewQuery(query url.Values) bool {
-	for name, values := range query {
-		if len(values) != 1 || !slices.Contains([]string{"workspace", "document_id", "version_id", "draft_id", "page", "page_query", "page_fragment"}, name) {
-			return false
-		}
-	}
-	if len(query) == 0 {
-		return true
-	}
-	common := (query.Get("workspace") == "" || contracts.LibraryID(query.Get("workspace"))) &&
-		(!query.Has("page") || contracts.ConsolePage(query.Get("page"))) &&
-		contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
-	if !common {
-		return false
-	}
-	if query.Has("draft_id") {
-		return contracts.ConsoleUUID(query.Get("draft_id")) && !query.Has("document_id") && !query.Has("version_id")
-	}
-	return contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id"))
-}
-
-func libraryLogicalSelection(r *http.Request, grantWorkspace string) (url.Values, error) {
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, contracts.LibraryLogicalPrefix), "/")
-	workspace := ""
-	if len(parts) == 4 && parts[0] == "w" && contracts.LibraryID(parts[1]) {
-		workspace = parts[1]
-		parts = parts[2:]
-	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if len(parts) != 2 || !contracts.LibraryID(parts[0]) || !contracts.LibraryID(parts[1]) ||
-		workspace != "" && (!contracts.ConsoleUUID(parts[0]) || !contracts.ConsoleUUID(parts[1])) ||
-		r.URL.RawPath != "" || err != nil || query.Has("page") && !contracts.ConsolePage(query.Get("page")) ||
-		!contracts.ConsolePageQuery(query.Get("page_query")) || !contracts.ConsoleFragment(query.Get("page_fragment")) {
-		return nil, errors.New("invalid Library logical route")
-	}
-	for name, values := range query {
-		if name != "page" && name != "page_query" && name != "page_fragment" || len(values) != 1 {
-			return nil, errors.New("invalid Library logical query")
-		}
-	}
-	query.Set("document_id", parts[0])
-	query.Set("version_id", parts[1])
-	if workspace == "" {
-		workspace = grantWorkspace
-	}
-	if workspace != "" {
-		query.Set("workspace", workspace)
-	}
-	return query, nil
 }

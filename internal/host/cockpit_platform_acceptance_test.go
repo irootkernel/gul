@@ -36,6 +36,8 @@ import (
 	configstore "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/testutil"
+	"github.com/rootkernel/gul/internal/testutil/hostseed"
 	"github.com/rootkernel/gul/internal/workspace"
 	"github.com/rootkernel/gul/test/acceptance/checks"
 	"github.com/rootkernel/gul/test/acceptance/v2/mockdolgorae"
@@ -53,7 +55,8 @@ const (
 	platformHandle   = "fixture-principal-handle"
 )
 
-func TestCockpitPlatformAcceptance(t *testing.T) {
+func TestDeployInt_CockpitPlatformAcceptance(t *testing.T) {
+	testutil.RequireDeploy(t)
 	t.Run("Registration", platformRegistration)
 	t.Run("Absence", platformAbsence)
 	t.Run("Incompatibility", platformIncompatibility)
@@ -178,15 +181,8 @@ func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, conf
 	if configure != nil {
 		configure(&c)
 	}
+	f.subject = hostseed.CopyToDataDir(t, c.DataDirectory, platformPassword)
 	f.host = started(t, c)
-	grant, err := f.host.Boundary.Accounts.GrantLocalSetup(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.subject, err = f.host.Boundary.Accounts.FirstRunSetup(t.Context(), grant, []byte(platformPassword))
-	if err != nil {
-		t.Fatal(err)
-	}
 	issue := func() auth.Credentials {
 		session, err := f.host.Boundary.Sessions.Issue(t.Context(), f.subject)
 		if err != nil {

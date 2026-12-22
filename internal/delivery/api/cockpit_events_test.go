@@ -18,7 +18,6 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
-	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -149,12 +148,8 @@ func TestCockpitListWorktreesReturnsVerifiedLocalIngress(t *testing.T) {
 	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	db, err := storage.Open(ctx, filepath.Join(root, "gul.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db, accounts, subject := openCockpitFixtureStore(t, filepath.Join(root, "gul.sqlite"))
 	defer db.Close()
-	accounts, subject := cockpitFixtureAccount(t, db)
 	const local = "https://127.0.0.1:17423"
 	boundary, err := NewBrowserBoundary(accounts, auth.NewSessions(db.Auth()), local, cockpitTestRemote)
 	if err != nil {
