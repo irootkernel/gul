@@ -3,9 +3,6 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 
 export const campaignScripts = [
-  "frontend/browser/verify-settings.py",
-  "frontend/browser/verify-operator.py",
-  "frontend/browser/verify-session-management.py",
   "frontend/browser/verify-v2-acceptance.py",
   "frontend/browser/verify-push.py",
 ];
@@ -16,7 +13,7 @@ export function validateScenarios(manifest) {
   }
   const scripts = manifest.campaigns.map(c => c.script);
   if (JSON.stringify(scripts) !== JSON.stringify(campaignScripts)) {
-    throw new Error("campaigns must run the five functional scripts once in order");
+    throw new Error("campaigns must run the two real-host functional scripts once in order");
   }
   const ids = new Set(), titles = new Set();
   for (const campaign of manifest.campaigns) {

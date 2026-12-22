@@ -14,10 +14,16 @@ const requiredTargets = [
   "test-prepare",
   "test-unit",
   "test-int",
-  "test-deploy-unit",
-  "test-deploy-int",
+  "test-e2e-system",
+  "test-e2e-ui",
   "test-e2e",
   "test",
+  "test-deploy-unit",
+  "test-deploy-int",
+  "test-deploy-e2e-system",
+  "test-deploy-e2e-ui",
+  "test-deploy-e2e",
+  "test-deploy",
   "test-serial",
   "check",
   "test-sot",
@@ -110,8 +116,15 @@ export function validateDryRunPlans(plans) {
   const prepare = plans.get("test-prepare") ?? "";
   const unit = plans.get("test-unit") ?? "";
   const integration = plans.get("test-int") ?? "";
+  const e2eSystem = plans.get("test-e2e-system") ?? "";
+  const e2eUI = plans.get("test-e2e-ui") ?? "";
+  const e2e = plans.get("test-e2e") ?? "";
   const deployUnit = plans.get("test-deploy-unit") ?? "";
   const deployInt = plans.get("test-deploy-int") ?? "";
+  const deployE2eSystem = plans.get("test-deploy-e2e-system") ?? "";
+  const deployE2eUI = plans.get("test-deploy-e2e-ui") ?? "";
+  const deployE2e = plans.get("test-deploy-e2e") ?? "";
+  const deploy = plans.get("test-deploy") ?? "";
   const serial = plans.get("test-serial") ?? "";
 
   assert.match(prepare, /\bnode scripts\/test-build-contracts\.mjs\b/, "test-prepare must run test-build-contracts.mjs");
@@ -134,17 +147,36 @@ export function validateDryRunPlans(plans) {
   );
   assert.match(
     deployUnit,
-    /^GUL_TEST_DEPLOY=1 bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=15m -count=1 -run '\^TestDeployUnit_' \$\(bash scripts\/go-test-tiers\.sh deploy-unit\)$/m,
+    /^GUL_TEST_DEPLOY=1 (?:bash scripts\/with-test-go\.sh )?bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=15m -count=1 -run '\^TestDeployUnit_' \$\(bash scripts\/go-test-tiers\.sh deploy-unit\)$/m,
     "test-deploy-unit must wrap TestDeployUnit_ go test in bash scripts/run-hermetic-go-test.sh",
   );
   assert.match(
     deployInt,
-    /^GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=25m -count=1 -run '\^TestDeployInt_' \$\(bash scripts\/go-test-tiers\.sh deploy-int\)$/m,
+    /^GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 (?:bash scripts\/with-test-go\.sh )?bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=25m -count=1 -run '\^TestDeployInt_' \$\(bash scripts\/go-test-tiers\.sh deploy-int\)$/m,
     "test-deploy-int must wrap TestDeployInt_ go test in bash scripts/run-hermetic-go-test.sh",
   );
-  for (const stage of ["test-prepare", "test-unit", "test-int", "test-e2e", "test-library-shell", "test-desktop-webview"]) {
+  assert.match(e2eSystem, /go test\b.*\/internal\/desktop\b/, "test-e2e-system must run native desktop go test");
+  assert.match(e2eSystem, /scripts\/verify-cli-smoke\.py/, "test-e2e-system must run verify-cli-smoke.py");
+  assert.match(e2eUI, /\be2e\/run\.py\b/, "test-e2e-ui must run e2e/run.py");
+  assert.match(e2eUI, /verify-library-shell\.py --mode routine/, "test-e2e-ui must run verify-library-shell.py --mode routine");
+  assert.match(e2eUI, /GUL_E2E_BIN_DIR=/, "test-e2e-ui must pass GUL_E2E_BIN_DIR");
+  assert.match(e2e, /\btest-e2e-system\b/, "test-e2e must invoke test-e2e-system");
+  assert.match(e2e, /\btest-e2e-ui\b/, "test-e2e must invoke test-e2e-ui");
+  assert.match(deployE2eSystem, /APP_CHANNEL=candidate/, "test-deploy-e2e-system must package candidate app");
+  assert.match(deployE2eSystem, /verify-cli-smoke\.py\b.*--verify-release/, "test-deploy-e2e-system must run verify-cli-smoke.py --verify-release");
+  assert.match(deployE2eSystem, /TestBranchBWKWebViewLiveHaeryong/, "test-deploy-e2e-system must retain conditional K10 WKWebView check");
+  assert.match(deployE2eUI, /verify-library-shell\.py --mode deploy/, "test-deploy-e2e-ui must run verify-library-shell.py --mode deploy");
+  assert.match(deployE2eUI, /verify-correlation\.py/, "test-deploy-e2e-ui must run verify-correlation.py");
+  assert.match(deployE2e, /\btest-deploy-e2e-system\b/, "test-deploy-e2e must invoke test-deploy-e2e-system");
+  assert.match(deployE2e, /\btest-deploy-e2e-ui\b/, "test-deploy-e2e must invoke test-deploy-e2e-ui");
+  for (const stage of ["test-deploy-unit", "test-deploy-int", "test-deploy-e2e"]) {
+    assert.match(deploy, new RegExp(`\\b${stage}\\b`), `test-deploy must invoke ${stage}`);
+  }
+  for (const stage of ["test-prepare", "test-unit", "test-int", "test-e2e"]) {
     assert.match(serial, new RegExp(`\\b${stage}\\b`), `test-serial must invoke ${stage}`);
   }
+  assert.doesNotMatch(serial, /\btest-library-shell\b/, "test-serial must not re-invoke test-library-shell");
+  assert.doesNotMatch(serial, /\btest-desktop-webview\b/, "test-serial must not re-invoke test-desktop-webview");
   assert.doesNotMatch(prepare, /validate-product-makefile\.mjs/);
   assert.doesNotMatch(unit, /validate-product-makefile\.mjs/);
 }
@@ -172,9 +204,16 @@ function runSelfChecks() {
       "bash scripts/run-hermetic-go-test.sh go test -race -timeout=5m -tags release -skip '^TestDeploy(Unit|Int)_' ./cmd/gul",
     ].join("\n")],
     ["test-int", "bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -skip '^TestDeploy(Unit|Int)_' $(bash scripts/go-test-tiers.sh int)\n"],
-    ["test-deploy-unit", "GUL_TEST_DEPLOY=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $(bash scripts/go-test-tiers.sh deploy-unit)\n"],
-    ["test-deploy-int", "GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $(bash scripts/go-test-tiers.sh deploy-int)\n"],
-    ["test-serial", "test-prepare\ntest-unit\ntest-int\ntest-e2e\ntest-library-shell\ntest-desktop-webview\n"],
+    ["test-e2e-system", "go test -race -timeout=10m -tags gul_test_probe ./internal/desktop\npython3 -B scripts/verify-cli-smoke.py\n"],
+    ["test-e2e-ui", "GUL_E2E_BIN_DIR=\"$bin\" python3 -B e2e/run.py\nGUL_E2E_BIN_DIR=\"$bin\" python3 -B frontend/browser/verify-library-shell.py --mode routine\n"],
+    ["test-e2e", "test-e2e-system\ntest-e2e-ui\n"],
+    ["test-deploy-unit", "GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $(bash scripts/go-test-tiers.sh deploy-unit)\n"],
+    ["test-deploy-int", "GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $(bash scripts/go-test-tiers.sh deploy-int)\n"],
+    ["test-deploy-e2e-system", "make app APP_OUTPUT=/tmp/x APP_CHANNEL=candidate\npython3 -B scripts/verify-cli-smoke.py --verify-release\nTestBranchBWKWebViewLiveHaeryong\n"],
+    ["test-deploy-e2e-ui", "verify-library-shell.py --mode deploy\nverify-correlation.py\n"],
+    ["test-deploy-e2e", "test-deploy-e2e-system\ntest-deploy-e2e-ui\n"],
+    ["test-deploy", "test-deploy-unit\ntest-deploy-int\ntest-deploy-e2e\n"],
+    ["test-serial", "test-prepare\ntest-unit\ntest-int\ntest-e2e\n"],
   ]);
   assert.doesNotThrow(() => validateDryRunPlans(validPlans));
   assert.throws(
@@ -232,6 +271,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const makefile = fs.readFileSync(path.join(root, "Makefile"), "utf8");
   const gaoriYaml = fs.readFileSync(path.join(root, ".gaori", "tester.yaml"), "utf8");
   const {gaoriTargets} = validateBuildContracts(makefile, gaoriYaml);
+  assert.equal(gaoriTargets.length, 14, ".gaori/tester.yaml must define exactly 14 commands");
 
   const uniqueDryRun = [...new Set([...requiredTargets, ...gaoriTargets])];
   const plans = new Map();

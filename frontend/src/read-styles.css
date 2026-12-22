@@ -683,6 +683,7 @@
   .read-specialist-item a { display:grid; gap:4px; padding:8px 10px; border:1px solid var(--read-line); border-radius:8px; text-decoration:none; background:var(--read-bg); color:var(--read-text); overflow-wrap:anywhere; }
   .read-mailbox-item { padding:8px 10px; border:1px solid var(--read-line); border-radius:8px; background:var(--read-bg); font-size:13px; overflow-wrap:anywhere; }
   .read-mailbox-head { font-weight:600; margin-bottom:4px; overflow-wrap:anywhere; }
+  .read-mailbox-head a { display:inline-flex; align-items:center; min-height:44px; min-width:44px; }
   .read-detail { max-width:1200px; margin:auto; min-width:0; }
   .read-detail-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
   .read-detail-center { max-width:760px; width:100%; margin:auto; position:relative; min-width:0; height:calc(100dvh - 128px - var(--read-auth-height,0px) - var(--read-keyboard)); display:flex; flex-direction:column; }

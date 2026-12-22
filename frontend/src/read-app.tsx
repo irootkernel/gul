@@ -1251,7 +1251,7 @@ function SessionView({
     </div>
     {activeTab === "conversation" && <div className="read-filters"><button type="button" aria-pressed={promptsOnly} onClick={togglePromptsOnly}>프롬프트 이력</button></div>}
     {activeTab === "conversation" && <OperatorPanel section="cards" clients={clients} sessionId={id} version={session.dataUpdatedAt} closed={s?.state === SessionState.CLOSED} navigate={navigate} changed={sessionChanged} />}
-    <div id="read-timeline" role="tabpanel" hidden={activeTab !== "conversation"} className="read-timeline" ref={scroll} onScroll={() => {const node = scroll.current; if (node) {nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; readingAnchor.current = captureViewportAnchor(node);}}}>
+    <div id="read-timeline" role="tabpanel" tabIndex={0} hidden={activeTab !== "conversation"} className="read-timeline" ref={scroll} onScroll={() => {const node = scroll.current; if (node) {nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; readingAnchor.current = captureViewportAnchor(node);}}}>
       {activeConversation.hasNextPage && <button type="button" disabled={olderBusy} onClick={() => void older()}>{ko.older}</button>}
       {activeConversation.isPending && <p role="status">{ko.loading}</p>}
       {(activeConversation.isError || updateError || olderError) && <InlineError retry={olderError ? () => void older() : activeConversation.data ? () => refresh() : () => void activeConversation.refetch()} />}

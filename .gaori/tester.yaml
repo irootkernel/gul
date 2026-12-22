@@ -7,19 +7,39 @@ commands:
     timeout_sec: 300
   test-prepare:
     command: ["make", "test-prepare"]
-    tags: [prepare, test]
+    tags: [prepare, static, test]
     parser: generic
-    timeout_sec: 1800
+    timeout_sec: 900
   test-unit:
     command: ["make", "test-unit"]
     tags: [unit, test]
     parser: generic
-    timeout_sec: 1800
+    timeout_sec: 1200
   test-int:
     command: ["make", "test-int"]
     tags: [integration, test]
     parser: generic
     timeout_sec: 1800
+  test-e2e-system:
+    command: ["make", "test-e2e-system"]
+    tags: [e2e, system, desktop, test]
+    parser: generic
+    timeout_sec: 1200
+  test-e2e-ui:
+    command: ["make", "test-e2e-ui"]
+    tags: [e2e, ui, test]
+    parser: generic
+    timeout_sec: 1800
+  test-e2e:
+    command: ["make", "test-e2e"]
+    tags: [e2e, test]
+    parser: generic
+    timeout_sec: 3000
+  test:
+    command: ["make", "test"]
+    tags: [full, routine, test]
+    parser: generic
+    timeout_sec: 7200
   test-deploy-unit:
     command: ["make", "test-deploy-unit"]
     tags: [deploy, unit]
@@ -30,13 +50,23 @@ commands:
     tags: [deploy, integration]
     parser: generic
     timeout_sec: 2400
-  test-e2e:
-    command: ["make", "test-e2e"]
-    tags: [e2e, test]
+  test-deploy-e2e-system:
+    command: ["make", "test-deploy-e2e-system"]
+    tags: [deploy, e2e, system, desktop]
     parser: generic
-    timeout_sec: 1800
-  test:
-    command: ["make", "test"]
-    tags: [full, test]
+    timeout_sec: 2400
+  test-deploy-e2e-ui:
+    command: ["make", "test-deploy-e2e-ui"]
+    tags: [deploy, e2e, ui]
     parser: generic
-    timeout_sec: 3600
+    timeout_sec: 2400
+  test-deploy-e2e:
+    command: ["make", "test-deploy-e2e"]
+    tags: [deploy, e2e]
+    parser: generic
+    timeout_sec: 4800
+  test-deploy:
+    command: ["make", "test-deploy"]
+    tags: [deploy, release, closeout]
+    parser: generic
+    timeout_sec: 8400

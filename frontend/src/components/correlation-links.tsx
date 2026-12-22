@@ -78,6 +78,14 @@ function AnchorDisclosure({
     }
   }
 
+  function onTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (open && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAndReturnFocus();
+    }
+  }
+
   return <>
     <button
       ref={triggerRef}
@@ -88,6 +96,7 @@ function AnchorDisclosure({
       data-correlation-status="anchor"
       data-correlation-anchor={anchorRef}
       onClick={() => setExpanded(!open)}
+      onKeyDown={onTriggerKeyDown}
     >
       {directionTag && <span className="gul-corr-tag">{directionTag}</span>}
       {buttonLabel && <span className="gul-corr-label">{buttonLabel}</span>}

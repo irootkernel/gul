@@ -8,7 +8,7 @@ import {test, expect} from "bun:test";
 import {runInProcessScenario} from "./test-support/dom-harness";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, reconcileHostInputs, resolveSettingsTab, safeConnectionURL, SettingsPanel, settingsError, settingsKey, settingsTabs, workspacesKey, type DefaultDraft} from "./settings";
+import {buildDefaultSettingsPatch, canSaveDefaultSettings, ConnectionGuide, normalizeTheme, reconcileHostInputs, resolveSettingsTab, safeConnectionURL, sessionQueriesEnabled, SettingsPanel, settingsError, settingsKey, settingsTabs, workspacesKey, type DefaultDraft} from "./settings";
 
 test("connection guidance contains only the canonical credential-free HTTPS root", () => {
   for (const url of ["https://user:password@example.ts.net/", "http://example.ts.net/", "https://example.ts.net/?token=secret", "https://example.ts.net/#secret", "https://example.ts.net/private", "not a url"]) {
@@ -407,7 +407,8 @@ test("E34-T3: SettingsPanel resets activeTab back to general when transitioning 
       useSyncExternalStore(_sub, getSnap) { return getSnap(); },
     };
     mock.module("react", () => hooks);
-    globalThis.window = new EventTarget();
+    globalThis.window = Object.assign(new EventTarget(), {matchMedia: () => ({matches: false})});
+    globalThis.navigator = {userAgent: "fixture-desktop", platform: "MacIntel", maxTouchPoints: 0};
     globalThis.document = Object.assign(new EventTarget(), {visibilityState: "visible", getElementById: () => null, hasFocus: () => true});
     globalThis.location = {search: "", pathname: "/settings/tools"};
     const snapshot = create(SettingsSnapshotSchema, {desktop: true, revision: 1n});
@@ -453,6 +454,365 @@ test("E34-T3: SettingsPanel resets activeTab back to general when transitioning 
     draw(undefined);
     assert.equal(tabs.get("settings-tab-general"), true);
     assert.equal(tabs.get("settings-tab-tools"), false);
+  `;
+  return runInProcessScenario(script);
+});
+
+test("sessionQueriesEnabled gates Dolgorae reads and buildDefaultSettingsPatch strips desktop-only fields on remote", () => {
+  expect(sessionQueriesEnabled(undefined)).toBe(false);
+  expect(sessionQueriesEnabled(create(SettingsSnapshotSchema, {health: {code: SettingsHealthCode.UNSPECIFIED}}))).toBe(false);
+  expect(sessionQueriesEnabled(create(SettingsSnapshotSchema, {health: {code: SettingsHealthCode.DISABLED}}))).toBe(false);
+  expect(sessionQueriesEnabled(create(SettingsSnapshotSchema, {health: {code: SettingsHealthCode.READY}}))).toBe(true);
+  expect(sessionQueriesEnabled(create(SettingsSnapshotSchema, {health: {code: SettingsHealthCode.OFFLINE}}))).toBe(true);
+
+  const initial: DefaultDraft = {profile: "codex", model: "gpt-5", effort: "medium", role: "old", policy: "p1", enterToSend: true, theme: "system"};
+  const updated: DefaultDraft = {...initial, role: "new", policy: "p2", theme: "dark"};
+  expect(buildDefaultSettingsPatch(updated, initial, true)).toEqual({role: "new", policy: "p2", theme: "dark"});
+  expect(buildDefaultSettingsPatch(updated, initial, false)).toEqual({theme: "dark"});
+});
+
+test("SettingsPanel handles D50 live mode switches, CAS draft preservation, logout retry, and remote Dolgorae suppression", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import {create} from "@bufbuild/protobuf";
+    import {Code, ConnectError} from "@connectrpc/connect";
+    import {ListToolsResponseSchema, SettingsHealthCode, SettingsSnapshotSchema, ToolRowSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+      useSyncExternalStore(_sub, getSnap) { return getSnap(); },
+    }));
+    globalThis.window = Object.assign(new EventTarget(), {matchMedia: () => ({matches: false})});
+    globalThis.navigator = {userAgent: "fixture-desktop", platform: "MacIntel", maxTouchPoints: 0};
+    globalThis.document = Object.assign(new EventTarget(), {visibilityState: "visible", getElementById: () => null, hasFocus: () => true});
+    globalThis.location = {search: "", pathname: "/settings"};
+    let snapshot = create(SettingsSnapshotSchema, {
+      desktop: true,
+      revision: 1n,
+      restartRequired: false,
+      health: {code: SettingsHealthCode.DISABLED},
+      effectiveHost: {dolgoraeEnabled: false, dolgoraeAutoStart: true},
+      defaults: {theme: "light", enterToSend: true},
+    });
+    const toolsData = create(ListToolsResponseSchema, {
+      desktop: true,
+      revision: 1n,
+      tools: [
+        create(ToolRowSchema, {toolId: "dolgorae", builtIn: true, health: "stopped"}),
+        create(ToolRowSchema, {toolId: "haeryong", health: "compatible", registration: {enabled: true}}),
+      ],
+    });
+    const updates = [];
+    let logoutCalls = 0;
+    let failNextLogout = true;
+    const queryMod = await import("@tanstack/react-query");
+    mock.module("@tanstack/react-query", () => ({...queryMod,
+      useQueryClient: () => ({
+        invalidateQueries: async () => {},
+        setQueryData: (_k, v) => { snapshot = v; },
+      }),
+      useQuery: (opts) => {
+        if (opts.queryKey[0] === "settings") return {isSuccess: true, isPending: false, isError: false, data: snapshot, dataUpdatedAt: Number(snapshot.revision), refetch: async () => ({isSuccess: true, data: snapshot})};
+        if (opts.queryKey[0] === "settings-tools") return {isSuccess: true, isPending: false, isError: false, data: toolsData, refetch: async () => ({isSuccess: true, data: toolsData})};
+        if (opts.queryKey[0] === "workspaces") return {isSuccess: true, isPending: false, isError: false, data: {workspaces: []}, refetch: async () => ({})};
+        if (opts.queryKey[0] === "settings-profiles") return {isSuccess: false, isPending: false, isError: false, data: undefined, refetch: async () => ({})};
+        return {isSuccess: false, isPending: false, isError: false, data: undefined, refetch: async () => ({})};
+      },
+    }));
+    const {SettingsPanel} = await import("./frontend/src/settings");
+    const clients = {
+      settings: {
+        async update(patch) {
+          updates.push(patch);
+          snapshot = create(SettingsSnapshotSchema, {
+            ...snapshot,
+            revision: snapshot.revision + 1n,
+            effectiveHost: {
+              ...snapshot.effectiveHost,
+              dolgoraeEnabled: patch.dolgoraeEnabled ?? snapshot.effectiveHost.dolgoraeEnabled,
+              dolgoraeAutoStart: patch.dolgoraeAutoStart ?? snapshot.effectiveHost.dolgoraeAutoStart,
+            },
+            defaults: {
+              ...snapshot.defaults,
+              theme: patch.theme ?? snapshot.defaults.theme,
+            },
+            health: {
+              code: (patch.dolgoraeEnabled ?? snapshot.effectiveHost.dolgoraeEnabled) ? SettingsHealthCode.READY : SettingsHealthCode.DISABLED,
+            },
+          });
+          return snapshot;
+        },
+        async retryProvider() { return {}; },
+      },
+    };
+    const onSignOut = async () => {
+      logoutCalls++;
+      if (failNextLogout) {
+        failNextLogout = false;
+        throw new ConnectError("transient", Code.Unavailable);
+      }
+    };
+    const nodes = value => Array.isArray(value)
+      ? value.flatMap(nodes)
+      : react.isValidElement(value)
+        ? [value, ...nodes(value.props?.children)]
+        : [];
+    const textOf = value => {
+      if (value == null || typeof value === "boolean") return "";
+      if (typeof value === "string" || typeof value === "number") return String(value);
+      if (Array.isArray(value)) return value.map(textOf).join("");
+      if (react.isValidElement(value)) return textOf(value.props?.children);
+      return "";
+    };
+    function renderTree(node, keyPath) {
+      if (Array.isArray(node)) return node.map((c, i) => renderTree(c, keyPath + "/" + i));
+      if (!react.isValidElement(node)) return node;
+      if (typeof node.type === "function") {
+        const key = keyPath + "/" + node.type.name + ":" + String(node.key ?? "");
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        return renderTree(node.type(node.props), key);
+      }
+      return react.cloneElement(node, {}, renderTree(node.props.children, keyPath + "/" + String(node.type)));
+    }
+    const draw = () => {
+      let tree;
+      for (let pass = 0; pass < 3; pass++) {
+        seen = new Set(); effects = [];
+        tree = renderTree(react.createElement(SettingsPanel, {clients, onSignOut}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+      return nodes(tree);
+    };
+    const switchByLabel = (tree, labelText) => {
+      const lbl = tree.find(n => n.type === "label" && textOf(n).includes(labelText));
+      assert.ok(lbl, "missing switch label: " + labelText);
+      return nodes(lbl).find(n => n.type === "input" && n.props.role === "switch");
+    };
+    const button = (tree, label) => tree.find(n => n.type === "button" && textOf(n).trim() === label);
+    const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+
+    // D50 live mode switches take effect without restart warning.
+    let tree = draw();
+    assert.equal(switchByLabel(tree, "Dolgorae 사용").props.checked, false);
+    assert.equal(switchByLabel(tree, "Dolgorae 자동 시작").props.checked, true);
+    switchByLabel(tree, "Dolgorae 자동 시작").props.onChange({target: {checked: false}});
+    await flush();
+    tree = draw();
+    switchByLabel(tree, "Dolgorae 사용").props.onChange({target: {checked: true}});
+    await flush();
+    tree = draw();
+    assert.equal(snapshot.effectiveHost.dolgoraeEnabled, true);
+    assert.equal(snapshot.effectiveHost.dolgoraeAutoStart, false);
+    assert.equal(tree.some(n => textOf(n).includes("재시작 후 적용")), false);
+
+    // Dirty draft survives concurrent revision bump until explicit discard.
+    const themeSelect = tree.find(n => n.type === "select" && n.props["aria-label"] === "테마");
+    themeSelect.props.onChange({target: {value: "dark"}});
+    snapshot = create(SettingsSnapshotSchema, {...snapshot, revision: snapshot.revision + 1n, defaults: {...snapshot.defaults, theme: "system"}});
+    tree = draw();
+    assert.equal(tree.find(n => n.type === "select" && n.props["aria-label"] === "테마").props.value, "dark");
+    const discard = button(tree, "입력 버리고 최신 설정 불러오기");
+    assert.ok(discard, "expected conflict discard button");
+    discard.props.onClick();
+    tree = draw();
+    assert.equal(tree.find(n => n.type === "select" && n.props["aria-label"] === "테마").props.value, "system");
+
+    // Logout failure keeps panel and allows retry.
+    button(tree, "로그아웃").props.onClick();
+    await flush();
+    tree = draw();
+    assert.equal(logoutCalls, 1);
+    assert.ok(tree.some(n => n.props?.role === "alert"));
+    button(tree, "로그아웃").props.onClick();
+    await flush();
+    assert.equal(logoutCalls, 2);
+
+    // Remote disabled Settings hides Dolgorae desktop switches.
+    snapshot = create(SettingsSnapshotSchema, {
+      desktop: false,
+      revision: snapshot.revision + 1n,
+      health: {code: SettingsHealthCode.DISABLED},
+      effectiveHost: {dolgoraeEnabled: false, dolgoraeAutoStart: false},
+    });
+    tree = draw();
+    assert.equal(tree.some(n => n.type === "input" && n.props.role === "switch"), false);
+  `;
+  return runInProcessScenario(script);
+});
+
+test("NewSessionView keeps new creation disabled while runtime profiles are pending or errored, recovers retained attempt with original key, then creates once ready", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {create} from "@bufbuild/protobuf";
+    import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, SessionMode, SettingsSnapshotSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+    }));
+    const retainedAttempt = {
+      clientAttemptId: "retained-original-key",
+      name: "복구할 기존 요청",
+      workspaceId: "ws-1",
+      mode: SessionMode.CAN_EDIT,
+      status: AttemptStatus.UNKNOWN,
+      substate: AttemptSubstate.NONE,
+      refusalCode: "",
+      refusalAction: "",
+      initialPrompt: "keep prompt",
+      retryAllowed: false,
+      reconcileAllowed: false,
+      discardAllowed: false,
+      closedWithoutAcceptance: false,
+    };
+    let mode = "pending";
+    const recoverCalls = [];
+    const createCalls = [];
+    const settingsSnap = create(SettingsSnapshotSchema, {desktop: true, revision: 1n, resolvedDefaults: {profile: "codex-app"}});
+    mock.module("@tanstack/react-query", () => ({...queries,
+      useQueryClient: () => ({invalidateQueries: async () => {}}),
+      useQuery: (opts) => {
+        const key = opts.queryKey[0];
+        if (key === "settings") return {isSuccess: true, isPending: false, isError: false, isFetching: false, data: settingsSnap, refetch: async () => ({data: settingsSnap})};
+        if (key === "creation-workspaces") {
+          const wsData = {workspaces: [{workspaceId: "ws-1", displayName: "Alpha"}], lastUsedWorkspaceId: "ws-1", openCreations: [retainedAttempt]};
+          return {
+            isSuccess: true, isPending: false, isError: false, isFetching: false,
+            data: wsData,
+            refetch: async () => ({isSuccess: true, isError: false, data: wsData}),
+          };
+        }
+        if (key === "creation-options") {
+          if (mode === "pending") return {isSuccess: false, isPending: true, isError: false, isFetching: true, data: undefined, refetch: async () => ({})};
+          if (mode === "error") return {isSuccess: false, isPending: false, isError: true, isFetching: false, data: undefined, refetch: async () => ({})};
+          return {
+            isSuccess: true, isPending: false, isError: false, isFetching: false,
+            data: {drivers: [{driverId: "codex-app", available: true, cliVersion: "0.172.0", models: []}], roles: []},
+            refetch: async () => ({}),
+          };
+        }
+        if (key === "settings-profiles") {
+          if (mode === "pending") return {isSuccess: false, isPending: true, isError: false, isFetching: true, data: undefined, refetch: async () => ({})};
+          if (mode === "error") return {isSuccess: false, isPending: false, isError: true, isFetching: false, data: undefined, refetch: async () => ({})};
+          return {isSuccess: true, isPending: false, isError: false, isFetching: false, data: {profiles: [{name: "codex-app", runtimeVersion: "0.172.0", models: []}]}, refetch: async () => ({})};
+        }
+        return {isSuccess: false, isPending: false, isError: false, isFetching: false, data: undefined, refetch: async () => ({})};
+      },
+    }));
+    const {NewSessionView} = await import("./frontend/src/read-write");
+    const clients = {
+      sessions: {
+        async listSessions() { return {workspaces: [{workspaceId: "ws-1", displayName: "Alpha"}], openCreations: [retainedAttempt]}; },
+        async getCreationOptions() { return {drivers: [], roles: []}; },
+        async recoverCreation(req) { recoverCalls.push(req); return {creation: retainedAttempt}; },
+        async createSession(req) { createCalls.push(req); return {session: {sessionId: "new-s1"}}; },
+      },
+      settings: {
+        async listProfiles() { return {profiles: []}; },
+      },
+    };
+    const nodes = value => Array.isArray(value)
+      ? value.flatMap(nodes)
+      : react.isValidElement(value)
+        ? [value, ...nodes(value.props?.children)]
+        : [];
+    const textOf = value => {
+      if (value == null || typeof value === "boolean") return "";
+      if (typeof value === "string" || typeof value === "number") return String(value);
+      if (Array.isArray(value)) return value.map(textOf).join("");
+      if (react.isValidElement(value)) return textOf(value.props?.children);
+      return "";
+    };
+    function renderTree(node, keyPath) {
+      if (Array.isArray(node)) return node.map((c, i) => renderTree(c, keyPath + "/" + i));
+      if (!react.isValidElement(node)) return node;
+      if (typeof node.type === "function") {
+        const key = keyPath + "/" + node.type.name + ":" + String(node.key ?? "");
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        return renderTree(node.type(node.props), key);
+      }
+      return react.cloneElement(node, {}, renderTree(node.props.children, keyPath + "/" + String(node.type)));
+    }
+    const draw = () => {
+      let tree;
+      for (let pass = 0; pass < 3; pass++) {
+        seen = new Set(); effects = [];
+        tree = renderTree(react.createElement(NewSessionView, {clients, onCreated() {}}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+      return nodes(tree);
+    };
+    const button = (tree, label) => tree.find(n => n.type === "button" && textOf(n).trim() === label);
+    const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+    // Pending runtime profiles disable new creation but allow original-key recovery.
+    let tree = draw();
+    assert.ok(tree.some(n => textOf(n).includes("복구할 기존 요청")));
+    assert.equal(button(tree, "세션 시작").props.disabled, true);
+    button(tree, "결과 확인").props.onClick();
+    await flush();
+    assert.equal(recoverCalls.length, 1);
+    assert.equal(recoverCalls[0].clientAttemptId, "retained-original-key");
+    assert.equal(recoverCalls[0].action, CreationRecoveryAction.CHECK_STATUS);
+    assert.equal(createCalls.length, 0);
+
+    // Errored runtime profiles still disable new creation and keep recovery working.
+    mode = "error";
+    tree = draw();
+    assert.equal(button(tree, "세션 시작").props.disabled, true);
+    assert.ok(tree.some(n => textOf(n).includes("Dolgorae v2 드라이버·Role 정보를 불러오지 못했습니다.")));
+    button(tree, "결과 확인").props.onClick();
+    await flush();
+    assert.equal(recoverCalls.length, 2);
+    assert.equal(recoverCalls[1].clientAttemptId, "retained-original-key");
+    assert.equal(createCalls.length, 0);
+
+    // Once runtime profiles load, new creation enables and sends once.
+    mode = "ready";
+    tree = draw();
+    assert.equal(button(tree, "세션 시작").props.disabled, false);
+    const form = tree.find(n => n.type === "form");
+    form.props.onSubmit({preventDefault() {}});
+    await flush();
+    assert.equal(createCalls.length, 1);
   `;
   return runInProcessScenario(script);
 });

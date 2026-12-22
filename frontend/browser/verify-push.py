@@ -10,10 +10,13 @@ import json
 import os
 import pathlib
 import subprocess
-import tempfile
+import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+if str(ROOT / "frontend/browser") not in sys.path:
+    sys.path.insert(0, str(ROOT / "frontend/browser"))
+from harness_artifacts import failure_artifacts
 spec = importlib.util.spec_from_file_location("v2_ui", pathlib.Path(__file__).with_name("verify-v2-acceptance.py"))
 v2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v2)
@@ -79,7 +82,7 @@ def wait_control(process, action, predicate):
         time.sleep(0.1)
     raise AssertionError("fixture condition did not settle: "+action+" "+json.dumps(result,ensure_ascii=False))
 
-def campaign(binary, work, width, height):
+def campaign(binary, work, width, height, artifacts=None):
     private = work / str(width)
     private.mkdir(mode=0o700)
     port = v2.free_port()
@@ -105,7 +108,13 @@ def campaign(binary, work, width, height):
             try:
                 return v2.unpack(v2.cli(config,session,"run-code","async page => {page.setDefaultTimeout(15000);"+code+"}"))
             except Exception:
-                print(v2.cli(config,session,"run-code","async page => {return {url:page.url(),body:await page.locator('body').innerText()};}"),flush=True)
+                try:
+                    diag = v2.cli(config,session,"run-code","async page => {return {url:page.url(),body:await page.locator('body').innerText()};}")
+                    if artifacts is not None:
+                        artifacts.record_dom(diag)
+                    print(diag,flush=True)
+                except Exception:
+                    pass
                 raise
         nav_js = (
             "const openNav=async name=>{"
@@ -260,12 +269,11 @@ def campaign(binary, work, width, height):
             raise AssertionError("fixture cleanup failed: "+process.stderr.read())
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="gul-push-ui-",dir="/tmp") as temporary:
-        work = pathlib.Path(temporary).resolve()
-        binary = work/"v2-acceptance"
-        subprocess.run(["go","build","-o",str(binary),"./test/acceptance/v2"],cwd=ROOT,check=True,timeout=180,capture_output=True)
+    with failure_artifacts("verify-push", prefix="gul-push-ui-") as artifacts:
+        work = artifacts.dir
+        binary = v2.resolve_binary("v2-acceptance", "./test/acceptance/v2", work)
         for size in [(390,844),(1440,900)]:
-            print(json.dumps(campaign(binary,work,*size),ensure_ascii=False),flush=True)
+            print(json.dumps(campaign(binary,work,*size,artifacts=artifacts),ensure_ascii=False),flush=True)
 
 if __name__ == "__main__":
     main()

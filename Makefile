@@ -1,4 +1,4 @@
-.PHONY: app check toolchain-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-deploy-unit test-deploy-int test-e2e test test-serial test-ui test-library-shell test-desktop-webview test-sot
+.PHONY: app check toolchain-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e-system test-e2e-ui test-e2e test test-deploy-unit test-deploy-int test-deploy-e2e-system test-deploy-e2e-ui test-deploy-e2e test-deploy test-serial test-ui test-library-shell test-desktop-webview test-sot
 
 app:
 	@bash scripts/package-app.sh "$(APP_OUTPUT)" "$(APP_CHANNEL)"
@@ -71,23 +71,45 @@ test-int:
 	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh int)
 
 test-deploy-unit:
-	@./scripts/toolchain-check.sh --backup-only
-	@./scripts/toolchain-check.sh --go-only
-	@./scripts/test-toolchain-check.sh --mode deploy
+	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh --backup-only
+	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh --go-only
+	@bash scripts/with-test-go.sh ./scripts/test-toolchain-check.sh --mode deploy
 	@python3 scripts/test-backup-gul.py --mode deploy
-	@GUL_TEST_DEPLOY=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $$(bash scripts/go-test-tiers.sh deploy-unit)
+	@GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $$(bash scripts/go-test-tiers.sh deploy-unit)
 
 test-deploy-int:
-	@./scripts/toolchain-check.sh --go-only
-	@GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $$(bash scripts/go-test-tiers.sh deploy-int)
+	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh --go-only
+	@GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $$(bash scripts/go-test-tiers.sh deploy-int)
+
+test-e2e-system:
+	@GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -timeout=10m -tags gul_test_probe -count=1 -skip '^(TestBranchBWKWebViewLiveHaeryong|TestInit02NativeWailsK2)$$' ./internal/desktop
+	@bash scripts/with-test-go.sh python3 -B scripts/verify-cli-smoke.py
+
+test-e2e-ui:
+	@bash scripts/with-test-go.sh bash -c 'set -euo pipefail; test -f internal/delivery/web/dist/bundle-manifest.json || { echo "missing checked frontend bundle; run make generate-frontend" >&2; exit 1; }; bin=$$(mktemp -d /tmp/gul-e2e-bin.XXXXXX); trap "rm -rf \"$$bin\"" EXIT; go build -o "$$bin/v2-acceptance" ./test/acceptance/v2; go build -o "$$bin/fixture-host" ./test/acceptance/library/cmd/fixture-host; GUL_E2E_BIN_DIR="$$bin" python3 -B e2e/run.py; GUL_E2E_BIN_DIR="$$bin" python3 -B frontend/browser/verify-library-shell.py --mode routine'
 
 test-e2e:
-	@./scripts/toolchain-check.sh --go-only
-	@$(MAKE) --no-print-directory frontend-check
-	@python3 -B e2e/run.py
+	@$(MAKE) --no-print-directory test-e2e-system
+	@$(MAKE) --no-print-directory test-e2e-ui
+
+test-deploy-e2e-system:
+	@bash scripts/with-test-go.sh bash -c 'set -euo pipefail; tmp=$$(mktemp -d /tmp/gul-deploy-sys.XXXXXX); trap "rm -rf \"$$tmp\"" EXIT; make --no-print-directory app APP_OUTPUT="$$tmp/app" APP_CHANNEL=candidate; python3 -B scripts/verify-cli-smoke.py --binary "$$tmp/app/Gul Candidate.app/Contents/MacOS/gul" --manifest "$$tmp/app/package-manifest.json" --verify-release'
+	@if [ -f "../.producer-packets/k10-haeryong-epic018/haeryong" ]; then GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -timeout=15m -tags gul_test_probe -count=1 -run '^TestBranchBWKWebViewLiveHaeryong$$' ./internal/desktop; else echo "SKIP TestBranchBWKWebViewLiveHaeryong (../.producer-packets/k10-haeryong-epic018/haeryong not present)"; fi
+
+test-deploy-e2e-ui:
+	@bash scripts/with-test-go.sh bash -c 'set -euo pipefail; test -f internal/delivery/web/dist/bundle-manifest.json || { echo "missing checked frontend bundle; run make generate-frontend" >&2; exit 1; }; bin=$$(mktemp -d /tmp/gul-deploy-e2e-bin.XXXXXX); trap "rm -rf \"$$bin\"" EXIT; go build -o "$$bin/fixture-host" ./test/acceptance/library/cmd/fixture-host; GUL_E2E_BIN_DIR="$$bin" python3 -B frontend/browser/verify-library-shell.py --mode deploy; python3 -B frontend/browser/verify-correlation.py'
+
+test-deploy-e2e:
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-deploy-e2e-system
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-deploy-e2e-ui
+
+test-deploy:
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-deploy-unit
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-deploy-int
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-deploy-e2e
 
 test-ui:
-	@$(MAKE) --no-print-directory test-e2e
+	@$(MAKE) --no-print-directory test-e2e-ui
 
 test:
 	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-serial
@@ -99,8 +121,6 @@ test-serial:
 	@$(MAKE) --no-print-directory test-unit
 	@$(MAKE) --no-print-directory test-int
 	@$(MAKE) --no-print-directory test-e2e
-	@$(MAKE) --no-print-directory test-library-shell
-	@$(MAKE) --no-print-directory test-desktop-webview
 
 
 test-sot:
@@ -108,8 +128,7 @@ test-sot:
 	@bun scripts/test-sot.mjs
 
 test-library-shell:
-	@bash scripts/with-test-go.sh python3 -B frontend/browser/verify-library-shell.py
+	@bash scripts/with-test-go.sh python3 -B frontend/browser/verify-library-shell.py --mode all
 
 test-desktop-webview:
-	@GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -timeout=10m -tags gul_test_probe -count=1 -skip '^(TestBranchBWKWebViewLiveHaeryong|TestInit02NativeWailsK2)$$' ./internal/desktop
-	@if [ -f "../.producer-packets/k10-haeryong-epic018/haeryong" ]; then GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -tags gul_test_probe -count=1 -run '^TestBranchBWKWebViewLiveHaeryong$$' ./internal/desktop; else echo "SKIP TestBranchBWKWebViewLiveHaeryong (../.producer-packets/k10-haeryong-epic018/haeryong not present)"; fi
+	@$(MAKE) --no-print-directory test-e2e-system

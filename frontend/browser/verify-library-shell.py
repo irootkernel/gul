@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the checked Library shell against Gul and two real fixture origins."""
+import argparse
 import base64
 import http.client
 import json
@@ -11,12 +12,14 @@ import signal
 import ssl
 import subprocess
 import sys
-import tempfile
 import time
 from urllib.parse import urlencode, urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
+if str(ROOT / "frontend/browser") not in sys.path:
+    sys.path.insert(0, str(ROOT / "frontend/browser"))
+from harness_artifacts import failure_artifacts
 helpers = runpy.run_path(str(ROOT / "frontend/browser/verify-v2-acceptance.py"))
 DOCUMENT = "10000000-0000-0000-0000-000000000001"
 VERSION = "10000000-0000-0000-0000-000000000002"
@@ -60,7 +63,22 @@ def desktop_grant(root, port, info, workspace="", register=False):
         conn.close()
 
 
-def campaign(root, process, info, port):
+def resolve_fixture_host(root: pathlib.Path) -> pathlib.Path:
+    """Reuse pre-built fixture-host binary from GUL_E2E_BIN_DIR when available."""
+    bin_dir = os.environ.get("GUL_E2E_BIN_DIR", "").strip()
+    if bin_dir:
+        candidate = pathlib.Path(bin_dir) / "fixture-host"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    binary = root / "fixture-host"
+    subprocess.run(["bash", "scripts/with-test-go.sh", "go", "build", "-o", str(binary),
+                    "./test/acceptance/library/cmd/fixture-host"], cwd=ROOT, check=True)
+    return binary
+
+
+def campaign(root, process, info, port, mode="all"):
+    run_routine = mode in ("routine", "all")
+    run_deploy = mode in ("deploy", "all")
     pins = ",".join(helpers["certificate_spki_pin"](p) for p in [port] + info["render_ports"])
     config = root / "playwright.json"
     session = f"gl{port}"
@@ -319,7 +337,10 @@ def campaign(root, process, info, port):
         """, {"origin": info["origin"], "desktop": info["desktop"], "password": info["password"]})
         scoped_view = VIEW + "&workspace=" + workspace
         base = "/cockpit/library/w/" + workspace
-        run("""
+        grant = desktop_grant(root, port, info, workspace)
+        private_values.add(grant)
+        if run_routine:
+            run("""
             await page.goto(input.origin + input.base);
             await page.getByRole('heading', {name:'라이브러리', exact:true}).waitFor();
             await page.goto(input.origin + input.base + '/projects');
@@ -345,10 +366,8 @@ def campaign(root, process, info, port):
             return true;
         """, {"origin": info["origin"], "base": base, "reader": READER,
               "path": scoped_view.replace("&page=index.html", ""), "library": info["library"]})
-        assert control()["Opens"] == 0, "desktop console pre-opened the renderer"
-        grant = desktop_grant(root, port, info, workspace)
-        private_values.add(grant)
-        run("""
+            assert control()["Opens"] == 0, "desktop console pre-opened the renderer"
+            run("""
             const context = page.context();
             await context.route(input.origin + '/cockpit/library/**', async route => {
               let headers;
@@ -380,10 +399,10 @@ def campaign(root, process, info, port):
             })) throw Error('unexpected initial loopback storage');
             return true;
         """, {"origin": info["library"], "grant": grant, "cold": scoped_view.replace(VERSION, MAPPED)})
-        assert control()["Opens"] == 0, "cold local version changed a producer reservation"
-        original_session = open_ready(info["library"] + scoped_view)
-        scroll_before = control()["ScrollWrites"]
-        run("""
+            assert control()["Opens"] == 0, "cold local version changed a producer reservation"
+            original_session = open_ready(info["library"] + scoped_view)
+            scroll_before = control()["ScrollWrites"]
+            run("""
             const body = frame().locator('body');
             await body.evaluate(() => new Promise(resolve => {
               const done = () => window.fixture.messages.some(m=>m.type==='reader.position.request');
@@ -401,9 +420,9 @@ def campaign(root, process, info, port):
             if ((await saved.json()).value.position.scroll_y !== 320) throw Error('scroll correlation or retry mismatch');
             return true;
         """)
-        assert control()["ScrollWrites"] == scroll_before + 1, "initial scroll or lost receipt repeated the CAS"
-        verify_frame_boundary(grant)
-        run("""
+            assert control()["ScrollWrites"] == scroll_before + 1, "initial scroll or lost receipt repeated the CAS"
+            verify_frame_boundary(grant)
+            run("""
             await page.bringToFront();
             await frame().locator('#context').click();
             await page.getByRole('button',{name:'선택 영역으로 이동'}).waitFor();
@@ -419,9 +438,9 @@ def campaign(root, process, info, port):
             }));
             return true;
         """)
-        assert control()["Proofs"] >= 2, "desktop viewer skipped context freshness checks"
-        previous = control()["Closes"]
-        run("""
+            assert control()["Proofs"] >= 2, "desktop viewer skipped context freshness checks"
+            previous = control()["Closes"]
+            run("""
             const template = await frame().locator('body').evaluate(() =>
               window.fixture.messages.find(row => row.type==='reader.logical_route')?.payload.template);
             const logicalPrefix = input.library + '/cockpit/library/route/w/' + input.workspace + '/';
@@ -485,8 +504,8 @@ def campaign(root, process, info, port):
             return true;
         """, {"workspace": workspace, "grant": grant, "origin": info["origin"], "library": info["library"], "base": base,
               "session": original_session})
-        closed(previous, count=2)
-        verify_local_save_denial()
+            closed(previous, count=2)
+            verify_local_save_denial()
 
         previous_opens = control()["Opens"]
         run("""
@@ -496,11 +515,13 @@ def campaign(root, process, info, port):
             await page.getByRole('button', {name:'Gul에 로그인', exact:true}).waitFor({state:'hidden'});
             return true;
         """, {"origin": info["tailnet"], "password": info["password"]})
-        console_campaign(run, control, info)
-        tailnet_headers = verify_tailnet_admission()
-        assert control()["Opens"] > previous_opens, "Tailnet native readers did not auto-open render sessions"
-        previous_opens = control()["Opens"]
-        run("""
+        if run_deploy:
+            extended_console_campaign(run, control, info)
+            tailnet_headers = verify_tailnet_admission()
+            assert control()["Opens"] > previous_opens, "Tailnet native readers did not auto-open render sessions"
+        if run_routine:
+            previous_opens = control()["Opens"]
+            run("""
             const opened = page.waitForResponse(r => r.url().endsWith('/gul.v2.Library/Open') && r.status() === 201);
             const response = await page.goto(input.tailnet + input.mapped + '&workspace=');
             const csp = response.headers()['content-security-policy'];
@@ -513,8 +534,8 @@ def campaign(root, process, info, port):
             await page.waitForURL(input.tailnet + '/cockpit/library');
             return true;
         """, {"tailnet": info["tailnet"], "mapped": VIEW.replace(VERSION, MAPPED)})
-        assert control()["Opens"] == previous_opens + 1, "mapped remote first Open did not dispatch exactly once"
-        run("""
+            assert control()["Opens"] == previous_opens + 1, "mapped remote first Open did not dispatch exactly once"
+            run("""
             const warmed = await page.goto(input.library + input.mapped);
             if (!warmed.headers()['content-security-policy'].includes("frame-src 'self'")) throw Error('wrong local Branch B CSP');
             await ready();
@@ -525,7 +546,7 @@ def campaign(root, process, info, port):
             return true;
         """, {"library": info["library"], "mapped": scoped_view.replace(VERSION,MAPPED),
               "destination": info["origin"]+base})
-        run("""
+            run("""
             const opened = page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/Open') && r.status()===201);
             await page.goto(input.view);
             const openedJson = await (await opened).json();
@@ -534,18 +555,16 @@ def campaign(root, process, info, port):
             await page.getByRole('link',{name:'Library',exact:true}).click();
             return true;
         """, {"view": info["tailnet"]+VIEW.replace("index.html", "card.svg")+"&workspace="})
-        run("""
+            run("""
             const response = await page.goto(input.origin + input.view + '&workspace=');
             const csp = response.headers()['content-security-policy'];
             if (!csp.includes("frame-src 'self'") || csp.includes('http://127.0.0.1')) throw Error('wrong Tailnet Branch B CSP: ' + csp);
             await ready();
             return true;
         """, {"origin": info["tailnet"], "view": VIEW})
-        old = control()["Opens"]
-        verify_frame_boundary(grant, tailnet=True)
-        proofs = control()["Proofs"]
-
-        run("""
+            verify_frame_boundary(grant, tailnet=True)
+            proofs_r = control()["Proofs"]
+            run("""
             await frame().locator('#context').click();
             await frame().locator("body").evaluate(() => new Promise((resolve, reject) => {
               const deadline = performance.now() + 3000;
@@ -556,6 +575,16 @@ def campaign(root, process, info, port):
               };
               check();
             }));
+            return true;
+        """)
+            assert control()["Proofs"] == proofs_r, "remote context reached producer"
+            draft_campaign(run, control, info)
+        if not run_deploy:
+            return
+        open_ready(info["tailnet"] + VIEW + "&workspace=")
+        old = control()["Opens"]
+        proofs = control()["Proofs"]
+        run("""
             await frame().locator('#page').click();
             await frame().getByRole('heading', {name:'Artifact second.html'}).waitFor();
             await page.waitForURL(u => u.searchParams.get('page_query') === 'chapter=2' && u.searchParams.get('page_fragment') === 'section');
@@ -1030,7 +1059,7 @@ def install_library_audit(run, info, private_values):
     """, {"origins": [info["origin"], info["tailnet"], info["library"]], "term": term})
 
 
-def console_campaign(run, control, info):
+def extended_console_campaign(run, control, info):
     term = CONSOLE_TERM
     control("console-lose-note")
     run(r"""
@@ -1246,6 +1275,9 @@ def console_campaign(run, control, info):
         if (!(await job.textContent()).includes('실행 중')) throw Error('failed cancel changed running job state');
         return true;
     """)
+
+
+def draft_campaign(run, control, info):
     run("""
         await page.goto(input.origin + '/cockpit/library?status=unpublished');
         await page.getByTestId('library-draft').first().waitFor();
@@ -1329,17 +1361,19 @@ def console_campaign(run, control, info):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="gul-e21-shell-", dir="/tmp") as directory:
-        root = pathlib.Path(directory).resolve()
-        binary = root / "fixture-host"
-        subprocess.run(["bash", "scripts/with-test-go.sh", "go", "build", "-o", str(binary),
-                        "./test/acceptance/library/cmd/fixture-host"], cwd=ROOT, check=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("routine", "deploy", "all"), default="all",
+                        help="disjoint Library E2E slice: routine, deploy, or all")
+    args = parser.parse_args()
+    with failure_artifacts(f"verify-library-shell-{args.mode}", prefix="gul-e21-shell-") as artifacts:
+        root = artifacts.dir
+        binary = resolve_fixture_host(root)
         port = helpers["free_port"]()
         with subprocess.Popen([str(binary), "--root", str(root), "--port", str(port)], cwd=root,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                               env={**os.environ, "TMPDIR": str(root)}, start_new_session=True) as process:
             try:
-                campaign(root, process, helpers["receive"](process), port)
+                campaign(root, process, helpers["receive"](process), port, mode=args.mode)
             finally:
                 if process.poll() is None:
                     process.stdin.write("stop\n")
@@ -1354,7 +1388,7 @@ def main():
                             os.killpg(process.pid, signal.SIGKILL)
                             process.wait(timeout=3)
             assert process.returncode == 0, "fixture host exited unsuccessfully"
-        print("Gul Library shell fixture passed", flush=True)
+        print(f"Gul Library shell fixture passed (mode={args.mode})", flush=True)
 
 
 if __name__ == "__main__":

@@ -10,10 +10,25 @@ import socket
 import ssl
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+if str(ROOT / "frontend/browser") not in sys.path:
+    sys.path.insert(0, str(ROOT / "frontend/browser"))
+from harness_artifacts import failure_artifacts
+
+
+def resolve_binary(name: str, go_package: str, fallback_dir: pathlib.Path) -> pathlib.Path:
+    """Reuse pre-built fixture binary from GUL_E2E_BIN_DIR when available."""
+    bin_dir = os.environ.get("GUL_E2E_BIN_DIR", "").strip()
+    if bin_dir:
+        candidate = pathlib.Path(bin_dir) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    target = fallback_dir / name
+    subprocess.run(["go", "build", "-o", str(target), go_package],
+                   cwd=ROOT, check=True, timeout=180, capture_output=True)
+    return target
 
 
 def free_port():
@@ -138,6 +153,15 @@ return common;
 """
 
 
+def common_js(allow_path_pattern=None):
+    if not allow_path_pattern:
+        return COMMON
+    return COMMON.replace(
+        "absolute:/\\/(?:private|Volumes|Users|tmp)\\//.test(document.body.innerText),",
+        f"absolute:/\\/(?:private|Volumes|Users|tmp)\\//.test(document.body.innerText.replace({allow_path_pattern},'')),",
+    )
+
+
 def prepare_review_workspace(root):
     root.mkdir(mode=0o700)
     template = root.parent / "git-template"
@@ -164,7 +188,141 @@ def prepare_review_workspace(root):
     (root / "review.txt").write_text("unchanged line\nworking review line\n")
 
 
-def campaign(binary, work, width, height, engine="chromium"):
+def s1_campaign(binary, work, artifacts=None):
+    """Real-host S1: first-run setup, Settings save/reload persistence, desktop + 390x844 0px overflow."""
+    private = work / "s1-setup"
+    private.mkdir(mode=0o700)
+    prepare_review_workspace(private / "workspace")
+    port = free_port()
+    process = subprocess.Popen(
+        [str(binary), "--uninitialized", str(private / "data"), str(private / "workspace"), str(private / "provider-home"), str(port)],
+        cwd=ROOT,
+        env={**os.environ, "GUL_RUN_V2_ACCEPTANCE": "1"},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    config = private / "playwright.json"
+    session = f"gv2s1{port}"
+    opened = False
+    checks = []
+    try:
+        origin = receive(process)["origin"]
+        pin = certificate_spki_pin(port)
+        creds = control(process, "attach")
+        config.write_text(json.dumps({
+            "browser": {
+                "browserName": "chromium",
+                "isolated": False,
+                "userDataDir": str(private / "browser"),
+                "launchOptions": {
+                    "channel": "chrome",
+                    "headless": os.environ.get("GUL_TEST_HEADED") != "1",
+                    "args": [f"--ignore-certificate-errors-spki-list={pin}"],
+                },
+            }
+        }))
+        cli(config, session, "open", origin)
+        opened = True
+        cli(config, session, "resize", "1440", "900")
+        cli(config, session, "snapshot")
+
+        def run(code):
+            try:
+                return unpack(cli(config, session, "run-code", "async page => {page.setDefaultTimeout(15000);" + code + "}"))
+            except Exception:
+                try:
+                    diag = cli(config, session, "run-code", "async page => {return {url:page.url(),body:await page.locator('body').innerText()};}")
+                    if artifacts is not None:
+                        artifacts.record_dom(diag)
+                    print(diag, flush=True)
+                except Exception:
+                    pass
+                raise
+
+        password = "isolated s1 setup password 2026"
+        run(
+            "page.__v2ExternalRequests=[];"
+            "page.on('request',r=>{if(!r.url().startsWith(" + json.dumps(origin + "/") + "))page.__v2ExternalRequests.push(r.url())});"
+            "await page.context().addInitScript({path:" + json.dumps(str(ROOT / "node_modules/axe-core/axe.min.js")) + "});"
+            "await page.addInitScript(({origin,setupCredential,desktopCredential})=>{"
+            "window.__v2Violations=[];document.addEventListener('securitypolicyviolation',e=>window.__v2Violations.push(e.violatedDirective));"
+            "if(location.origin===origin){Object.defineProperty(window,'__GUL_NATIVE_BOOTSTRAP__',{value:{setupCredential,desktopCredential},configurable:true});}"
+            "},{origin:" + json.dumps(origin) + ",setupCredential:" + json.dumps(creds["setupCredential"]) + ",desktopCredential:" + json.dumps(creds["desktopCredential"]) + "});"
+            "await page.reload();"
+            "await page.getByLabel('비밀번호',{exact:true}).fill(" + json.dumps(password) + ");"
+            "await page.getByRole('button',{name:'비밀번호 설정',exact:true}).click();"
+            "await page.getByRole('heading',{name:'Gul에 로그인',exact:true}).waitFor();"
+            "await page.getByLabel('비밀번호',{exact:true}).fill(" + json.dumps(password) + ");"
+            "await page.getByRole('button',{name:'Gul에 로그인',exact:true}).click();"
+            "await page.getByRole('heading',{name:'Gul 초기 설정',exact:true}).waitFor();"
+            "const finish=page.getByRole('button',{name:'초기 설정 마치기',exact:true});"
+            "if(!await finish.isDisabled())throw Error('incomplete S1 setup enabled finish');"
+            "await page.getByRole('tab',{name:/^워크스페이스/}).click();"
+            "await page.getByRole('button',{name:'Workspace 추가',exact:true}).click();"
+            "await page.getByRole('button',{name:'이 폴더를 Workspace로 추가',exact:true}).click();"
+            "await page.getByText('Workspace를 추가했습니다.',{exact:true}).waitFor();"
+            "if(await finish.isDisabled())throw Error('registered workspace did not enable S1 finish');"
+            "await finish.click();"
+            "await page.getByRole('heading',{name:'받은함',exact:true}).waitFor();"
+            "return true;"
+        )
+        checks.append({"scenario": "S1-first-run-setup"})
+
+        open_nav_js = (
+            "const openNav=async name=>{"
+            "await page.locator('.gul-app').waitFor({state:'visible'});"
+            "const direct=page.getByRole('link',{name,exact:true}).first();"
+            "const more=page.getByRole('button',{name:'더보기',exact:true});"
+            "await Promise.any([direct.waitFor({state:'visible'}),more.waitFor({state:'visible'})]);"
+            "if(await direct.isVisible().catch(()=>false)){await direct.click();return 1;}"
+            "await more.click();"
+            "const sheet=page.getByRole('dialog',{name:'전체 도구 및 메뉴',exact:true});"
+            "await sheet.waitFor();"
+            "await sheet.getByRole('link',{name,exact:true}).click();"
+            "return 2;"
+            "};"
+        )
+        run(
+            open_nav_js +
+            "await openNav('설정');"
+            "const theme=page.getByRole('combobox',{name:'테마',exact:true});"
+            "await theme.selectOption('dark');"
+            "const saved=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SettingsService/Update')&&r.status()===200);"
+            "await page.getByRole('button',{name:'기본 설정 저장',exact:true}).click();"
+            "await saved;"
+            "await page.reload();"
+            "await page.getByRole('combobox',{name:'테마',exact:true}).waitFor();"
+            "if(await page.getByRole('combobox',{name:'테마',exact:true}).inputValue()!=='dark')throw Error('S1 theme did not persist across reload');"
+            "return true;"
+        )
+        for width, height in [(1440, 900), (390, 844)]:
+            cli(config, session, "resize", str(width), str(height))
+            diff = run("return await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);")
+            if diff > 0:
+                raise AssertionError(f"S1 horizontal overflow ({diff}px) at {width}x{height}")
+            # Desktop Settings (local_ingress=true) intentionally shows the local Dolgorae socket path.
+            checks.append({"scenario": f"S1-settings-persistence-{width}x{height}", "common": run(common_js("/^Dolgorae v2 소켓: \\/tmp\\/gulacc-\\d+\\/dolgorae\\.sock$/gm"))})
+        return {"scenario": "S1", "checks": checks}
+    finally:
+        close_error = None
+        if opened:
+            try:
+                cli(config, session, "close")
+            except Exception as err:
+                close_error = err
+        if process.poll() is None:
+            process.stdin.write(json.dumps({"Action": "stop"}) + "\n")
+            process.stdin.flush()
+        process.wait(timeout=20)
+        if process.returncode:
+            raise AssertionError("s1 fixture cleanup failed: " + process.stderr.read())
+        if close_error is not None and sys.exc_info()[0] is None:
+            raise close_error
+
+
+def campaign(binary, work, width, height, engine="chromium", artifacts=None):
     private = work / f"{engine}-{width}"
     private.mkdir(mode=0o700)
     prepare_review_workspace(private / "workspace")
@@ -207,7 +365,13 @@ def campaign(binary, work, width, height, engine="chromium"):
             try:
                 return unpack(cli(config, session, "run-code", "async page => {page.setDefaultTimeout(15000);" + code + "}"))
             except Exception:
-                print(cli(config, session, "run-code", "async page => {return {url:page.url(),body:await page.locator('body').innerText()};}"), flush=True)
+                try:
+                    diag = cli(config, session, "run-code", "async page => {return {url:page.url(),body:await page.locator('body').innerText()};}")
+                    if artifacts is not None:
+                        artifacts.record_dom(diag)
+                    print(diag, flush=True)
+                except Exception:
+                    pass
                 raise
 
         # Login & verify Tab 1 Cockpit Inbox (drivers + empty approval queue)
@@ -327,16 +491,47 @@ def campaign(binary, work, width, height, engine="chromium"):
         )
         checks.append({"scenario": "S6-workspaces-diff-and-files", "common": run(COMMON)})
 
-        # S7/S9: Spawn child specialist -> Tab 2 Session Tree & close flow
+        # S7/S9: Spawn child specialist -> Tab 2 Session Tree, rename focus, confirm sheet Escape/focus, and close flow
         control(process, "spawn-child", Run=run_id)
         run(
             open_nav_js +
             "await openNav('세션 트리');"
             "await page.getByRole('heading',{name:'세션 트리',exact:true}).waitFor();"
             "await page.getByText('하위 1',{exact:true}).waitFor();"
+            "await page.locator('a[href^=\"/s/\"]').first().click();"
+            "await page.locator('summary').filter({hasText:'세션 관리'}).waitFor();"
+            "await page.locator('summary').filter({hasText:'세션 관리'}).click();"
+            "const renameBtn=page.getByRole('button',{name:'이름 변경',exact:true});"
+            "await renameBtn.waitFor();"
+            "await renameBtn.click();"
+            "const renameBox=page.getByRole('textbox',{name:'세션 이름',exact:true});"
+            "await renameBox.waitFor();"
+            "if(!await renameBox.evaluate(el=>el===document.activeElement))throw Error('Rename did not focus input');"
+            "await renameBox.press('Escape');"
+            "if(!await renameBtn.evaluate(el=>el===document.activeElement))throw Error('Rename Escape did not restore focus');"
+            "const closeSwitch=page.getByRole('switch',{name:'작업을 중단하고 세션 닫기',exact:true});"
+            "const closeBtn=page.getByRole('button',{name:'세션 닫기',exact:true});"
+            "const useSwitch=await closeSwitch.isVisible().catch(()=>false);"
+            "const trigger=useSwitch?closeSwitch:closeBtn;"
+            "await trigger.waitFor();"
+            "await trigger.focus();"
+            "if(useSwitch)await page.keyboard.press('Space');else await trigger.click();"
+            "const dialog=page.getByRole('dialog');"
+            "await dialog.waitFor();"
+            "if(!await dialog.evaluate(el=>el.contains(document.activeElement)))throw Error('Close dialog did not receive focus');"
+            "await page.keyboard.press('Escape');"
+            "await dialog.waitFor({state:'hidden'});"
+            "if(!await trigger.evaluate(el=>el===document.activeElement))throw Error('Close dialog Escape did not restore focus');"
+            "await trigger.click();"
+            "await dialog.waitFor();"
+            "const consent=dialog.getByRole('checkbox');"
+            "if(await consent.count()>0)await consent.check();"
+            "const closeResp=page.waitForResponse(r=>r.url().endsWith('/gul.v2.OperatorService/Close')&&r.status()===200);"
+            "await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).click();"
+            "await closeResp;"
             "return true;"
         )
-        checks.append({"scenario": "S7-S9-session-tree", "common": run(COMMON)})
+        checks.append({"scenario": "S7-S9-session-tree-and-close", "common": run(COMMON)})
 
         # S8/S10: Tab 3 Role Explorer & Workspace Role Authoring -> Prefill launch
         run(
@@ -369,14 +564,14 @@ def campaign(binary, work, width, height, engine="chromium"):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="gul-v2-ui-", dir="/tmp") as temporary:
-        work = pathlib.Path(temporary).resolve()
-        binary = work / "v2-acceptance"
-        subprocess.run(["go", "build", "-o", str(binary), "./test/acceptance/v2"],
-                       cwd=ROOT, check=True, timeout=180, capture_output=True)
+    with failure_artifacts("verify-v2-acceptance", prefix="gul-v2-ui-") as artifacts:
+        work = artifacts.dir
+        binary = resolve_binary("v2-acceptance", "./test/acceptance/v2", work)
+        print("START chromium S1", file=sys.stderr, flush=True)
+        print(json.dumps(s1_campaign(binary, work, artifacts=artifacts), ensure_ascii=False), flush=True)
         for width, height in [(390, 844), (1440, 900)]:
             print(f"START chromium {width}x{height}", file=sys.stderr, flush=True)
-            result = campaign(binary, work, width, height)
+            result = campaign(binary, work, width, height, artifacts=artifacts)
             print(json.dumps(result, ensure_ascii=False), flush=True)
 
 

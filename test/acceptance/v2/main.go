@@ -41,11 +41,17 @@ func main() {
 	if os.Getenv("GUL_RUN_V2_ACCEPTANCE") != "1" {
 		panic("v2 acceptance requires explicit GUL_RUN_V2_ACCEPTANCE=1 opt-in")
 	}
-	if len(os.Args) != 5 && len(os.Args) != 6 {
-		panic("usage: v2-acceptance DATA WORKSPACE PROVIDER_HOME PORT [TAILNET_HOST]")
+	args := os.Args[1:]
+	uninitialized := false
+	if len(args) > 0 && args[0] == "--uninitialized" {
+		uninitialized = true
+		args = args[1:]
 	}
-	dataDir, wsDir, providerHome := os.Args[1], os.Args[2], os.Args[3]
-	port, err := strconv.Atoi(os.Args[4])
+	if len(args) != 4 && len(args) != 5 {
+		panic("usage: v2-acceptance [--uninitialized] DATA WORKSPACE PROVIDER_HOME PORT [TAILNET_HOST]")
+	}
+	dataDir, wsDir, providerHome := args[0], args[1], args[2]
+	port, err := strconv.Atoi(args[3])
 	if err != nil {
 		panic(err)
 	}
@@ -85,7 +91,7 @@ func main() {
 		Port:           port,
 		DolgoraeSocket: sockPath,
 		WorkspaceRoots: []string{wsDir},
-		SetupComplete:  true,
+		SetupComplete:  !uninitialized,
 	}
 	gulHost := host.New(host.Config{
 		SettingsInitial:   &savedCfg,
@@ -122,6 +128,16 @@ func main() {
 		case "stop":
 			_ = out.Encode(map[string]any{"ok": true})
 			return
+		case "attach":
+			if att, err := host.Attach(ctx, dataDir); err != nil {
+				_ = out.Encode(map[string]any{"ok": false, "error": err.Error()})
+			} else {
+				_ = out.Encode(map[string]any{
+					"ok":                true,
+					"setupCredential":   att.SetupCredential,
+					"desktopCredential": att.DesktopCredential,
+				})
+			}
 		case "initialize":
 			if err := initializeHost(ctx, gulHost, dataDir); err != nil {
 				_ = out.Encode(map[string]any{"ok": false, "error": err.Error()})

@@ -6,7 +6,8 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
 import {runInProcessScenario} from "./test-support/dom-harness";
 import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema, OperatorAction, RunActionStatus, RunActionResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {OperatorCardView, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair, safeWriterOwnerDisplay} from "./read-operator";
+import {OperatorCardView, OperatorPanel, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair, safeWriterOwnerDisplay} from "./read-operator";
+import {SessionManagement} from "./session-management";
 import type {ReadClients} from "./read-clients";
 
 test("lifecycle rejection distinguishes repair from a stale snapshot", () => {
@@ -210,4 +211,663 @@ test("Dolgorae v2 UUIDv7 interactionId, opaque turnRef, and 256 KiB response cap
   expect(() => validateOperatorCard({...v2Card, interactionId: "../escape"})).toThrow();
   expect(() => validateOperatorCard({...v2Card, turnRef: "turn/slash"})).toThrow();
   expect(() => validateOperatorCard({...v2Card, maximumResponseBytes: 262145})).toThrow();
+});
+
+test("OperatorCardView polls GetInteraction at 5s interval, preserves answer draft on revision conflict, and separates pre-dispatch errors from unknown outcomes", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {create, toBinary} from "@bufbuild/protobuf";
+    import {Code, ConnectError} from "@connectrpc/connect";
+    import {ActionClass, AttemptStatus, DomainErrorSchema, ErrorCode, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    import {ko} from "./frontend/src/i18n/ko";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+    }));
+    const id = "a".repeat(64);
+    let currentCard = create(OperatorCardSchema, {
+      interactionId: id,
+      kind: InteractionKind.INPUT,
+      state: InteractionState.PENDING,
+      supported: true,
+      interactionRevision: 1n,
+      runRevision: 1n,
+      threadGeneration: 1n,
+      turnRef: "b".repeat(64),
+      maximumResponseBytes: 65536,
+      decisions: [InteractionDecision.ANSWER],
+      detail: {case: "input", value: {questions: [{questionId: "q1", header: "Question", question: "Answer me", allowsOther: true, choices: []}]}},
+    });
+    const capturedQueries = [];
+    mock.module("@tanstack/react-query", () => ({...queries,
+      useQueryClient: () => ({setQueryData() {}}),
+      useQuery: (opts) => {
+        capturedQueries.push(opts);
+        return {
+          data: currentCard,
+          isError: false,
+          refetch: async () => ({data: currentCard}),
+        };
+      },
+    }));
+    const {OperatorCardView} = await import("./frontend/src/read-operator");
+    let resolveMode = "validation";
+    const resolveCalls = [];
+    const clients = {
+      operator: {
+        async getInteraction() { return {card: currentCard}; },
+        async resolveInteraction(req) {
+          resolveCalls.push(req);
+          if (resolveMode === "validation") {
+            const err = new ConnectError("invalid", Code.InvalidArgument);
+            err.details.push({type: DomainErrorSchema.typeName, value: toBinary(DomainErrorSchema, create(DomainErrorSchema, {code: ErrorCode.INVALID_REQUEST, action: ActionClass.FIX_REQUEST}))});
+            throw err;
+          }
+          if (resolveMode === "transport") {
+            throw new Error("connection reset");
+          }
+          return {attempt: {attemptId: "att-1", interactionId: id, status: AttemptStatus.ACCEPTED, resolution: InteractionState.ANSWERED}};
+        },
+      },
+    };
+    const nodes = value => Array.isArray(value)
+      ? value.flatMap(nodes)
+      : react.isValidElement(value)
+        ? [value, ...nodes(value.props?.children)]
+        : [];
+    const textOf = value => {
+      if (value == null || typeof value === "boolean") return "";
+      if (typeof value === "string" || typeof value === "number") return String(value);
+      if (Array.isArray(value)) return value.map(textOf).join("");
+      if (react.isValidElement(value)) return textOf(value.props?.children);
+      return "";
+    };
+    function renderTree(node, keyPath) {
+      if (Array.isArray(node)) return node.map((c, i) => renderTree(c, keyPath + "/" + i));
+      if (!react.isValidElement(node)) return node;
+      if (typeof node.type === "function") {
+        const key = keyPath + "/" + node.type.name + ":" + String(node.key ?? "");
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        return renderTree(node.type(node.props), key);
+      }
+      return react.cloneElement(node, {}, renderTree(node.props.children, keyPath + "/" + String(node.type)));
+    }
+    const draw = () => {
+      let tree;
+      for (let pass = 0; pass < 3; pass++) {
+        seen = new Set(); effects = [];
+        tree = renderTree(react.createElement(OperatorCardView, {clients, sessionId: "s1", interactionId: id, attempt: undefined, allowed: true, changed() {}}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+      return nodes(tree);
+    };
+
+    // Deterministic 5s refetchInterval contract + draft survives revision conflict poll with 0ms sleep.
+    let tree = draw();
+    const cardQuery = capturedQueries.find(q => q.queryKey[0] === "operator-card");
+    assert.ok(cardQuery, "missing operator-card query");
+    assert.equal(cardQuery.refetchInterval, 5000);
+    const inputEl = tree.find(n => n.type === "input" && n.props.type === "text");
+    inputEl.props.onChange({target: {value: "ordinary answer draft"}});
+    // Simulate a 5s poll firing that delivers a bumped interactionRevision.
+    currentCard = create(OperatorCardSchema, {...currentCard, interactionRevision: 2n});
+    const polled = await cardQuery.queryFn({signal: new AbortController().signal});
+    assert.equal(polled.interactionRevision, 2n);
+    tree = draw();
+    assert.equal(tree.find(n => n.type === "input" && n.props.type === "text").props.value, "ordinary answer draft");
+
+    // Pre-dispatch validation error keeps submit enabled and does not mark uncertain.
+    const submitBtn = () => tree.find(n => n.type === "button" && textOf(n).trim() === "답변 보내기");
+    submitBtn().props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(submitBtn().props.disabled, false);
+    assert.equal(tree.some(n => textOf(n).includes(ko.writeUnknown)), false);
+    assert.ok(tree.some(n => textOf(n).includes(ko.writeInvalid)));
+
+    // Untyped transport failure marks outcome unknown and locks submit.
+    resolveMode = "transport";
+    submitBtn().props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(submitBtn().props.disabled, true);
+    assert.ok(tree.some(n => textOf(n).includes(ko.outcomeUnknown)));
+    assert.equal(resolveCalls.length, 2);
+  `;
+  return runInProcessScenario(script);
+});
+
+test("OperatorPanel manages stop turn isolation, close consent reset, release lock, and foreign writer state", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {OperatorAction, RunActionStatus} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+    }));
+    globalThis.document = {activeElement: null};
+    let opState = {
+      action: OperatorAction.INTERRUPT,
+      turnRef: "turn-1",
+      canInterrupt: true,
+      canClose: true,
+      requiresInterruptConsent: true,
+      canReleaseWriter: true,
+      writerState: "WRITER_AUTHORITY_STATE_ACTIVE",
+      writerOwned: true,
+      writerOwnerRef: "",
+      closing: false,
+      attention: false,
+      outcomeUnknown: false,
+      releaseOutcomeUnknown: false,
+    };
+    let stateUpdatedAt = 1;
+    const interruptCalls = [];
+    const closeCalls = [];
+    const releaseCalls = [];
+    let closeShouldReject = false;
+    let stopDelay = null;
+    let resolveStopDelay = null;
+    mock.module("@tanstack/react-query", () => ({...queries,
+      useQueryClient: () => ({getQueryData: () => undefined}),
+      useQuery: (opts) => {
+        if (opts.queryKey[0] === "operator-state") {
+          assert.equal(opts.refetchInterval, 5000);
+          return {data: opState, isError: false, isFetching: false, dataUpdatedAt: stateUpdatedAt, refetch: async () => ({data: opState})};
+        }
+        return {data: {cards: [], attempts: []}, isError: false, isFetching: false, refetch: async () => ({})};
+      },
+    }));
+    const {OperatorPanel} = await import("./frontend/src/read-operator");
+    const clients = {
+      operator: {
+        async getOperatorState() { return opState; },
+        async listInteractions() { return {cards: [], attempts: []}; },
+        interrupt(req) {
+          interruptCalls.push(req);
+          if (stopDelay) return stopDelay;
+          return Promise.resolve({status: RunActionStatus.REQUESTED, action: OperatorAction.INTERRUPT});
+        },
+        close(req) {
+          closeCalls.push(req);
+          if (closeShouldReject) {
+            closeShouldReject = false;
+            return Promise.resolve({status: RunActionStatus.REJECTED, action: OperatorAction.NONE});
+          }
+          return Promise.resolve({status: RunActionStatus.CONFIRMED, action: OperatorAction.NONE});
+        },
+        releaseWriter(req) {
+          releaseCalls.push(req);
+          return Promise.resolve({status: RunActionStatus.UNKNOWN, action: OperatorAction.NONE});
+        },
+      },
+    };
+    const nodes = value => Array.isArray(value)
+      ? value.flatMap(nodes)
+      : react.isValidElement(value)
+        ? [value, ...nodes(value.props?.children)]
+        : [];
+    const textOf = value => {
+      if (value == null || typeof value === "boolean") return "";
+      if (typeof value === "string" || typeof value === "number") return String(value);
+      if (Array.isArray(value)) return value.map(textOf).join("");
+      if (react.isValidElement(value)) return textOf(value.props?.children);
+      return "";
+    };
+    function renderTree(node, keyPath) {
+      if (Array.isArray(node)) return node.map((c, i) => renderTree(c, keyPath + "/" + i));
+      if (!react.isValidElement(node)) return node;
+      if (typeof node.type === "function") {
+        const key = keyPath + "/" + node.type.name + ":" + String(node.key ?? "");
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        return renderTree(node.type(node.props), key);
+      }
+      return react.cloneElement(node, {}, renderTree(node.props.children, keyPath + "/" + String(node.type)));
+    }
+    const draw = () => {
+      let tree;
+      for (let pass = 0; pass < 3; pass++) {
+        seen = new Set(); effects = [];
+        tree = renderTree(react.createElement(OperatorPanel, {clients, sessionId: "s1", version: 1, closed: false, changed() {}}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+      return nodes(tree);
+    };
+    const button = (tree, label) => tree.find(n => n.type === "button" && textOf(n).trim() === label);
+
+    // Same-turn acknowledged Stop disables duplicate Stop; new turn re-enables with a fresh request ID.
+    let tree = draw();
+    button(tree, "작업 중단").props.onClick();
+    tree = draw();
+    assert.equal(interruptCalls.length, 0);
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(interruptCalls.length, 1);
+    assert.equal(button(tree, "작업 중단").props.disabled, true);
+
+    opState = {...opState, turnRef: "turn-2"};
+    stateUpdatedAt = 2;
+    tree = draw();
+    assert.equal(button(tree, "작업 중단").props.disabled, false);
+    button(tree, "작업 중단").props.onClick();
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(interruptCalls.length, 2);
+    assert.notEqual(interruptCalls[0].clientRequestId, interruptCalls[1].clientRequestId);
+
+    // Close consent resets automatically when turnRef changes.
+    tree = draw();
+    const closeSwitch = button(tree, "작업을 중단하고 세션 닫기");
+    assert.equal(closeSwitch.props.role, "switch");
+    closeSwitch.props.onClick();
+    tree = draw();
+    const consentBox = tree.find(n => n.type === "input" && n.props.type === "checkbox");
+    assert.equal(consentBox.props.checked, false);
+    consentBox.props.onChange({target: {checked: true}});
+    tree = draw();
+    assert.equal(button(tree, "확인 후 요청").props.disabled, false);
+    opState = {...opState, turnRef: "turn-3"};
+    stateUpdatedAt = 3;
+    tree = draw();
+    assert.equal(tree.find(n => n.type === "input" && n.props.type === "checkbox").props.checked, false);
+    assert.equal(button(tree, "확인 후 요청").props.disabled, true);
+    button(tree, "돌아가기").props.onClick();
+
+    // Foreign writer disables release button and shows owner notice.
+    opState = {...opState, writerOwned: false, canReleaseWriter: false, writerOwnerRef: "session:other-s"};
+    stateUpdatedAt = 4;
+    tree = draw();
+    assert.ok(tree.some(n => textOf(n).includes("현재 다른 세션이 쓰기를 점유하고 있습니다.")));
+    assert.equal(button(tree, "쓰기 점유 해제").props.disabled, true);
+
+    // Release writer sent once; unknown outcome locks retry and "결과 확인" never resends.
+    opState = {...opState, writerOwned: true, canReleaseWriter: true, writerOwnerRef: "", outcomeUnknown: false, releaseOutcomeUnknown: false};
+    stateUpdatedAt = 5;
+    tree = draw();
+    button(tree, "쓰기 점유 해제").props.onClick();
+    tree = draw();
+    assert.equal(releaseCalls.length, 0);
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(releaseCalls.length, 1);
+    assert.equal(button(tree, "쓰기 점유 해제").props.disabled, true);
+    const checkBtn = button(tree, "결과 확인");
+    assert.ok(checkBtn, "expected read-only outcome check button after unknown release");
+    checkBtn.props.onClick();
+    await Promise.resolve();
+    assert.equal(releaseCalls.length, 1);
+
+    // originalScopeUnavailable hides check button when no current unknown, offers read-only check when current unknown.
+    opState = {...opState, originalScopeUnavailable: true, outcomeUnknown: false, releaseOutcomeUnknown: true};
+    stateUpdatedAt = 6;
+    tree = draw();
+    assert.equal(button(tree, "결과 확인"), undefined);
+    opState = {...opState, originalScopeUnavailable: true, outcomeUnknown: true, releaseOutcomeUnknown: true};
+    stateUpdatedAt = 7;
+    tree = draw();
+    assert.ok(button(tree, "결과 확인"));
+    button(tree, "결과 확인").props.onClick();
+    await Promise.resolve();
+    assert.equal(releaseCalls.length, 1);
+
+    // Close rejection retires intent so retry sends a fresh clientRequestId; idle Close gaining work requires consent.
+    opState = {...opState, originalScopeUnavailable: false, outcomeUnknown: false, releaseOutcomeUnknown: false, requiresInterruptConsent: true, canClose: true, turnRef: "turn-4"};
+    stateUpdatedAt = 8;
+    closeShouldReject = true;
+    tree = draw();
+    button(tree, "작업을 중단하고 세션 닫기").props.onClick();
+    tree = draw();
+    tree.find(n => n.type === "input" && n.props.type === "checkbox").props.onChange({target: {checked: true}});
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(closeCalls.length, 1);
+    button(tree, "작업을 중단하고 세션 닫기").props.onClick();
+    tree = draw();
+    assert.equal(tree.find(n => n.type === "input" && n.props.type === "checkbox").props.checked, false);
+    tree.find(n => n.type === "input" && n.props.type === "checkbox").props.onChange({target: {checked: true}});
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(closeCalls.length, 2);
+    assert.notEqual(closeCalls[0].clientRequestId, closeCalls[1].clientRequestId);
+
+    // Idle Close transitions to running work -> consent checkbox appears unchecked & confirm disabled without sending Close.
+    opState = {...opState, closing: false, requiresInterruptConsent: false, turnRef: "turn-5"};
+    stateUpdatedAt = 9;
+    tree = draw();
+    button(tree, "세션 닫기").props.onClick();
+    tree = draw();
+    assert.equal(tree.find(n => n.type === "input" && n.props.type === "checkbox"), undefined);
+    opState = {...opState, requiresInterruptConsent: true};
+    stateUpdatedAt = 10;
+    tree = draw();
+    const transitionBox = tree.find(n => n.type === "input" && n.props.type === "checkbox");
+    assert.ok(transitionBox, "expected interrupt consent after idle->running transition");
+    assert.equal(transitionBox.props.checked, false);
+    assert.equal(button(tree, "확인 후 요청").props.disabled, true);
+    assert.equal(closeCalls.length, 2);
+    transitionBox.props.onChange({target: {checked: true}});
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(closeCalls.length, 3);
+
+    // Late Stop response from turn-5 does not repaint turn-6 and turn-6 uses a fresh clientRequestId.
+    opState = {...opState, turnRef: "turn-5", canInterrupt: true, requiresInterruptConsent: true};
+    stateUpdatedAt = 11;
+    stopDelay = new Promise(resolve => { resolveStopDelay = resolve; });
+    tree = draw();
+    button(tree, "작업 중단").props.onClick();
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    const delayedCountBefore = interruptCalls.length;
+    assert.equal(delayedCountBefore, 3);
+    opState = {...opState, turnRef: "turn-6"};
+    stateUpdatedAt = 12;
+    tree = draw();
+    resolveStopDelay({status: RunActionStatus.REQUESTED, action: OperatorAction.INTERRUPT});
+    stopDelay = null;
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(tree.some(n => textOf(n).includes("중단을 요청했습니다.")), false);
+    button(tree, "작업 중단").props.onClick();
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(interruptCalls.length, 4);
+    assert.notEqual(interruptCalls[2].clientRequestId, interruptCalls[3].clientRequestId);
+  `;
+  return runInProcessScenario(script);
+});
+
+test("OperatorCardView protected input requires re-entry instead of replay and clears secret draft", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {create} from "@bufbuild/protobuf";
+    import {AttemptStatus, InteractionDecision, InteractionKind, InteractionRecoveryAction, InteractionState, OperatorCardSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+    }));
+    const id = "d".repeat(64);
+    const secretCard = create(OperatorCardSchema, {
+      interactionId: id,
+      kind: InteractionKind.INPUT,
+      state: InteractionState.PENDING,
+      supported: true,
+      interactionRevision: 1n,
+      runRevision: 1n,
+      threadGeneration: 1n,
+      turnRef: "e".repeat(64),
+      maximumResponseBytes: 65536,
+      containsProtectedInput: true,
+      decisions: [InteractionDecision.ANSWER],
+      detail: {case: "input", value: {questions: [{questionId: "q-secret", header: "Secret", question: "Token", isSecret: true, allowsOther: true, choices: []}]}},
+    });
+    const attempt = {
+      attemptId: "attempt-secret-1",
+      interactionId: id,
+      status: AttemptStatus.UNKNOWN,
+      retryAllowed: false,
+      reentryRequired: true,
+      originalScopeUnavailable: false,
+    };
+    mock.module("@tanstack/react-query", () => ({...queries,
+      useQueryClient: () => ({invalidateQueries: async () => {}, setQueryData: () => {}}),
+      useQuery: () => ({data: secretCard, isError: false, isFetching: false, refetch: async () => ({data: secretCard})}),
+    }));
+    const {OperatorCardView} = await import("./frontend/src/read-operator");
+    const resolveCalls = [];
+    const clients = {
+      operator: {
+        async getInteraction() { return secretCard; },
+        async recoverInteraction(req) {
+          resolveCalls.push(req);
+          return {card: {...secretCard, state: InteractionState.ANSWERED}, attempt: {...attempt, status: AttemptStatus.CONFIRMED, reentryRequired: false}};
+        },
+      },
+    };
+    const nodes = value => Array.isArray(value)
+      ? value.flatMap(nodes)
+      : react.isValidElement(value)
+        ? [value, ...nodes(value.props?.children)]
+        : [];
+    const textOf = value => {
+      if (value == null || typeof value === "boolean") return "";
+      if (typeof value === "string" || typeof value === "number") return String(value);
+      if (Array.isArray(value)) return value.map(textOf).join("");
+      if (react.isValidElement(value)) return textOf(value.props?.children);
+      return "";
+    };
+    function renderTree(node, keyPath) {
+      if (Array.isArray(node)) return node.map((c, i) => renderTree(c, keyPath + "/" + i));
+      if (!react.isValidElement(node)) return node;
+      if (typeof node.type === "function") {
+        const key = keyPath + "/" + node.type.name + ":" + String(node.key ?? "");
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        return renderTree(node.type(node.props), key);
+      }
+      return react.cloneElement(node, {}, renderTree(node.props.children, keyPath + "/" + String(node.type)));
+    }
+    const draw = () => {
+      let tree;
+      for (let pass = 0; pass < 3; pass++) {
+        seen = new Set(); effects = [];
+        tree = renderTree(react.createElement(OperatorCardView, {clients, sessionId: "s1", interactionId: id, attempt, allowed: false, changed() {}}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+      return nodes(tree);
+    };
+    const button = (tree, label) => tree.find(n => n.type === "button" && textOf(n).trim() === label);
+    let tree = draw();
+    const pwd = () => tree.find(n => n.type === "input" && n.props.type === "password");
+    assert.ok(pwd(), "expected password input for secret question");
+    assert.equal(pwd().props.value, "");
+    assert.equal(button(tree, "원래 요청 다시 보내기"), undefined);
+    assert.equal(button(tree, "동일 요청 다시 확인"), undefined);
+    const reenter = button(tree, "보호 입력 다시 보내기");
+    assert.ok(reenter, "expected protected re-entry button");
+    pwd().props.onChange({target: {value: "new-protected-value"}});
+    tree = draw();
+    assert.equal(pwd().props.value, "new-protected-value");
+    button(tree, "보호 입력 다시 보내기").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(resolveCalls.length, 1);
+    assert.equal(resolveCalls[0].action, InteractionRecoveryAction.REENTER);
+    assert.equal(resolveCalls[0].attemptId, "attempt-secret-1");
+    assert.equal(pwd().props.value, "");
+  `;
+  return runInProcessScenario(script);
+});
+
+test("SessionManagement handles rename Escape cancel, save, desktop-only adopt cancel, and remote boundary", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {create} from "@bufbuild/protobuf";
+    import {Code, ConnectError} from "@connectrpc/connect";
+    import {SettingsSnapshotSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+    }));
+    globalThis.document = {activeElement: null};
+    let settingsSnapshot = create(SettingsSnapshotSchema, {desktop: true, controllerAdoptionAvailable: true});
+    mock.module("@tanstack/react-query", () => ({...queries,
+      useQueryClient: () => ({invalidateQueries: async () => {}}),
+      useQuery: () => ({data: settingsSnapshot, isSuccess: true, isPending: false, isError: false}),
+    }));
+    const {SessionManagement} = await import("./frontend/src/session-management");
+    const renamed = [];
+    let adoptCalls = 0;
+    const clients = {
+      sessions: {async updateSession(req) { renamed.push(req); return {}; }},
+      settings: {async adoptController() { adoptCalls++; throw new ConnectError("canceled", Code.Canceled); }},
+    };
+    const nodes = value => Array.isArray(value)
+      ? value.flatMap(nodes)
+      : react.isValidElement(value)
+        ? [value, ...nodes(value.props?.children)]
+        : [];
+    const textOf = value => {
+      if (value == null || typeof value === "boolean") return "";
+      if (typeof value === "string" || typeof value === "number") return String(value);
+      if (Array.isArray(value)) return value.map(textOf).join("");
+      if (react.isValidElement(value)) return textOf(value.props?.children);
+      return "";
+    };
+    function renderTree(node, keyPath) {
+      if (Array.isArray(node)) return node.map((c, i) => renderTree(c, keyPath + "/" + i));
+      if (!react.isValidElement(node)) return node;
+      if (typeof node.type === "function") {
+        const key = keyPath + "/" + node.type.name + ":" + String(node.key ?? "");
+        if (!frames.has(key)) frames.set(key, []);
+        seen.add(key); frame = frames.get(key); cursor = 0;
+        return renderTree(node.type(node.props), key);
+      }
+      return react.cloneElement(node, {}, renderTree(node.props.children, keyPath + "/" + String(node.type)));
+    }
+    const draw = () => {
+      let tree;
+      for (let pass = 0; pass < 3; pass++) {
+        seen = new Set(); effects = [];
+        tree = renderTree(react.createElement(SessionManagement, {clients, sessionId: "s1", name: "원래 이름", changed() {}}), "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+      return nodes(tree);
+    };
+    const button = (tree, label) => tree.find(n => n.type === "button" && textOf(n).trim() === label);
+
+    // Rename Escape cancels without updating; save trims and submits.
+    let tree = draw();
+    button(tree, "이름 변경").props.onClick();
+    tree = draw();
+    tree.find(n => n.type === "input").props.onChange({target: {value: "취소할 이름"}});
+    tree = draw();
+    tree.find(n => n.type === "form").props.onKeyDown({key: "Escape", preventDefault() {}});
+    tree = draw();
+    assert.equal(renamed.length, 0);
+    assert.ok(button(tree, "이름 변경"));
+    button(tree, "이름 변경").props.onClick();
+    tree = draw();
+    tree.find(n => n.type === "input").props.onChange({target: {value: "  새 한글 이름  "}});
+    tree = draw();
+    await tree.find(n => n.type === "form").props.onSubmit({preventDefault() {}});
+    await Promise.resolve();
+    assert.deepEqual(renamed, [{sessionId: "s1", name: "새 한글 이름"}]);
+
+    // Native controller adoption cancel renders neutral status, never alert.
+    tree = draw();
+    button(tree, "준비된 Controller 적용").props.onClick();
+    tree = draw();
+    button(tree, "확인 후 요청").props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    tree = draw();
+    assert.equal(adoptCalls, 1);
+    assert.ok(tree.some(n => textOf(n).includes("파일 선택을 취소했습니다. 변경된 내용은 없습니다.")));
+    assert.equal(tree.some(n => n.props?.role === "alert"), false);
+
+    // Remote browser omits native Controller selection.
+    settingsSnapshot = create(SettingsSnapshotSchema, {desktop: false, controllerAdoptionAvailable: false});
+    tree = draw();
+    assert.equal(button(tree, "준비된 Controller 적용"), undefined);
+  `;
+  return runInProcessScenario(script);
 });
