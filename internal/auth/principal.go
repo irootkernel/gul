@@ -267,10 +267,11 @@ func (s *Sessions) ProcessCleanup(ctx context.Context, repo CleanupRepository, a
 // RunLifecycle owns the idle sweeper and the serial cleanup worker. The host
 // sweeps once before admitting requests and joins this method before store close.
 func (s *Sessions) RunLifecycle(ctx context.Context, repo CleanupRepository, adapter CleanupAdapter) {
+	interval := s.tickInterval()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(time.Second)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for ctx.Err() == nil {
 			_ = s.ProcessCleanup(ctx, repo, adapter)
@@ -281,7 +282,7 @@ func (s *Sessions) RunLifecycle(ctx context.Context, repo CleanupRepository, ada
 			}
 		}
 	}()
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {

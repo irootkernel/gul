@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,7 +62,10 @@ func TestLibraryPanelNativeTransferWithFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	const origin = "https://127.0.0.1:443"
-	boundary, err := api.NewBrowserBoundary(accounts, sessions, origin)
+	var clockOffset atomic.Int64
+	boundary, err := api.NewBrowserBoundaryWithClock(accounts, sessions, func() time.Time {
+		return time.Now().Add(time.Duration(clockOffset.Load()))
+	}, origin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +134,7 @@ func TestLibraryPanelNativeTransferWithFixture(t *testing.T) {
 		}
 	})
 	t.Run("NativeReplaceDraft succeeds on Desktop and rejects Remote with 403", func(t *testing.T) {
-		time.Sleep(600 * time.Millisecond)
+		clockOffset.Add(int64(600 * time.Millisecond))
 		replaceInput := `{"project_id":"10000000-0000-0000-0000-000000000003","draft_id":"` + fixturerenderer.DraftID + `","if_match":"\"draft-1\"","title":"Replaced Draft","default_page":"index.html"}`
 		check(t, handler, "NativeReplaceDraft", replaceInput, "replaced", "")
 

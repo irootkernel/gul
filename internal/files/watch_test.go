@@ -188,6 +188,44 @@ func TestWatcherInvalidatesContainedAliasRemovalButNotPrivateAlias(t *testing.T)
 	awaitWatchRevision(t, changes)
 }
 
+func TestWatchCoalescesBurstEvents(t *testing.T) {
+	root := t.TempDir()
+	writePreviewFile(t, root, "burst.txt", []byte("0"))
+	service := NewService(attachmentStore{attachedRoot(t, root)})
+	service.watchCoalesceInterval = 1200 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	changes, err := service.Watch(ctx, "owner", "entry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Emit a rapid burst well inside the injected coalescing interval.
+	for i := 1; i <= 5; i++ {
+		writePreviewFile(t, root, "burst.txt", []byte(fmt.Sprintf("%d", i)))
+	}
+	// Verify the seam prevented emission at the default 100ms interval.
+	select {
+	case early := <-changes:
+		t.Fatalf("emitted before injected coalescing interval: %+v", early)
+	case <-time.After(250 * time.Millisecond):
+	}
+	// Exactly one coalesced invalidation covers the entire burst.
+	select {
+	case event := <-changes:
+		if event.Err != nil || event.Revision != 1 || event.RelativePath != "." {
+			t.Fatalf("coalesced event = %+v, want revision 1", event)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("burst change was not observed")
+	}
+	// No duplicate stale invalidation should arrive after the coalesced tick.
+	select {
+	case extra := <-changes:
+		t.Fatalf("unexpected duplicate invalidation after coalesced burst: %+v", extra)
+	case <-time.After(250 * time.Millisecond):
+	}
+}
+
 func awaitWatchRevision(t *testing.T, changes <-chan Invalidation) {
 	t.Helper()
 	select {

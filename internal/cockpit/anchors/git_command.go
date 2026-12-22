@@ -34,18 +34,66 @@ type gitCommand struct {
 	env    []string
 }
 
-func newGitCommand() (gitCommand, error) {
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+var (
+	gitLookupMu     sync.Mutex
+	gitCachedPath   string
+	gitCachedBinary string
+	gitLookup       = scanGitBinary
+)
+
+func scanGitBinary(pathEnv string) (string, error) {
+	for _, dir := range filepath.SplitList(pathEnv) {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
 		path := filepath.Join(dir, "git")
-		info, err := os.Stat(path)
-		if err == nil && info.Mode().IsRegular() && unix.Access(path, unix.X_OK) == nil {
-			return gitCommand{binary: path, env: gitEnvironment(os.Environ())}, nil
+		if isExecutableFile(path) {
+			return path, nil
 		}
 	}
-	return gitCommand{}, errGitUnavailable
+	return "", errGitUnavailable
+}
+
+func isExecutableFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && unix.Access(path, unix.X_OK) == nil
+}
+
+func resolveGitBinary(pathEnv string) (string, error) {
+	gitLookupMu.Lock()
+	cached := ""
+	if gitCachedPath == pathEnv && gitCachedBinary != "" {
+		cached = gitCachedBinary
+	}
+	lookup := gitLookup
+	gitLookupMu.Unlock()
+
+	if cached != "" && isExecutableFile(cached) {
+		return cached, nil
+	}
+	resolved, err := lookup(pathEnv)
+	if err != nil {
+		if cached != "" {
+			gitLookupMu.Lock()
+			if gitCachedPath == pathEnv && gitCachedBinary == cached {
+				gitCachedPath, gitCachedBinary = "", ""
+			}
+			gitLookupMu.Unlock()
+		}
+		return "", err
+	}
+	gitLookupMu.Lock()
+	gitCachedPath, gitCachedBinary = pathEnv, resolved
+	gitLookupMu.Unlock()
+	return resolved, nil
+}
+
+func newGitCommand() (gitCommand, error) {
+	path, err := resolveGitBinary(os.Getenv("PATH"))
+	if err != nil {
+		return gitCommand{}, errGitUnavailable
+	}
+	return gitCommand{binary: path, env: gitEnvironment(os.Environ())}, nil
 }
 
 func gitEnvironment(environ []string) []string {

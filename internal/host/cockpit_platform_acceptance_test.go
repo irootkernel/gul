@@ -68,6 +68,18 @@ func TestCockpitPlatformAcceptance(t *testing.T) {
 	t.Run("BusyAndUnavailable", platformBusy)
 }
 
+type advancingClock struct {
+	offset atomic.Int64
+}
+
+func (c *advancingClock) Now() time.Time {
+	return time.Now().Add(time.Duration(c.offset.Load()))
+}
+
+func (c *advancingClock) Advance(d time.Duration) {
+	c.offset.Add(int64(d))
+}
+
 type platformFixture struct {
 	host           *Host
 	local          platformBrowser
@@ -81,6 +93,7 @@ type platformFixture struct {
 	root           string
 	sessionAge     atomic.Int64
 	clock          *platformClock
+	boundaryClock  *advancingClock
 }
 
 type platformBrowser struct {
@@ -89,7 +102,8 @@ type platformBrowser struct {
 	origin        string
 	desktop       string
 	session       auth.Credentials
-	mutationAfter *time.Time
+	boundaryClock *advancingClock
+	mutationAfter *time.Time // fallback only for external shipped-binary tests without BoundaryClock
 }
 
 func newPlatform(t *testing.T) *platformFixture {
@@ -128,7 +142,7 @@ func platformWithProvider(t *testing.T, c Config, sockets, liveSocket string) *p
 
 func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, configure func(*Config)) *platformFixture {
 	t.Helper()
-	f := &platformFixture{root: filepath.Dir(c.DataDirectory), clock: newPlatformClock()}
+	f := &platformFixture{root: filepath.Dir(c.DataDirectory), clock: newPlatformClock(), boundaryClock: &advancingClock{}}
 	workspaceRoot := filepath.Join(f.root, "Workspace")
 	platformMkdir(t, workspaceRoot)
 	platformMkdir(t, filepath.Join(workspaceRoot, "Other"))
@@ -160,6 +174,7 @@ func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, conf
 
 	start := time.Now().UTC().Truncate(time.Second)
 	c.SessionClock = func() time.Time { return start.Add(time.Duration(f.sessionAge.Load())) }
+	c.BoundaryClock = f.boundaryClock.Now
 	if configure != nil {
 		configure(&c)
 	}
@@ -181,7 +196,7 @@ func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, conf
 	}
 	direct := client(t, f.host)
 	origin := f.host.Origin()
-	f.local = platformBrowser{base: origin, origin: origin, client: direct, session: issue(), mutationAfter: new(time.Time)}
+	f.local = platformBrowser{base: origin, origin: origin, client: direct, session: issue(), boundaryClock: f.boundaryClock}
 	f.desktop = f.local
 	if liveSocket == "" {
 		f.desktop.desktop = f.host.Boundary.GrantNativeDesktop()
@@ -205,7 +220,7 @@ func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, conf
 		},
 	})
 	t.Cleanup(proxy.Close)
-	f.remote = platformBrowser{base: proxy.URL, origin: platformRemote, client: proxy.Client(), session: issue(), mutationAfter: new(time.Time)}
+	f.remote = platformBrowser{base: proxy.URL, origin: platformRemote, client: proxy.Client(), session: issue(), boundaryClock: f.boundaryClock}
 	return f
 }
 
@@ -276,18 +291,23 @@ func (b platformBrowser) request(t *testing.T, path string, value any, status in
 	case platformInvoke, rpc.SettingsServiceSaveToolProcedure, rpc.WorkspaceServiceRegisterProcedure,
 		rpc.SessionServiceCreateSessionProcedure, rpc.SessionServiceSaveDraftProcedure, rpc.SessionServiceSubmitProcedure,
 		rpc.OperatorServiceResolveInteractionProcedure, rpc.OperatorServiceCloseProcedure:
-		// Exercise the real boundary while respecting its two mutations per
-		// second. The desktop and Mac-local views share one session budget.
-		if delay := time.Until(*b.mutationAfter); delay > 0 {
-			timer := time.NewTimer(delay)
-			defer timer.Stop()
-			select {
-			case <-timer.C:
-			case <-t.Context().Done():
-				t.Fatal(t.Context().Err())
+		// Advance the injectable BrowserBoundary clock past the 2/s mutation
+		// budget without real wall-clock sleeps. External shipped-binary tests
+		// without BoundaryClock fall back to real-time pacing.
+		if b.boundaryClock != nil {
+			defer b.boundaryClock.Advance(600 * time.Millisecond)
+		} else if b.mutationAfter != nil {
+			if delay := time.Until(*b.mutationAfter); delay > 0 {
+				timer := time.NewTimer(delay)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+				case <-t.Context().Done():
+					t.Fatal(t.Context().Err())
+				}
 			}
+			defer func() { *b.mutationAfter = time.Now().Add(600 * time.Millisecond) }()
 		}
-		defer func() { *b.mutationAfter = time.Now().Add(600 * time.Millisecond) }()
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

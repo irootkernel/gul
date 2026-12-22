@@ -7308,3 +7308,28 @@ The original E21-T5 candidate completed the post-placement gates in order.
 | 6 | `env -u GUL_HAERYONG_K2_ROOT -u HAERYONG_TEST_STATE_DIR make test` | 0 |
 | 7 | `bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check` | 0 |
 | 8 | `run-init02.py --verify` | 0 |
+
+### E35-T1 post-implementation observations (informational only)
+
+Under ADR-0063, `E35-T1` added `internal/testutil`, `internal/testutil/hostseed`,
+`frontend/browser/harness_artifacts.py`, fixture binary caching in
+`test/acceptance/{checks,reviews}/fixture.go`, and the eight zero/nil-default
+testability seams. Focused post-`T1` package timings below are recorded strictly
+as informational observations (zero quantitative time gates):
+
+| Package / Check | Mode | Elapsed |
+|---|---|---|
+| `./internal/testutil` | `-race -count=1` | `1.507s` |
+| `./internal/testutil/hostseed` | `-race -count=1` | `3.007s` |
+| `./internal/storage` | `-race -count=1` | `33.667s` |
+| `./internal/auth` | `-race -count=1` | `6.232s` |
+| `./internal/files` | `-race -count=1` | `15.309s` |
+| `./internal/dolgoraev2` | `-race -count=1` | `2.143s` |
+| `./internal/cockpit/anchors` | `-race -count=1` | `8.965s` |
+| `./internal/cockpit/contracts` | `-race -count=1` | `2.621s` |
+| `./cmd/gul` | `-race -count=1` | `6.489s` |
+| `./test/acceptance/checks` | `-race -count=1` | `3.562s` |
+| `./test/acceptance/reviews` | `-race -count=1` | `5.738s` |
+| `./internal/delivery/api` (`TestLibraryPanelNativeTransferWithFixture\|TestLibraryNative`) | `-race -count=1` | `5.312s` |
+| `./internal/host` (full package, proving `E26-FB-010` closure) | `-count=3` (no `-race`) | `275.806s` |
+| `frontend/browser/test_harness_artifacts.py` | `python3 -B -m unittest` | `0.009s` |

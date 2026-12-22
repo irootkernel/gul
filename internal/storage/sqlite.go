@@ -166,10 +166,12 @@ func migrate(ctx context.Context, db *sql.DB, path string) error {
 		return err
 	}
 	for next := version + 1; next <= schemaVersion; next++ {
-		// Each committed upgrade has its own consistent, no-overwrite rollback image.
-		destination := filepath.Join(filepath.Dir(path), fmt.Sprintf(".gul-migration-v%d-%d.sqlite", next-1, time.Now().UnixNano()))
-		if err := (&Store{writer: db, path: path}).Backup(ctx, destination); err != nil {
-			return fmt.Errorf("Gul migration backup: %w", err)
+		if version > 0 {
+			// Each committed upgrade has its own consistent, no-overwrite rollback image.
+			destination := filepath.Join(filepath.Dir(path), fmt.Sprintf(".gul-migration-v%d-%d.sqlite", next-1, time.Now().UnixNano()))
+			if err := (&Store{writer: db, path: path}).Backup(ctx, destination); err != nil {
+				return fmt.Errorf("Gul migration backup: %w", err)
+			}
 		}
 		if err := applyMigration(ctx, db, next); err != nil {
 			return err

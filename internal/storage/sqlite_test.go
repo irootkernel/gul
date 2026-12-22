@@ -21,6 +21,9 @@ func TestOpenMigratesAndRejectsDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if backups, err := filepath.Glob(filepath.Join(directory, ".gul-migration-v*")); err != nil || len(backups) != 0 {
+		t.Fatalf("fresh version=0 open created migration backups: %v, err=%v", backups, err)
+	}
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatalf("database mode = %v, %v", info, err)
@@ -143,6 +146,9 @@ func TestOpenMigratesExistingVersionOneDatabase(t *testing.T) {
 		t.Fatalf("migrate v1: %v", err)
 	}
 	defer store.Close()
+	if backups, err := filepath.Glob(filepath.Join(filepath.Dir(filename), ".gul-migration-v*")); err != nil || len(backups) == 0 {
+		t.Fatalf("version>0 upgrade did not create migration backups: %v, err=%v", backups, err)
+	}
 	var version, migrationCount int
 	if err := store.reader.QueryRowContext(t.Context(), "PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatal(err)

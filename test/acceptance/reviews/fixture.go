@@ -15,7 +15,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
@@ -119,15 +121,35 @@ func Registration(binary string, env map[string]string) domain.ToolRegistration 
 	}
 }
 
-// Build compiles the standalone fixture executable into dir.
-func Build(t testing.TB, dir string) string {
-	t.Helper()
+var cachedMulgaeBinary = sync.OnceValues(func() ([]byte, error) {
 	_, file, _, _ := runtime.Caller(0)
-	binary := filepath.Join(dir, "mulgae")
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/mulgae-fixture")
+	tmp, err := os.MkdirTemp("/tmp", "gul-mulgae-fx-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	binary := filepath.Join(tmp, "mulgae")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/mulgae-fixture")
 	cmd.Dir = filepath.Dir(file)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build Mulgae fixture: %v: %s", err, out)
+		return nil, fmt.Errorf("build Mulgae fixture: %w: %s", err, out)
+	}
+	return os.ReadFile(binary)
+})
+
+// Build writes the cached standalone fixture executable into dir so per-test
+// <binary>.json and <binary>.calls sidecars remain completely isolated.
+func Build(t testing.TB, dir string) string {
+	t.Helper()
+	raw, err := cachedMulgaeBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "mulgae")
+	if err := os.WriteFile(binary, raw, 0o700); err != nil {
+		t.Fatalf("write Mulgae fixture: %v", err)
 	}
 	return binary
 }

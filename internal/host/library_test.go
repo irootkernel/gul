@@ -50,11 +50,12 @@ func TestLibraryLogicalRedirect(t *testing.T) {
 }
 
 type libraryHostFixture struct {
-	host     *Host
-	producer *fixturerenderer.Fixture
-	session  auth.Credentials
-	grant    string
-	http     *http.Client
+	host          *Host
+	producer      *fixturerenderer.Fixture
+	session       auth.Credentials
+	grant         string
+	http          *http.Client
+	boundaryClock *advancingClock
 }
 
 func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Context) bool) libraryHostFixture {
@@ -81,6 +82,8 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 		Tools: map[domain.ToolID]domain.ToolRegistration{domain.ToolHaeryong: registration.Tool}}
 	config.SettingsInitial, config.SettingsEffective = &record, record
 	config.CockpitServices = map[domain.ToolID]CockpitService{domain.ToolHaeryong: platformLibraryBinding(registration)}
+	bc := &advancingClock{}
+	config.BoundaryClock = bc.Now
 	h := started(t, config)
 	f.Wire(h.LibraryOrigin(), "", [2]string{renderer, ""}, [2]string{alternateRenderer, ""})
 	ap := h.Boundary.Accounts
@@ -98,7 +101,7 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 	}
 	transport := &http.Transport{}
 	t.Cleanup(transport.CloseIdleConnections)
-	return libraryHostFixture{h, f, session, libraryGrantFor(t, h, session), &http.Client{Transport: transport, Timeout: 6 * time.Second}}
+	return libraryHostFixture{h, f, session, libraryGrantFor(t, h, session), &http.Client{Transport: transport, Timeout: 6 * time.Second}, bc}
 }
 
 func platformLibraryBinding(registration serviceclient.Registration) CockpitService {
@@ -213,7 +216,7 @@ func TestLibraryHostRenderLifecycle(t *testing.T) {
 			position["key"] = "10000000-0000-0000-0000-000000000081"
 			savePosition, _ := json.Marshal(position)
 			// The two Open attempts spend the session's initial mutation budget.
-			time.Sleep(time.Second)
+			f.boundaryClock.Advance(time.Second)
 			for range 2 {
 				got, _ := call("POST", api.LibraryPrefix+"SavePagePosition", string(savePosition), 200)
 				if !bytes.Contains(got, []byte(`"scroll_y":320`)) {
@@ -598,7 +601,7 @@ func TestLibraryHostContextStreamingBackpressureAndClose(t *testing.T) {
 	call("Context", proof, http.StatusForbidden)
 	// Allow the 2/s session mutation budget to refill after ContextStage #1 so
 	// the closed-session check tests router 403 rather than rate limiting.
-	time.Sleep(600 * time.Millisecond)
+	f.boundaryClock.Advance(600 * time.Millisecond)
 	response, err := stage(bytes.NewReader(payload[:2]))
 	if err != nil {
 		t.Fatal(err)

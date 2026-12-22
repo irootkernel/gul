@@ -34,6 +34,11 @@ type ManagerConfig struct {
 	ConnectOnly bool
 	// PollInterval controls background readiness probes (default 3s).
 	PollInterval time.Duration
+	// Optional zero-default seams for hermetic tests.
+	LookPath               func(string) (string, error)
+	ReadinessWindow        time.Duration
+	AutoStartRetryInterval time.Duration
+	DisableEnvFallback     bool
 }
 
 // Manager connects Gul to an independent `dolgorae serve` daemon and publishes
@@ -82,7 +87,13 @@ func DefaultSocketPath(homeOverride string) string {
 
 func NewManager(cfg ManagerConfig) *Manager {
 	if cfg.SocketPath == "" {
-		cfg.SocketPath = DefaultSocketPath(cfg.HomeDir)
+		if cfg.DisableEnvFallback {
+			if cfg.HomeDir != "" {
+				cfg.SocketPath = filepath.Join(cfg.HomeDir, "run", "dolgorae.sock")
+			}
+		} else {
+			cfg.SocketPath = DefaultSocketPath(cfg.HomeDir)
+		}
 	}
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 3 * time.Second
@@ -260,7 +271,11 @@ func (m *Manager) initializerLocked(startup context.Context) func() {
 		}
 		executable := m.cfg.Executable
 		if executable == "" {
-			if found, err := exec.LookPath("dolgorae"); err == nil && filepath.IsAbs(found) {
+			lookPath := m.cfg.LookPath
+			if lookPath == nil {
+				lookPath = exec.LookPath
+			}
+			if found, err := lookPath("dolgorae"); err == nil && filepath.IsAbs(found) {
 				executable = found
 			}
 		}
@@ -274,7 +289,14 @@ func (m *Manager) initializerLocked(startup context.Context) func() {
 
 func (m *Manager) autoStartOnce(ctx, startup context.Context, executable string) {
 	defer m.wg.Done()
-	const readinessWindow = 8 * time.Second
+	readinessWindow := m.cfg.ReadinessWindow
+	if readinessWindow <= 0 {
+		readinessWindow = 8 * time.Second
+	}
+	retryInterval := m.cfg.AutoStartRetryInterval
+	if retryInterval <= 0 {
+		retryInterval = 150 * time.Millisecond
+	}
 	if !m.startIfAbsent(ctx, startup, func() error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -315,7 +337,7 @@ func (m *Manager) autoStartOnce(ctx, startup context.Context, executable string)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(150 * time.Millisecond):
+		case <-time.After(retryInterval):
 		}
 	}
 }

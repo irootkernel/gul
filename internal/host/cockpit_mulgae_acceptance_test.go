@@ -53,10 +53,9 @@ func (h *mulgaeHarness) reads(t *testing.T) int { return len(reviews.Reads(t, h.
 // mulgaeInvoke paces like platformBrowser.request and also returns headers.
 func mulgaeInvoke(t *testing.T, b platformBrowser, in router.Request, status int) (map[string]any, http.Header, []byte) {
 	t.Helper()
-	if delay := time.Until(*b.mutationAfter); delay > 0 {
-		time.Sleep(delay)
+	if b.boundaryClock != nil {
+		defer b.boundaryClock.Advance(600 * time.Millisecond)
 	}
-	defer func() { *b.mutationAfter = time.Now().Add(600 * time.Millisecond) }()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	resp, err := b.post(ctx, t, platformInvoke, in, nil)

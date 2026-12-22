@@ -250,16 +250,14 @@ func TestCockpitE28D50(t *testing.T) {
 		}
 
 		// Re-enable Dolgorae live and verify Dolgorae lifecycle restores cleanly while Sorage still works.
-		// Respect the shared local+desktop 2/s mutation rate limiter after local Sorage mutations.
-		if delay := time.Until(*f.desktop.mutationAfter); delay > 0 {
-			time.Sleep(delay)
-		}
+		// Advance the injectable BrowserBoundary clock past the 2/s mutation budget.
+		f.boundaryClock.Advance(600 * time.Millisecond)
 		reenabled := true
 		f.desktop.rpc(t, rpc.SettingsServiceUpdateProcedure, &pb.SettingsServiceUpdateRequest{
 			ExpectedRevision: disabledSnap.GetRevision(),
 			DolgoraeEnabled:  &reenabled,
 		}, updated)
-		*f.desktop.mutationAfter = time.Now().Add(600 * time.Millisecond)
+		f.boundaryClock.Advance(600 * time.Millisecond)
 		e28WaitDolgoraeHealth(t, f, pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_READY)
 		platformDolgoraeLifecycle(t, f, wsID)
 

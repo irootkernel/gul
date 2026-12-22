@@ -127,10 +127,19 @@ type BrowserBoundary struct {
 }
 
 func NewBrowserBoundary(accounts *auth.Service, sessions *auth.Sessions, localOrigin string, remoteOrigins ...string) (*BrowserBoundary, error) {
+	return NewBrowserBoundaryWithClock(accounts, sessions, time.Now, localOrigin, remoteOrigins...)
+}
+
+// NewBrowserBoundaryWithClock creates a BrowserBoundary using now for rate-limit
+// windows. A nil clock defaults to time.Now.
+func NewBrowserBoundaryWithClock(accounts *auth.Service, sessions *auth.Sessions, now func() time.Time, localOrigin string, remoteOrigins ...string) (*BrowserBoundary, error) {
 	if accounts == nil || sessions == nil {
 		return nil, errors.New("authentication dependencies unavailable")
 	}
-	b := &BrowserBoundary{Accounts: accounts, Sessions: sessions, localOrigin: localOrigin, desktopSecret: auth.NewSecret(), origins: make(map[string]bool), now: time.Now, loginGate: make(chan struct{}, 1)}
+	if now == nil {
+		now = time.Now
+	}
+	b := &BrowserBoundary{Accounts: accounts, Sessions: sessions, localOrigin: localOrigin, desktopSecret: auth.NewSecret(), origins: make(map[string]bool), now: now, loginGate: make(chan struct{}, 1)}
 	for _, origin := range append([]string{localOrigin}, remoteOrigins...) {
 		u, err := url.Parse(origin)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || u.String() != origin {

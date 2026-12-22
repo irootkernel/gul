@@ -143,6 +143,7 @@ their original selections.
 | ADR-0060 | Adopt single-app responsive navigation shell, `@layer` CSS, canonical breakpoints, and shared UI primitives | Accepted in E34-T2 | None |
 | ADR-0061 | Adopt Gate K10 Branch B single-gateway opaque-sandbox proxy, remote Draft controls, and ViewerChannel v3 | Accepted in E34-T4 | None |
 | ADR-0062 | Adopt 1-hop in-memory cross-tool correlation graph, bounded selection-time reverse resolution, and browser-wide handle-ref filtering | Accepted in E30-T1 | None |
+| ADR-0063 | Adopt narrow zero/nil-default production testability seams, SQLite `version == 0` backup skip, and failure-only artifact retention | Accepted in E35-T1 | None |
 
 ## 3. Retained decisions
 
@@ -1509,3 +1510,61 @@ conflation from other workspaces or workspace-less views), while reverse
 `LinksForRef` lookup admits global-tool records (`rec.RepoRef == ""`) carrying
 an explicit matching strict 64-hex `aq:git:repo:<sha256>` in `ContextRefs` and
 matches workspace-scoped records strictly on `rec.RepoRef == repoFilter`.
+
+### ADR-0063: Adopt narrow zero/nil-default production testability seams, SQLite `version == 0` backup skip, and failure-only artifact retention
+
+**Status:** Accepted in E35-T1
+
+**Context:** Standalone test-suite optimization (`E35`, [GUL-TEST-OPTIMIZATION.md](todo/GUL-TEST-OPTIMIZATION.md))
+identified recurring flakiness (`E26-FB-010`, `E6-FB-002`), redundant work during
+test setup (24 intermediate `.gul-migration-v0..v23-*.sqlite` `VACUUM INTO`
+files on fresh empty databases, repeated Argon2id setup, repeated ECDSA cert
+generation, uncached fixture binary builds, and real `600ms`–`1s` mutation-budget
+sleeps), and blind spots where failing tests unconditionally deleted scratch logs.
+Production behavior, public CLI/wire/SQLite v24 contracts, and security
+parameters must remain completely unchanged.
+
+**Decision:**
+1. **Eight Zero/Nil-Default Production Seams:** Add only narrow seams whose
+   zero/nil values preserve exact existing production behavior:
+   - `api.NewBrowserBoundaryWithClock` and independent `host.Config.BoundaryClock`
+     (nil defaults to `time.Now`; never aliases `SessionClock`). Tests supply a
+     race-safe advancing real clock (`atomic.Int64` offset) rather than a frozen
+     clock so read-polling loops never hit HTTP `429`.
+   - `internal/storage/sqlite.go` (`migrate`): guard pre-step `Store.Backup` with
+     `if version > 0` so fresh empty `version == 0` initialization skips writing
+     24 empty `.gul-migration-v*` files while still running all 24
+     `applyMigration` transactions, recording all 24 `schema_migrations` SHA-256
+     digests, setting `PRAGMA user_version = 24`, and calling
+     `verifyDatabaseVersion(ctx, db, 24)`. All `version > 0` upgrades retain
+     pre-step rollback backups.
+   - `cmd/gul/main_darwin.go`: unexported `commandEnv` struct defaulting to real
+     OS/host callbacks in `run()`.
+   - `internal/dolgoraev2/manager.go`: zero-default `LookPath`,
+     `ReadinessWindow`, `AutoStartRetryInterval`, and `DisableEnvFallback` on
+     `ManagerConfig`.
+   - `internal/cockpit/anchors/git_command.go`: `PATH`-keyed cached `git`
+     executable lookup (re-verified with `os.Stat` + `unix.X_OK`) with per-call
+     `gitEnvironment` scrubbing.
+   - `internal/cockpit/contracts/{sorage.go,haeryong_k2.go}`: clone cached
+     verified `Manifest` in `SorageManifest()` and cache
+     `haeryongSensitivityDoc` via `sync.OnceValues` returning cloned
+     `RemoteErrorFields`.
+   - `internal/files/watch.go`: zero-default `watchCoalesceInterval` on
+     `files.Service` (default `WatchCoalesceInterval = 100ms`).
+   - `internal/auth/{session.go,principal.go}`: zero-default
+     `streamPollInterval` (`250ms`) and `lifecycleInterval` (`1s`) on
+     `Sessions`.
+2. **Failure-Only Artifact Retention (`0/0/0` on Pass):** Introduce stdlib-only
+   `internal/testutil` (`TempDir`, `RetainOnFailure`, `RequireDeploy`),
+   `internal/testutil/hostseed` (in-memory `sync.OnceValues` v24 SQLite &
+   `localhost.pem` snapshots), and `frontend/browser/harness_artifacts.py`.
+   Passing tests remove 100% of temporary state; failing tests emit redacted
+   diagnostics (`0700`/`0600`), excluding keys, carriers, browser profiles, and
+   raw SQLite DBs (emitting non-sensitive SQLite summary JSON instead), and log
+   one `FAILURE_ARTIFACTS=<path>` line.
+
+**Consequences:** Everyday tests run deterministically without `-race`-sensitive
+`600ms` mutation sleeps or 24 redundant empty migration backups, while
+preserving 100% of public contracts, `Argon2id` parameters, TLS pinning, and
+`version > 0` upgrade rollback safety. No quantitative time gates are encoded.

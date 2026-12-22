@@ -280,14 +280,61 @@ func SorageContract() (ManifestContract, error) {
 	return index, nil
 }
 
-// SorageManifest returns the verified embedded Sorage K6 manifest.
+func cloneManifest(m Manifest) Manifest {
+	out := Manifest{
+		Schema:     m.Schema,
+		Tool:       m.Tool,
+		API:        m.API,
+		Operations: make([]Operation, len(m.Operations)),
+		Errors:     make([]ErrorEntry, len(m.Errors)),
+	}
+	for i, op := range m.Operations {
+		if op.Remote != nil {
+			v := *op.Remote
+			op.Remote = &v
+		}
+		if op.Shape != nil {
+			s := *op.Shape
+			op.Shape = &s
+		}
+		if op.Confirm != nil {
+			c := *op.Confirm
+			op.Confirm = &c
+		}
+		op.Effects = slices.Clone(op.Effects)
+		op.Preconditions = slices.Clone(op.Preconditions)
+		op.RequestHeaders = slices.Clone(op.RequestHeaders)
+		op.ResponseHeaders = slices.Clone(op.ResponseHeaders)
+		out.Operations[i] = op
+	}
+	for i, entry := range m.Errors {
+		if entry.HTTPStatus != nil {
+			v := *entry.HTTPStatus
+			entry.HTTPStatus = &v
+		}
+		if entry.ExitCode != nil {
+			v := *entry.ExitCode
+			entry.ExitCode = &v
+		}
+		if entry.Retryable != nil {
+			v := *entry.Retryable
+			entry.Retryable = &v
+		}
+		out.Errors[i] = entry
+	}
+	return out
+}
+
+// SorageManifest returns an independent copy of the verified embedded Sorage K6 manifest.
 func SorageManifest() (Manifest, error) {
 	if _, err := loadSorageContract(); err != nil {
 		return Manifest{}, err
 	}
-	var manifest Manifest
-	err := json.Unmarshal([]byte(sorageManifest), &manifest)
-	return manifest, err
+	manifest, err := readSorageManifest()
+	if err != nil {
+		return Manifest{}, err
+	}
+	return cloneManifest(manifest), nil
 }
 
 // SorageAdmittedOperationIDs lists the 37 Sorage Gate K6 operations admitted

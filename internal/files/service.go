@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/workspace"
@@ -33,12 +34,13 @@ type Attachments interface {
 }
 
 type Service struct {
-	attachments Attachments
-	cursorMu    sync.Mutex
-	cursors     map[string]*directoryCursor
-	revisions   map[string]uint64
-	watchers    int
-	gitBinary   string
+	attachments           Attachments
+	cursorMu              sync.Mutex
+	cursors               map[string]*directoryCursor
+	revisions             map[string]uint64
+	watchers              int
+	gitBinary             string
+	watchCoalesceInterval time.Duration
 }
 
 func NewService(attachments Attachments) *Service {

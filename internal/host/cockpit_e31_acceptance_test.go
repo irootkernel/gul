@@ -1125,7 +1125,7 @@ commands:
 				origin:        local.origin,
 				client:        &concClient,
 				session:       sess,
-				mutationAfter: new(time.Time),
+				boundaryClock: local.boundaryClock,
 			}
 		}
 

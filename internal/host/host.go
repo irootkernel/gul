@@ -84,8 +84,11 @@ type Config struct {
 	Provider             app.ProviderPort
 	Lifecycle            app.LifecyclePort
 	// PushTransport is a trusted typed transport seam; production uses the pinned public HTTPS dialer.
-	PushTransport     http.RoundTripper
-	SessionClock      func() time.Time
+	PushTransport http.RoundTripper
+	SessionClock  func() time.Time
+	// BoundaryClock controls BrowserBoundary rate-limit windows independently
+	// of SessionClock. Nil defaults to time.Now.
+	BoundaryClock     func() time.Time
 	PrincipalServices PrincipalServiceResolver
 	CockpitServices   map[domain.ToolID]CockpitService
 	CockpitClock      fanin.Clock
@@ -320,7 +323,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		}
 		return PrincipalService{}, false, nil
 	}
-	h.Boundary, e = api.NewBrowserBoundary(accounts, sessions, h.record.Origin, remoteOrigins...)
+	h.Boundary, e = api.NewBrowserBoundaryWithClock(accounts, sessions, h.config.BoundaryClock, h.record.Origin, remoteOrigins...)
 	if e != nil {
 		return e
 	}

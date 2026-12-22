@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -43,8 +44,61 @@ func run(args []string) error {
 	})
 }
 
+type commandEnv struct {
+	userHomeDir       func() (string, error)
+	executablePath    func() (string, error)
+	lookPath          func(string) (string, error)
+	stdout            io.Writer
+	stderr            io.Writer
+	clearCarriers     func()
+	checkTailnetState func(context.Context, string, string, uint16) host.TailnetDiagnostic
+}
+
+func defaultCommandEnv() commandEnv {
+	return commandEnv{
+		userHomeDir:       os.UserHomeDir,
+		executablePath:    os.Executable,
+		lookPath:          exec.LookPath,
+		stdout:            os.Stdout,
+		stderr:            os.Stderr,
+		clearCarriers:     host.ClearHaepariCarriers,
+		checkTailnetState: host.CheckTailnetState,
+	}
+}
+
+func (e commandEnv) normalized() commandEnv {
+	d := defaultCommandEnv()
+	if e.userHomeDir == nil {
+		e.userHomeDir = d.userHomeDir
+	}
+	if e.executablePath == nil {
+		e.executablePath = d.executablePath
+	}
+	if e.lookPath == nil {
+		e.lookPath = d.lookPath
+	}
+	if e.stdout == nil {
+		e.stdout = d.stdout
+	}
+	if e.stderr == nil {
+		e.stderr = d.stderr
+	}
+	if e.clearCarriers == nil {
+		e.clearCarriers = d.clearCarriers
+	}
+	if e.checkTailnetState == nil {
+		e.checkTailnetState = d.checkTailnetState
+	}
+	return e
+}
+
 func runCommand(ctx context.Context, args []string, openDesktop func(host.Attachment, func()) error) (result error) {
-	host.ClearHaepariCarriers()
+	return runCommandWithEnv(ctx, defaultCommandEnv(), args, openDesktop)
+}
+
+func runCommandWithEnv(ctx context.Context, env commandEnv, args []string, openDesktop func(host.Attachment, func()) error) (result error) {
+	env = env.normalized()
+	env.clearCarriers()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	mode := "desktop"
@@ -52,7 +106,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		mode = args[0]
 		args = args[1:]
 	}
-	home, e := os.UserHomeDir()
+	home, e := env.userHomeDir()
 	if e != nil {
 		return errors.New("Gul home directory unavailable")
 	}
@@ -61,7 +115,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	}
 	root, defaultPort, logDirectory := packageDefaults(home)
 	flags := flag.NewFlagSet("gul", flag.ContinueOnError)
-	flags.SetOutput(os.Stderr)
+	flags.SetOutput(env.stderr)
 	data := flags.String("data-directory", root, "absolute protected Gul data directory")
 	port := flags.Int("port", defaultPort, "fixed loopback HTTPS port")
 	libraryPort := flags.Int("library-port", defaultLibraryPort(releaseBuild), "loopback HTTP port for the native Library shell")
@@ -125,11 +179,11 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	if mode == "launchd-plist" {
 		enabled, autoStart := effective.DolgoraeMode()
 		if enabled && autoStart && *executable == "" && *socketPath == "" {
-			if found, err := exec.LookPath("dolgorae"); err == nil {
+			if found, err := env.lookPath("dolgorae"); err == nil {
 				*executable, _ = filepath.Abs(found)
 			}
 		}
-		binary, e := os.Executable()
+		binary, e := env.executablePath()
 		if e != nil {
 			return e
 		}
@@ -149,11 +203,11 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		if e != nil {
 			return e
 		}
-		_, e = os.Stdout.Write(plist)
+		_, e = env.stdout.Write(plist)
 		return e
 	}
 	if mode == "diagnose" {
-		return runDiagnose(ctx, *data, initial, explicit, *jsonOutput)
+		return runDiagnoseWithEnv(ctx, env, *data, initial, explicit, *jsonOutput)
 	}
 	hostConfig := host.Config{
 		SettingsInitial:   &saved,
@@ -267,6 +321,11 @@ func validateConfiguredPort(candidate, libraryPort int, release bool) (string, b
 }
 
 func runDiagnose(ctx context.Context, dataDir string, initial appconfig.Record, explicit map[string]bool, jsonOut bool) error {
+	return runDiagnoseWithEnv(ctx, defaultCommandEnv(), dataDir, initial, explicit, jsonOut)
+}
+
+func runDiagnoseWithEnv(ctx context.Context, env commandEnv, dataDir string, initial appconfig.Record, explicit map[string]bool, jsonOut bool) error {
+	env = env.normalized()
 	configured := diagnoseConfigured{
 		Status:         "unconfigured",
 		EffectiveState: "unknown",
@@ -298,7 +357,7 @@ func runDiagnose(ctx context.Context, dataDir string, initial appconfig.Record, 
 	}
 	emit := func(err error) error {
 		if jsonOut {
-			enc := json.NewEncoder(os.Stdout)
+			enc := json.NewEncoder(env.stdout)
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(report)
 		}
@@ -387,7 +446,7 @@ func runDiagnose(ctx context.Context, dataDir string, initial appconfig.Record, 
 	if explicit["tailnet-host"] {
 		inspectHost = initial.TailnetHost
 	}
-	tailnetDiag := host.CheckTailnetState(ctx, dataDir, inspectHost, boundPort)
+	tailnetDiag := env.checkTailnetState(ctx, dataDir, inspectHost, boundPort)
 	report.Remote.TailscaleVersion = tailnetDiag.TailscaleVersion
 	report.Remote.Reason = tailnetDiag.Reason
 	if explicit["tailnet-host"] {
@@ -430,7 +489,7 @@ func runDiagnose(ctx context.Context, dataDir string, initial appconfig.Record, 
 		report.NotTested = []string{"remote_verified"}
 		report.OK = true
 		if !jsonOut {
-			fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
+			fmt.Fprintln(env.stdout, "Gul local HTTPS owner verified; remote access not selected")
 			return nil
 		}
 		return emit(nil)
@@ -445,7 +504,7 @@ func runDiagnose(ctx context.Context, dataDir string, initial appconfig.Record, 
 		report.NotTested = []string{"remote_verified"}
 		report.OK = true
 		if !jsonOut {
-			fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
+			fmt.Fprintln(env.stdout, "Gul local HTTPS owner verified; remote access not selected")
 			return nil
 		}
 		return emit(nil)

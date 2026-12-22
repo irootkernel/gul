@@ -155,6 +155,22 @@ type haeryongSensitivityDoc struct {
 	RemoteErrorFields []string `json:"remote_error_fields"`
 }
 
+var readHaeryongSensitivity = sync.OnceValues(func() (haeryongSensitivityDoc, error) {
+	raw := []byte(haeryongSensitivity)
+	if RawDigest(raw) != HaeryongSensitivityPin {
+		return haeryongSensitivityDoc{}, ErrIncompatible
+	}
+	var doc haeryongSensitivityDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return haeryongSensitivityDoc{}, ErrIncompatible
+	}
+	if doc.Schema != "haeryong.response-sensitivity/v1" || doc.Unlisted != "deny" ||
+		!slices.Equal(doc.RemoteErrorFields, []string{"code", "class", "retryable"}) {
+		return haeryongSensitivityDoc{}, ErrIncompatible
+	}
+	return doc, nil
+})
+
 func verifyHaeryongSensitivity(raw []byte) error {
 	if RawDigest(raw) != HaeryongSensitivityPin {
 		return ErrIncompatible
@@ -172,9 +188,9 @@ func verifyHaeryongSensitivity(raw []byte) error {
 
 // HaeryongRemoteErrorFields returns the pinned remote-safe error allowlist.
 func HaeryongRemoteErrorFields() ([]string, error) {
-	var doc haeryongSensitivityDoc
-	if err := json.Unmarshal([]byte(haeryongSensitivity), &doc); err != nil {
-		return nil, ErrIncompatible
+	doc, err := readHaeryongSensitivity()
+	if err != nil {
+		return nil, err
 	}
 	return slices.Clone(doc.RemoteErrorFields), nil
 }

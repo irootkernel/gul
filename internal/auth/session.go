@@ -93,11 +93,27 @@ type sessionContextKey struct{}
 // Sessions owns bearer creation and request cancellation. Hosts share one
 // instance with all handlers and authorization ports.
 type Sessions struct {
-	repository SessionRepository
-	now        func() time.Time
-	mu         sync.Mutex
-	active     map[*sessionBinding]context.CancelFunc
-	gates      map[string]*principalGate
+	repository         SessionRepository
+	now                func() time.Time
+	mu                 sync.Mutex
+	active             map[*sessionBinding]context.CancelFunc
+	gates              map[string]*principalGate
+	streamPollInterval time.Duration
+	lifecycleInterval  time.Duration
+}
+
+func (s *Sessions) pollInterval() time.Duration {
+	if s.streamPollInterval <= 0 {
+		return 250 * time.Millisecond
+	}
+	return s.streamPollInterval
+}
+
+func (s *Sessions) tickInterval() time.Duration {
+	if s.lifecycleInterval <= 0 {
+		return time.Second
+	}
+	return s.lifecycleInterval
 }
 
 func NewSessions(repository SessionRepository) *Sessions {
@@ -264,7 +280,7 @@ func (s *Sessions) bind(ctx context.Context, digest string, expected SessionIden
 	bound = context.WithValue(bound, sessionContextKey{}, binding)
 	if stream {
 		go func() {
-			ticker := time.NewTicker(250 * time.Millisecond)
+			ticker := time.NewTicker(s.pollInterval())
 			defer ticker.Stop()
 			for {
 				select {

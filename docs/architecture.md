@@ -1226,7 +1226,7 @@ Prohibited authoritative tables/aggregates include Codex threads, Turns, workspa
 
 Database transactions cover Gul-owned presentation, auth, delivery, non-authoritative projection/timeline cache, projection-stamp and invalidation metadata, and mutation-attempt coordination only. Provider calls never occur while a SQLite transaction is held. `provider_operation_attempts` contains operation identity, normalized-request digest, replay availability, logical replay-material reference, role-tagged logical Controller references, and reconciliation state, not authoritative provider outcome, prompt, protected input, credential bytes, carrier path, socket path, or canonical request bytes.
 
-ADR-0017 pins modernc SQLite `1.57.0`. Every connection enables foreign keys, sets `synchronous=FULL`, and uses a 5-second busy timeout; the database uses WAL mode. One writer connection serializes short write transactions; a separate read-only pool is capped at four connections. Delivery sequence allocation uses `UPDATE ... RETURNING` inside the same `BEGIN IMMEDIATE` transaction as the journal insert. Backup checkpoints WAL, uses `VACUUM INTO` on the destination filesystem, fsyncs the new file and parent, and publishes by atomic no-replace rename; direct copying of the live database is prohibited.
+ADR-0017 pins modernc SQLite `1.57.0`. Every connection enables foreign keys, sets `synchronous=FULL`, and uses a 5-second busy timeout; the database uses WAL mode. One writer connection serializes short write transactions; a separate read-only pool is capped at four connections. Delivery sequence allocation uses `UPDATE ... RETURNING` inside the same `BEGIN IMMEDIATE` transaction as the journal insert. Backup checkpoints WAL, uses `VACUUM INTO` on the destination filesystem, fsyncs the new file and parent, and publishes by atomic no-replace rename; direct copying of the live database is prohibited. Under ADR-0063 (`E35-T1`), pre-step migration rollback backups run for every upgrade from an existing database (`version > 0`), while fresh empty initialization (`version == 0`) skips intermediate `.gul-migration-v*` backups and still runs all 24 migrations, SHA-256 digests, and `verifyDatabaseVersion(24)`.
 
 First-release crash-safe canonical request material for unresolved `StartRun` attempts lives in a separate protected `ProviderReplayStore` below `~/Library/Application Support/Gul/provider-replay/`. Its parent is `0700`, files are exclusive `0600`, all path components are non-symlinked and current-user-owned, material is bounded and versioned, file and parent are fsynced, and files are deleted on terminal resolution or after the fixed 72-hour v0.1 maximum retention, configurable only downward. `PurgeExpired` runs at startup and at least every six hours. Expiry removes replay availability but does not convert an unresolved operation into success or failure. The store never accepts `SubmitTurn` prompts/images or `ResolveInteraction` response bytes, and it never stores an absolute credential path or capability; exact carrier resolution uses the role-tagged logical Controller references.
 
@@ -3809,6 +3809,25 @@ there to 200 Unicode code points. The stream allocator uses six joined watch
 leases with foreground preemption, peer rotation and visible overflow freshness.
 Safe command/status/occurrence time crosses the checked decoder, storage and
 additive authenticated v2 read UI. Full product/runtime qualification remains E16.
+
+### E35-T1 testability seams and failure-only artifacts
+
+Under ADR-0063, eight narrow zero/nil-default seams keep production behavior
+identical while enabling deterministic hermetic testing without real-time
+mutation-budget sleeps or host-env leakage: `api.NewBrowserBoundaryWithClock` /
+independent `host.Config.BoundaryClock` (never aliasing `SessionClock`),
+SQLite `version > 0` migration backup guard, unexported `cmd/gul` `commandEnv`,
+`dolgoraev2.ManagerConfig` lookup/interval/`DisableEnvFallback` fields,
+`PATH`-keyed cached `git` resolution in `internal/cockpit/anchors`, cloned
+cached `SorageManifest()` / `HaeryongRemoteErrorFields()` in
+`internal/cockpit/contracts`, `files.Service.watchCoalesceInterval`, and
+`auth.Sessions` `streamPollInterval`/`lifecycleInterval`. Stdlib-only
+`internal/testutil` and `frontend/browser/harness_artifacts.py` enforce `0/0/0`
+cleanup on pass and redacted failure-only diagnostic retention (`0700`/`0600`,
+excluding keys/carriers/profiles/raw SQLite DBs) under `GUL_TEST_FAILURE_DIR`
+with one `FAILURE_ARTIFACTS=<path>` line. `internal/testutil/hostseed` caches
+in-memory `sync.OnceValues` v24 SQLite and `localhost.pem` templates without
+leaking temporary directories.
 
 E15-T21 retains the v1 dependency-lock SHA-256
 `223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.

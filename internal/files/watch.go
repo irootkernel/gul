@@ -77,7 +77,11 @@ func (s *Service) Watch(ctx context.Context, subject, workspaceID string) (<-cha
 		defer close(out)
 		defer watcher.Close()
 		defer release()
-		ticker := time.NewTicker(WatchCoalesceInterval)
+		interval := s.watchCoalesceInterval
+		if interval <= 0 {
+			interval = WatchCoalesceInterval
+		}
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		pending := false
 		for {

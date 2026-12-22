@@ -1423,3 +1423,27 @@ import and save with WKWebView injected pickers. The remote download API
 supplied the `Range` and `ETag` observations. AppKit dialog clicks and
 physical handset checks remain unverified. E32-T1 through E32-T3 own
 release parity.
+
+### E35-T1 testability seams and migration-backup invariance
+
+Under ADR-0063, zero/nil-default testability seams in `E35-T1` MUST preserve
+exact existing production behavior, public CLI/RPC/wire shapes, `Argon2id`
+parameters, TLS pinning, and security boundaries:
+- Initializing a brand-new empty SQLite database (`PRAGMA user_version == 0`)
+  executes all 24 `applyMigration` steps, writes all 24 `schema_migrations`
+  SHA-256 digests, sets `user_version = 24`, and passes
+  `verifyDatabaseVersion(ctx, db, 24)` while creating zero intermediate
+  `.gul-migration-v*` backup files.
+- Upgrading any existing database (`PRAGMA user_version > 0`) MUST continue to
+  create a consistent pre-step `VACUUM INTO` `.gul-migration-v*` rollback image
+  before each migration step.
+- `host.Config.BoundaryClock` (nil -> `time.Now`) stays independent of
+  `host.Config.SessionClock`; tests advance `BoundaryClock` via an atomic
+  offset on real time rather than freezing it so read-polling loops never hit
+  HTTP `429`.
+- Test failure retention (`internal/testutil` and
+  `frontend/browser/harness_artifacts.py`) MUST remove 100% of temporary state
+  on pass and emit redacted `0700`/`0600` diagnostics on failure (excluding
+  `localhost.pem`, private keys, carrier files, browser profile directories, and
+  raw SQLite copies, emitting only non-sensitive SQLite summary JSON) with one
+  `FAILURE_ARTIFACTS=<path>` line.

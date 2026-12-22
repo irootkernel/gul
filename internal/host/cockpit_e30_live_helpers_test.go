@@ -1578,7 +1578,7 @@ func e30NewRemoteBrowser(t *testing.T, h *Host, tailnetHost string, session auth
 		base:          remoteOrigin,
 		origin:        remoteOrigin,
 		session:       session,
-		mutationAfter: new(time.Time),
+		boundaryClock: &advancingClock{},
 	}
 }
 
@@ -1642,6 +1642,7 @@ func e30StartAssembledHost(
 	}
 	tailnetHost := fmt.Sprintf("gul.tail123.ts.net:%d", port)
 	e30Serve := []byte(fmt.Sprintf(`{"TCP":{"%d":{"HTTPS":true}},"Web":{"%s":{"Handlers":{"/":{"Proxy":"https+insecure://127.0.0.1:%d"}}}},"AllowFunnel":{"%s":false}}`, port, tailnetHost, port, tailnetHost))
+	bc := &advancingClock{}
 	c := Config{
 		Port:           port,
 		LibraryPort:    -1, // Single HTTPS gateway (zero Branch B 17425 listener needed for browser checks)
@@ -1652,6 +1653,7 @@ func e30StartAssembledHost(
 		WorkspaceRoots: []string{wsRoot},
 		TailnetHost:    tailnetHost,
 		ServeInspector: &fixtureServe{status: e30Serve, source: true},
+		BoundaryClock:  bc.Now,
 		SettingsEffective: configstore.Record{
 			Schema:         configstore.Schema,
 			Revision:       1,
@@ -1682,7 +1684,7 @@ func e30StartAssembledHost(
 	}
 	direct := client(t, h)
 	origin := h.Origin()
-	local := platformBrowser{base: origin, origin: origin, client: direct, session: issue(), mutationAfter: new(time.Time)}
+	local := platformBrowser{base: origin, origin: origin, client: direct, session: issue(), boundaryClock: bc}
 	desktop := local
 	view, err := Attach(t.Context(), dataDir)
 	if err != nil {
@@ -1690,6 +1692,7 @@ func e30StartAssembledHost(
 	}
 	desktop.desktop = view.DesktopCredential
 	remote := e30NewRemoteBrowser(t, h, tailnetHost, issue())
+	remote.boundaryClock = bc
 	return h, subject, tailnetHost, dataDir, desktop, local, remote
 }
 

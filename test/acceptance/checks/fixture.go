@@ -3,14 +3,18 @@
 package checks
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
@@ -57,15 +61,35 @@ func Registration(binary, isolatedHome string) domain.ToolRegistration {
 	}
 }
 
-// Build compiles the standalone producer using the caller's test toolchain.
-func Build(t testing.TB, dir string) string {
-	t.Helper()
+var cachedFixtureBinary = sync.OnceValues(func() ([]byte, error) {
 	_, file, _, _ := runtime.Caller(0)
-	binary := filepath.Join(dir, "gaori-fixture")
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/gaori-fixture")
+	tmp, err := os.MkdirTemp("/tmp", "gul-gaori-fx-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	binary := filepath.Join(tmp, "gaori-fixture")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/gaori-fixture")
 	cmd.Dir = filepath.Dir(file)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build Gaori fixture: %v: %s", err, out)
+		return nil, fmt.Errorf("build Gaori fixture: %w: %s", err, out)
+	}
+	return os.ReadFile(binary)
+})
+
+// Build writes the cached standalone producer executable into dir so per-test
+// <binary>.json and <binary>.calls sidecars remain completely isolated.
+func Build(t testing.TB, dir string) string {
+	t.Helper()
+	raw, err := cachedFixtureBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "gaori-fixture")
+	if err := os.WriteFile(binary, raw, 0o700); err != nil {
+		t.Fatalf("write Gaori fixture: %v", err)
 	}
 	return binary
 }
