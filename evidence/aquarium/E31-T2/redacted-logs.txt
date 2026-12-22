@@ -1,0 +1,7 @@
+E31-T2 Assembled 8-Producer INIT-07 Acceptance Redacted Log
+git_head=aa3ab96f446d73e587f0ea3371fae72723ced18e
+gul_candidate_sha256=sha256:da7dc761c9179ba021af32ae78576d48e4e267f3381abf06eb204811ef56cfb6
+producers=8/8_live (zero Phase 1 fixtures)
+headless=true
+physical_handset=unverified
+remote_mechanism=simulated_tailnet_loopback_serve_fixture

@@ -203,12 +203,13 @@ type e30ProtectedSnapshot struct {
 }
 
 type e30ProtectedDiff struct {
-	ImmutableTreesChecked int            `json:"immutable_trees_checked"`
-	ImmutableViolations   []string       `json:"immutable_violations"`
-	HaepariSystemNotes    []string       `json:"haepari_system_notes"`
-	SiblingReposChecked   int            `json:"sibling_repos_checked"`
-	SiblingViolations     []string       `json:"sibling_violations"`
-	TreeEntryCounts       map[string]int `json:"tree_entry_counts"`
+	ImmutableTreesChecked          int            `json:"immutable_trees_checked"`
+	ImmutableViolations            []string       `json:"immutable_violations"`
+	HaepariSystemNotes             []string       `json:"haepari_system_notes"`
+	SiblingReposChecked            int            `json:"sibling_repos_checked"`
+	SiblingViolations              []string       `json:"sibling_violations"`
+	ConcurrentExternalSiblingNotes []string       `json:"concurrent_external_sibling_notes,omitempty"`
+	TreeEntryCounts                map[string]int `json:"tree_entry_counts"`
 }
 
 func e30CaptureProtected(t *testing.T) e30ProtectedSnapshot {

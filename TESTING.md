@@ -2903,3 +2903,73 @@ GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-
 - `TestSorageEPIC026PreEPIC028PinMismatchFailClosed` and
   `TestSorageV016RealFailClosed` verify pre-`EPIC-028` (`409` / `incompatible`)
   and pre-service-profile (`502` / `unavailable`) fail-closed refusals.
+
+### E31-T2: Assembled 8-producer INIT-07 acceptance
+
+`E31-T2` runs the full assembled `INIT-07` acceptance campaign
+(`TestCockpitE31LiveAcceptance` in
+`internal/host/cockpit_e31_acceptance_test.go` +
+`frontend/browser/verify-e31-live.py`) against **all 8 pinned isolated
+clean-archive producer binaries** under `../.producer-packets/` (zero Phase 1
+fixtures), real headless Chrome across all four unified-shell viewports
+(`1440x900` and `1280x900` local ingress; `834x1194` and `390x844` simulated
+Tailnet remote ingress; `physical_handset: "unverified"`), and packaged
+`Gul Candidate.app` (`gul serve` + desktop `Attach` + real `gul diagnose --json`
+samples):
+
+| Producer | Pin path (under `../.producer-packets/`) | SHA-256 |
+| --- | --- | --- |
+| Dolgorae `2e5235a3` (`v0.2.0` api v2) | `init07-bins/dolgorae-2e5235a3/dolgorae` | `5a6e7c780923a2cb0e7f13132ce08f526f38b9cf9d6ba0d8b7f55c2e306880d0` |
+| Podway `v0.2.20` (`d3237774`) | `init07-bins/podway-v0.2.20/podway` | `3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5` |
+| Gaori `CTXRF` (`1f81b5d9`) | `init07-bins/gaori-ctxrf/gaori` | `45a8ab7770d0b371ef14d4831b273ab0d67d836cd4cdc606fba999f7a5099d63` |
+| Sorage `EPIC-028` (`e7be1108`) | `init07-bins/sorage-epic028/sorage` | `285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4` |
+| Sanho `v0.2.11` (`d3dca298`) | `init07-bins/sanho-v0.2.11/sanho` | `06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c` |
+| Mulgae `EPIC-022` (`f7032f49`) | `init05-bins/mulgae-epic022/mulgae` | `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0` |
+| Haepari `v0.1.2` (`ddea3fcc`) | `init05-bins/haepari-v0.1.2/haepari` | `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5` |
+| Haeryong Gate K10 (`431e5bab`) | `k10-haeryong-epic018/haeryong` | `e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209` |
+
+`GUL_E31_LIVE_ACCEPTANCE` and `GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS` are unset
+across all five Makefile/validator sites (`Makefile` `test-unit`/`test-serial`,
+`scripts/validate-product-makefile.mjs` x2,
+`scripts/test-validate-product-makefile.mjs`) so default `make test` stays
+hermetic and all 8 sibling repositories remain strict fail-closed by default;
+the test skips cleanly when unset and fails closed if `GUL_TEST_HEADED=1` or if
+any binary SHA-256 mismatches. When an unrelated concurrent session edits a
+named sibling checkout on the same host, setting
+`GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS=<comma-separated-repo-names>` records that
+external change transparently under `concurrent_external_sibling_notes` in
+`scenarios.json` while keeping all remaining sibling repos and all 13 immutable
+protected host trees strictly fail-closed (`0` violations).
+
+```sh
+# 1. Package isolated Gul Candidate.app (outside the repository):
+cand_out=$(mktemp -d /tmp/gul-e31-cand.XXXXXX)/app
+bash scripts/with-test-go.sh make app APP_OUTPUT="$cand_out" APP_CHANNEL=candidate
+
+# 2. Run opt-in 8-producer headless E31-T2 acceptance campaign (0 skips):
+env -u GUL_TEST_HEADED \
+  GUL_E31_LIVE_ACCEPTANCE=1 \
+  GUL_E31_CANDIDATE_APP="$cand_out/Gul Candidate.app" \
+  GUL_E31_EVIDENCE_OUT="$PWD/evidence/aquarium/E31-T2" \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=20m \
+  ./internal/host -run '^TestCockpitE31LiveAcceptance$'
+
+# 3. Focused handle-canary, Makefile, SOT, and repository checks:
+bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/contracts ./internal/archtest
+bash scripts/with-test-go.sh make check && \
+  node scripts/test-validate-product-makefile.mjs && \
+  bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+Closes `E30-FB-001` (`TestProjectPodwayWatchHandleCanary` + `archtest`
+`ProjectPodwayWatch` sweep + live Chromium `addInitScript` Watch/SSE streaming
+chunk scanning on both local and remote ingresses), `E30-FB-002` (fail-closed
+`trigger_diffs`, producer-level `browser_idle_35s` / `browser_tab_switch` /
+`browser_reload` windows, proto3 JSON `desktop` check, strict SQLite-only
+`~/.sorage` diff tolerance, harness-`TMPDIR` Playwright temp dirs, and
+harness-emitted disclosure metadata + `manifest.json`), and `E30-FB-003` (5
+distinct live Git worktrees proving Podway overall cap `4` / per-worktree `1`
+and Sanho overall cap `2` / per-worktree `1` through real `clirunner.Runner`),
+plus all INIT-07 Scenarios 1–7, §5.3 I1 creation checks, §5.4 all-8-tool
+removal/incompatibility & bidirectional D50 isolation, `0/0/0` cleanup, and
+untouched protected host trees.

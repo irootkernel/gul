@@ -1,0 +1,22 @@
+{
+  "checks": [
+    {
+      "duration_seconds": 528.776367458,
+      "name": "e31_live_8producer_acceptance",
+      "result": "pass",
+      "skips": 0,
+      "subtests": {
+        "LiveAssembledBrowser4ViewportsAndWatchStreamScan": "pass (151.12s)",
+        "PackagedCandidateAppAndDiagnoseJSON": "pass (1.28s)",
+        "Scenario4LiveUnreferencedAndOversizedGaori": "pass (3.03s)",
+        "Scenario5UnresolvedScopeAndFailClosed": "pass (1.63s)",
+        "Scenario6Filters5WorktreeConcurrencyCadenceAndIdle": "pass (75.29s)",
+        "Scenario7BoundsOverflowAndIdentityInvariance": "pass (94.30s)",
+        "Scenarios1To3ForwardBackwardAndJoiningTools": "pass (15.57s)",
+        "Section5_4AllToolRemovalAndBidirectionalD50": "pass (16.00s)"
+      }
+    }
+  ],
+  "schema": "gul.e31-t2-checks/v1",
+  "work_unit": "E31-T2"
+}

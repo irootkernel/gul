@@ -202,3 +202,82 @@ func TestGaoriAndSorageAdditiveContextRefsProjection(t *testing.T) {
 		t.Fatalf("Sorage memo projection wrong: %s", sorageOut)
 	}
 }
+
+func TestProjectPodwayWatchHandleCanary(t *testing.T) {
+	pubRef := "aq:git:repo:" + strings.Repeat("d", 64)
+	reqSentinel := "pw-watch-req-98765"
+	grantSentinel := "pw-watch-grant-54321"
+	mutSentinel := "pw-watch-mut-10987"
+	handleRaw := "aq:haepari:lock-request:" + reqSentinel
+	handleDoubleEnc := "aq%253Ahaepari%253Alock-request%253A" + reqSentinel
+	grantRef := "aq:haepari:grant-id:" + grantSentinel
+	mutRef := "aq:haepari:mutation-key:" + mutSentinel
+	canaries := []string{reqSentinel, grantSentinel, mutSentinel, "lock-request", "lock_request", "grant-id", "mutation-key", `"request_id"`, `"context_refs"`}
+	zero := 0
+	wsUUID := "11111111-1111-4111-8111-111111111111"
+	sessUUID := "22222222-2222-4222-8222-222222222222"
+
+	cases := []struct {
+		id     string
+		op     string
+		schema string
+		result string
+	}{
+		{
+			id:     "status --compact",
+			op:     "session.status",
+			schema: podwayStatusV1,
+			result: `{"schema":"` + podwayStatusV1 + `","workspace":"` + wsUUID + `","workspace_sequence":7,"lifecycle":"active","retained_group_count":0,"trace_length":1,"request_id":"` + reqSentinel + `","context_refs":["` + pubRef + `","` + handleRaw + `","` + handleDoubleEnc + `","` + grantRef + `","` + mutRef + `"],"cursor":{"session":"` + sessUUID + `","session_revision":2,"attempt":{"session":"` + sessUUID + `","node":"` + handleRaw + `","attempt":1,"scope":{"kind":"base"}}},"items":[{"item":"` + grantRef + `","revision":1,"recorded":true}]}`,
+		},
+		{
+			id:     PodwayObserveID,
+			op:     "session.observe",
+			schema: podwayObserveV8,
+			result: `{"schema":"` + podwayObserveV8 + `","workspace":"` + wsUUID + `","workspace_sequence":8,"lifecycle":"active","retained_group_count":0,"trace_length":1,"title":"` + handleRaw + `","request_id":"` + reqSentinel + `","context_refs":["` + pubRef + `","` + handleRaw + `"],"open_blockers":["blk-1","` + handleRaw + `","` + handleDoubleEnc + `","` + grantRef + `","` + mutRef + `"],"counters":[{"scope":"base","node":"step-1","attempt_count":1,"decision_entry":1}],"goal":{"statement":"` + handleDoubleEnc + `","revision":1,"outcome":"open","criteria":[{"id":"c1","statement":"` + mutRef + `","status":"pending"}]},"guidance":{"ready":true,"items":[{"item":"safe","required":true,"satisfied":true}]}}`,
+		},
+		{
+			id:     "history dag",
+			op:     "history.dag",
+			schema: podwayDAGV1,
+			result: `{"schema":"` + podwayDAGV1 + `","workspace":"` + wsUUID + `","session":"` + sessUUID + `","session_location":"current","session_revision":2,"request_id":"` + reqSentinel + `","context_refs":["` + pubRef + `","` + handleRaw + `"],"detail":{"definition_digest":"sha256:abcd","projection_digest":"sha256:ef01","scope":{"kind":"base"}},"graph":{"schema":"podway.dag/v1","entry":"start","definition_digest":"sha256:abcd","nodes":[{"id":"start","use":"task","type":"step","entry":true,"terminal":false},{"id":"` + handleRaw + `","use":"` + grantRef + `","type":"step","entry":false,"terminal":true}],"edges":[{"from":"start","to":"` + mutRef + `","effect":"advance"}],"execution_group":{"anchor":"start","success_return":"done"}}}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			reg := ReadRegistration{
+				Tool: domain.ToolPodway, ID: tc.id, Profile: ProfilePodway,
+				Operation: tc.op, Schemas: []string{tc.schema}, Remote: true,
+			}
+			env := `{"schema":"podway.output/v4","command":"` + tc.op + `","request_id":"env-` + reqSentinel + `","generated_at":"2026-12-21T00:00:00Z","workspace":{"uuid":"` + wsUUID + `","latest_workspace_sequence":8},"result":` + tc.result + `,"warnings":[]}`
+			res, err := DecodeRead(reg, ReadInput{Body: []byte(env), ExitCode: &zero})
+			if err != nil {
+				t.Fatalf("DecodeRead(%s): %v", tc.id, err)
+			}
+			out, err := ProjectPodwayWatch(res)
+			if err != nil {
+				t.Fatalf("ProjectPodwayWatch(%s): %v", tc.id, err)
+			}
+			lower := strings.ToLower(string(out))
+			for _, canary := range canaries {
+				if strings.Contains(lower, canary) {
+					t.Fatalf("ProjectPodwayWatch(%s) leaked canary %q in %s", tc.id, canary, out)
+				}
+			}
+		})
+	}
+
+	// Verify ProjectPodwayWatch fails closed for non-Watch session.context reads.
+	ctxReg := ReadRegistration{
+		Tool: domain.ToolPodway, ID: PodwayContextShowID, Profile: ProfilePodway,
+		Operation: "session.context", Schemas: []string{PodwaySessionContextV1}, Remote: true,
+	}
+	ctxEnv := `{"schema":"podway.output/v4","command":"session.context","request_id":"env-ctx","generated_at":"2026-12-21T00:00:00Z","workspace":{"uuid":"` + wsUUID + `","latest_workspace_sequence":8},"result":{"schema":"podway.session-context-result/v1","workspace":"` + wsUUID + `","session":"` + sessUUID + `","session_location":"current","context_refs":["` + pubRef + `","` + handleRaw + `"]},"warnings":[]}`
+	ctxRes, err := DecodeRead(ctxReg, ReadInput{Body: []byte(ctxEnv), ExitCode: &zero})
+	if err != nil {
+		t.Fatalf("DecodeRead(session.context): %v", err)
+	}
+	if _, err := ProjectPodwayWatch(ctxRes); err != ErrRemoteProjection {
+		t.Fatalf("ProjectPodwayWatch(session.context) = %v, want ErrRemoteProjection", err)
+	}
+}

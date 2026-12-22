@@ -869,3 +869,18 @@ test("a failed inspect stays visible and the next trigger reads it once more", a
   await h.push(status(statusB, "current", "2026-12-10T00:00:19Z"), terminal("mulgae.inspect"), terminal("mulgae.findings"));
   expect(h.ops()).toHaveLength(4);
 });
+
+test("cold deep-link select before setHealth opens exactly one Watch carrying review without aborting an unselected Watch", async () => {
+  const h = harness();
+  // Mirrors WorkspaceReviews effect ordering in reviews-view.tsx:
+  // setWorkspace, then targetRunId selection before setHealth("usable", generation).
+  h.watch.setWorkspace("w1");
+  h.watch.select(RunA);
+  expect(h.streams).toHaveLength(0);
+  await h.health("usable");
+  await settle();
+  expect(h.streams).toHaveLength(1);
+  expect(h.streams[0]!.closed).toBe(false);
+  expect(h.streams[0]!.input).toEqual({tool: "mulgae", workspace: "w1", review: RunA, focus: "visible"});
+  h.watch.dispose();
+});

@@ -1,0 +1,71 @@
+{
+  "browser": {
+    "channel": "chrome",
+    "headless": true,
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "contract_pins": {
+    "haeryong_k10_manifest": "sha256:55afde5ab36f3fce476fd06111689a3a90ee921bc9456aaf115bf0857c7bb6ff",
+    "haeryong_k10_schema": "sha256:ad0b1d769f2dbaa7bf6cb4ef92101a61f438ae9aef4d634b5ab824c7f9328b91",
+    "haeryong_k10_sensitivity": "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288",
+    "podway_v0220_manifest": "sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804",
+    "sorage_epic028_manifest": "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922",
+    "sorage_epic028_openapi": "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c"
+  },
+  "git_head": "aa3ab96f446d73e587f0ea3371fae72723ced18e",
+  "gul_candidate_app": "Gul Candidate.app/Contents/MacOS/gul",
+  "gul_candidate_sha256": "sha256:da7dc761c9179ba021af32ae78576d48e4e267f3381abf06eb204811ef56cfb6",
+  "phase1_fixtures": [],
+  "producer_binaries": [
+    {
+      "path": "../.producer-packets/init07-bins/dolgorae-2e5235a3/dolgorae",
+      "sha256": "sha256:5a6e7c780923a2cb0e7f13132ce08f526f38b9cf9d6ba0d8b7f55c2e306880d0",
+      "tool": "dolgorae",
+      "version": "v0.2.0 (commit 2e5235a3, api v2 / context_refs)"
+    },
+    {
+      "path": "../.producer-packets/init07-bins/podway-v0.2.20/podway",
+      "sha256": "sha256:3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5",
+      "tool": "podway",
+      "version": "v0.2.20 (commit d3237774, Store gen 18, session.context)"
+    },
+    {
+      "path": "../.producer-packets/init07-bins/gaori-ctxrf/gaori",
+      "sha256": "sha256:45a8ab7770d0b371ef14d4831b273ab0d67d836cd4cdc606fba999f7a5099d63",
+      "tool": "gaori",
+      "version": "CTXRF (commit 1f81b5d9, capabilities:[context_refs])"
+    },
+    {
+      "path": "../.producer-packets/init07-bins/sorage-epic028/sorage",
+      "sha256": "sha256:285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4",
+      "tool": "sorage",
+      "version": "EPIC-028 (commit e7be1108, Schema 18, context_refs)"
+    },
+    {
+      "path": "../.producer-packets/init07-bins/sanho-v0.2.11/sanho",
+      "sha256": "sha256:06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c",
+      "tool": "sanho",
+      "version": "v0.2.11 (commit d3dca298, non-dev, observation_reads_hardened)"
+    },
+    {
+      "path": "../.producer-packets/init05-bins/mulgae-epic022/mulgae",
+      "sha256": "sha256:b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0",
+      "tool": "mulgae",
+      "version": "EPIC-022 (commit f7032f49)"
+    },
+    {
+      "path": "../.producer-packets/init05-bins/haepari-v0.1.2/haepari",
+      "sha256": "sha256:cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5",
+      "tool": "haepari",
+      "version": "v0.1.2 (commit ddea3fcc, EPIC-011)"
+    },
+    {
+      "path": "../.producer-packets/k10-haeryong-epic018/haeryong",
+      "sha256": "sha256:e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209",
+      "tool": "haeryong",
+      "version": "Gate K10 (commit 431e5bab, EPIC-018, features.context_refs)"
+    }
+  ],
+  "schema": "gul.e31-t2-pins/v1",
+  "work_unit": "E31-T2"
+}

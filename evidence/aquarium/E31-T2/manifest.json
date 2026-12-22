@@ -1,0 +1,68 @@
+{
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E31-T2/pins.json",
+      "sha256": "sha256:1b9cadbf0819801fcd1948ab70e45b9ddd28cd1be77494068cd4f2561ee195be"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E31-T2/checks.json",
+      "sha256": "sha256:de2d8db2cf8ec3d4bde05b59fb0aa85da59723c9eea49972263d94c5fd38aa62"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E31-T2/scenarios.json",
+      "sha256": "sha256:ca06d5d276985e564b73f2a361444d787ef8479e611372f765da20a6ff3de58a"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E31-T2/redacted-logs.txt",
+      "sha256": "sha256:afb60915caf96091de375a2918e0ea45ad1d9231da9203a7904dad15e6058208"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E31-T2/screenshots/local-1280x900-checks-filter.png",
+      "sha256": "sha256:cada343c4d70f04819018b6d3bfd3fa6217886c755cceab34110769b1bd4ba13"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E31-T2/screenshots/local-1440x900-sessions-links.png",
+      "sha256": "sha256:2dbc4cf74124e77df1f44324118b0e583932b8fb67b9ca4f6568e24d0c50a94e"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E31-T2/screenshots/local-1440x900-workflows.png",
+      "sha256": "sha256:c2926a09f2eee795ee415a919a5e7c71dd4a013579ad28b787ac447e0c71b277"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E31-T2/screenshots/remote-390x844-handoffs-links.png",
+      "sha256": "sha256:77e1178dcec99048df18d6f69928bca9cc8c1c8ec5be4d4f593cad69d0aca505"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E31-T2/screenshots/remote-390x844-resources-links.png",
+      "sha256": "sha256:f97be24ab2b1868b82136e4663d39f5b08c019121366c722ffa3bd9088d19fe1"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E31-T2/screenshots/remote-834x1194-reviews-links.png",
+      "sha256": "sha256:836b88ade46b5518f0c3e65d1515a3a63f6874cff89f80f523c996bd81fa7969"
+    }
+  ],
+  "purpose": "epic-acceptance",
+  "schema": "aquarium.promoted-evidence/v1",
+  "source": {
+    "tool": "gul-e31-t2-live-acceptance"
+  },
+  "target": {
+    "capture_kind": "gul-candidate-app-and-8-producer-live-acceptance",
+    "content_sha256": "sha256:da7dc761c9179ba021af32ae78576d48e4e267f3381abf06eb204811ef56cfb6",
+    "git_head": "aa3ab96f446d73e587f0ea3371fae72723ced18e"
+  },
+  "work_unit": {
+    "id": "E31-T2",
+    "kind": "task"
+  }
+}

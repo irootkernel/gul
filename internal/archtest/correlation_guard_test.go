@@ -437,6 +437,53 @@ func TestBrowserContextRefsHandleCanarySweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertClean("sorage.handoff.get", sorageOut)
+
+	// 4. Podway Watch frame projections (E30-FB-001): status --compact, observe, history dag.
+	for _, tc := range []struct {
+		id     string
+		op     string
+		schema string
+		result string
+	}{
+		{
+			id:     "status --compact",
+			op:     "session.status",
+			schema: "podway.scoped-compact-status-result/v1",
+			result: `{"schema":"podway.scoped-compact-status-result/v1","workspace":"` + wsUUID + `","workspace_sequence":1,"lifecycle":"active","retained_group_count":0,"trace_length":1,"request_id":"` + reqSentinel + `","context_refs":["` + pubRef + `","` + handleRaw + `","` + handleDoubleEnc + `"],"cursor":{"session":"` + sessUUID + `","session_revision":1,"attempt":{"session":"` + sessUUID + `","node":"` + handleRaw + `","attempt":1,"scope":{"kind":"base"}}},"items":[{"item":"` + grantRef + `","revision":1,"recorded":true}]}`,
+		},
+		{
+			id:     contracts.PodwayObserveID,
+			op:     "session.observe",
+			schema: "podway.observation-result/v8",
+			result: `{"schema":"podway.observation-result/v8","workspace":"` + wsUUID + `","workspace_sequence":2,"lifecycle":"active","retained_group_count":0,"trace_length":1,"title":"` + handleRaw + `","request_id":"` + reqSentinel + `","context_refs":["` + pubRef + `","` + handleRaw + `"],"open_blockers":["blk-1","` + handleRaw + `","` + handleDoubleEnc + `","` + grantRef + `","` + mutRef + `"],"counters":[{"scope":"base","node":"step-1","attempt_count":1,"decision_entry":1}],"goal":{"statement":"` + mutRef + `","revision":1,"outcome":"open","criteria":[{"id":"c1","statement":"` + grantRef + `","status":"pending"}]},"guidance":{"ready":true,"items":[{"item":"safe","required":true,"satisfied":true}]}}`,
+		},
+		{
+			id:     "history dag",
+			op:     "history.dag",
+			schema: "podway.successor-history-dag-result/v1",
+			result: `{"schema":"podway.successor-history-dag-result/v1","workspace":"` + wsUUID + `","session":"` + sessUUID + `","session_location":"current","session_revision":1,"request_id":"` + reqSentinel + `","context_refs":["` + pubRef + `","` + handleRaw + `"],"detail":{"definition_digest":"sha256:abcd","projection_digest":"sha256:ef01","scope":{"kind":"base"}},"graph":{"schema":"podway.dag/v1","entry":"start","definition_digest":"sha256:abcd","nodes":[{"id":"start","use":"task","type":"step","entry":true,"terminal":false},{"id":"` + handleRaw + `","use":"` + grantRef + `","type":"step","entry":false,"terminal":true}],"edges":[{"from":"start","to":"` + mutRef + `","effect":"advance"}],"execution_group":{"anchor":"start","success_return":"done"}}}`,
+		},
+	} {
+		wReg := contracts.ReadRegistration{
+			Tool: domain.ToolPodway, ID: tc.id, Profile: contracts.ProfilePodway,
+			Operation: tc.op, Schemas: []string{tc.schema}, Remote: true,
+		}
+		wRes, err := contracts.DecodeRead(wReg, contracts.ReadInput{
+			Body:     []byte(`{"schema":"podway.output/v4","command":"` + tc.op + `","request_id":"env-` + reqSentinel + `","generated_at":"2026-12-21T00:00:00Z","workspace":{"uuid":"` + wsUUID + `","latest_workspace_sequence":2},"result":` + tc.result + `,"warnings":[]}`),
+			ExitCode: &zero,
+		})
+		if err != nil {
+			t.Fatalf("DecodeRead(PodwayWatch %s): %v", tc.id, err)
+		}
+		wOut, err := contracts.ProjectPodwayWatch(wRes)
+		if err != nil {
+			t.Fatalf("ProjectPodwayWatch(%s): %v", tc.id, err)
+		}
+		assertClean("podway.watch."+tc.id, wOut)
+	}
+	if _, err := contracts.ProjectPodwayWatch(podRes); err != contracts.ErrRemoteProjection {
+		t.Fatalf("ProjectPodwayWatch(session.context) = %v, want ErrRemoteProjection", err)
+	}
 }
 
 func TestSpawnObserverTestOnly(t *testing.T) {

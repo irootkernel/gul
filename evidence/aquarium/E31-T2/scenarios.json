@@ -1,0 +1,778 @@
+{
+  "candidate_app_verification": {
+    "app_path": "Gul Candidate.app",
+    "executable_rel": "Gul Candidate.app/Contents/MacOS/gul",
+    "executable_sha256": "sha256:da7dc761c9179ba021af32ae78576d48e4e267f3381abf06eb204811ef56cfb6",
+    "desktop_authority_true": true,
+    "diagnose_samples": {
+      "local_only": {
+        "exit_code": 0,
+        "report": {
+          "bound": {
+            "origin": "https://127.0.0.1:59176",
+            "port": 59176,
+            "status": "bound"
+          },
+          "configured": {
+            "effective_port": 59176,
+            "effective_state": "observed",
+            "effective_tailnet_host": "",
+            "flag_overrides": [
+              "port",
+              "dolgorae-socket",
+              "workspace-root"
+            ],
+            "remote_enabled": false,
+            "restart_required": false,
+            "saved_port": 59176,
+            "saved_tailnet_host": "",
+            "status": "configured"
+          },
+          "local_delivery": {
+            "status": "verified"
+          },
+          "not_tested": [
+            "remote_verified"
+          ],
+          "ok": true,
+          "remote_verified": {
+            "reason": "tailscale_unavailable",
+            "status": "not_tested"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      },
+      "not_running": {
+        "exit_code": 1,
+        "report": {
+          "bound": {
+            "reason": "missing_data_directory",
+            "status": "not_bound"
+          },
+          "configured": {
+            "effective_state": "unknown",
+            "effective_tailnet_host": "",
+            "flag_overrides": [],
+            "remote_enabled": false,
+            "restart_required": false,
+            "saved_tailnet_host": "",
+            "status": "unconfigured"
+          },
+          "local_delivery": {
+            "status": "not_tested"
+          },
+          "not_tested": [
+            "local_delivery",
+            "remote_verified"
+          ],
+          "ok": false,
+          "remote_verified": {
+            "status": "not_tested"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      },
+      "owner_remote_disabled": {
+        "exit_code": 1,
+        "report": {
+          "bound": {
+            "origin": "https://127.0.0.1:59176",
+            "port": 59176,
+            "status": "bound"
+          },
+          "configured": {
+            "effective_port": 59176,
+            "effective_state": "observed",
+            "effective_tailnet_host": "",
+            "flag_overrides": [
+              "port",
+              "dolgorae-socket",
+              "workspace-root"
+            ],
+            "remote_enabled": false,
+            "restart_required": false,
+            "saved_port": 59176,
+            "saved_tailnet_host": "",
+            "status": "configured"
+          },
+          "local_delivery": {
+            "status": "verified"
+          },
+          "not_tested": [],
+          "ok": false,
+          "remote_verified": {
+            "reason": "owner_remote_disabled",
+            "status": "failed"
+          },
+          "schema": "gul.diagnose/v1"
+        }
+      }
+    }
+  },
+  "cleanup_audit": {
+    "tracked_roots": 12,
+    "leftover_procs": [],
+    "leftover_sockets": [],
+    "leftover_temp_dirs": [],
+    "zero_zero_zero": true
+  },
+  "client_surfaces": [
+    "headless_chrome_1440x900_local",
+    "headless_chrome_1280x900_local",
+    "headless_chrome_834x1194_remote_simulated_tailnet",
+    "headless_chrome_390x844_remote_simulated_tailnet",
+    "packaged_gul_candidate_app_serve_attach_diagnose"
+  ],
+  "concurrency_scope": "5 distinct registered live Git worktrees (main + 4 linked) dispatched simultaneously through real clirunner.Runner proving live Podway overall cap 4 / per-worktree 1 and Sanho overall cap 2 / per-worktree 1 with active queuing (E30-FB-003), plus live Mulgae 10s status / 30s runs list cadence floors.",
+  "handle_exclusion_scope": "live DOM + unary HTTP JSON responses + ALL decoded streaming Watch/SSE chunks on BOTH local and simulated Tailnet remote ingresses (E30-FB-001); Go-side Watch stream frame sweeps; internal/archtest TestBrowserContextRefsHandleCanarySweep (incl. ProjectPodwayWatch) and internal/cockpit/contracts TestProjectPodwayWatchHandleCanary.",
+  "headless": true,
+  "initiative": "INIT-07",
+  "live_browser_4viewport_verification": {
+    "all_zero_overflow": true,
+    "channel": "chrome",
+    "headless": true,
+    "local": {
+      "active_watch_extra_corr_calls": 0,
+      "browser_idle_35s_extra_corr_calls": 0,
+      "browser_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "channel_target_only_nav_ok": true,
+      "checks_idle_extra_corr_calls": 0,
+      "checks_live_context_ref_filter_ok": true,
+      "desktop_authority": false,
+      "error_cards": 0,
+      "handle_leaks": 0,
+      "headless": true,
+      "ingress": "local",
+      "local_ingress": true,
+      "reload_corr_calls": 1,
+      "reviews_idle_extra_corr_calls": 0,
+      "s5_idle_extra_corr_calls": 0,
+      "screenshots": [
+        {
+          "bytes": 191584,
+          "filename": "local-1440x900-sessions-links.png",
+          "height": 900,
+          "sha256": "sha256:2dbc4cf74124e77df1f44324118b0e583932b8fb67b9ca4f6568e24d0c50a94e",
+          "stage": "local-1440-sessions",
+          "viewport": "1440x900",
+          "width": 1440
+        },
+        {
+          "bytes": 142423,
+          "filename": "local-1440x900-workflows.png",
+          "height": 900,
+          "sha256": "sha256:c2926a09f2eee795ee415a919a5e7c71dd4a013579ad28b787ac447e0c71b277",
+          "stage": "local-1440-workflows",
+          "viewport": "1440x900",
+          "width": 1440
+        },
+        {
+          "bytes": 89729,
+          "filename": "local-1280x900-checks-filter.png",
+          "height": 900,
+          "sha256": "sha256:cada343c4d70f04819018b6d3bfd3fa6217886c755cceab34110769b1bd4ba13",
+          "stage": "local-1280-checks",
+          "viewport": "1280x900",
+          "width": 1280
+        }
+      ],
+      "total_corr_calls": 10,
+      "total_gul_rpc_responses_observed": 224,
+      "total_gul_rpc_responses_scanned": 57,
+      "unresolved_badges_observed": 3,
+      "usage_extra_corr_calls": 0,
+      "viewport_checks": [
+        {
+          "height": 900,
+          "innerHeight": 900,
+          "innerWidth": 1440,
+          "overflow": false,
+          "scrollWidth": 1440,
+          "stage": "local-1440-sessions",
+          "width": 1440
+        },
+        {
+          "height": 900,
+          "innerHeight": 900,
+          "innerWidth": 1440,
+          "overflow": false,
+          "scrollWidth": 1440,
+          "stage": "local-1440-workflows",
+          "width": 1440
+        },
+        {
+          "height": 900,
+          "innerHeight": 900,
+          "innerWidth": 1280,
+          "overflow": false,
+          "scrollWidth": 1280,
+          "stage": "local-1280-checks",
+          "width": 1280
+        }
+      ],
+      "watch_stream_bytes_scanned": 69913,
+      "watch_stream_chunks_scanned": 83,
+      "watch_streams_opened": 11
+    },
+    "ok": true,
+    "producer_windows": {
+      "browser_idle_35s": {
+        "dolgorae": {
+          "handshake_describe_ops": 12,
+          "health": 12,
+          "event_stream": 0,
+          "domain_data_or_reverse": 22
+        }
+      },
+      "browser_reload": {
+        "dolgorae": {
+          "handshake_describe_ops": 2,
+          "health": 1,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "gaori": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haepari": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haeryong": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "sorage": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        }
+      },
+      "browser_tab_switch": {
+        "dolgorae": {
+          "handshake_describe_ops": 8,
+          "health": 4,
+          "event_stream": 0,
+          "domain_data_or_reverse": 4
+        },
+        "gaori": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 2
+        },
+        "haepari": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 5,
+          "domain_data_or_reverse": 9
+        },
+        "haeryong": {
+          "handshake_describe_ops": 0,
+          "health": 1,
+          "event_stream": 0,
+          "domain_data_or_reverse": 15
+        },
+        "mulgae": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 3
+        },
+        "podway": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 2
+        },
+        "sanho": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 6
+        },
+        "sorage": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 2,
+          "domain_data_or_reverse": 10
+        }
+      }
+    },
+    "remote": {
+      "active_watch_extra_corr_calls": 0,
+      "browser_idle_35s_extra_corr_calls": "not_exercised",
+      "browser_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "channel_target_only_nav_ok": true,
+      "checks_idle_extra_corr_calls": 0,
+      "checks_live_context_ref_filter_ok": "not_exercised",
+      "desktop_authority": false,
+      "error_cards": 0,
+      "handle_leaks": 0,
+      "headless": true,
+      "ingress": "remote",
+      "local_ingress": false,
+      "reload_corr_calls": 1,
+      "reviews_idle_extra_corr_calls": 0,
+      "s5_idle_extra_corr_calls": 0,
+      "screenshots": [
+        {
+          "bytes": 152644,
+          "filename": "remote-834x1194-reviews-links.png",
+          "height": 1194,
+          "sha256": "sha256:836b88ade46b5518f0c3e65d1515a3a63f6874cff89f80f523c996bd81fa7969",
+          "stage": "remote-834-reviews",
+          "viewport": "834x1194",
+          "width": 834
+        },
+        {
+          "bytes": 44643,
+          "filename": "remote-390x844-handoffs-links.png",
+          "height": 844,
+          "sha256": "sha256:77e1178dcec99048df18d6f69928bca9cc8c1c8ec5be4d4f593cad69d0aca505",
+          "stage": "remote-390-handoffs",
+          "viewport": "390x844",
+          "width": 390
+        },
+        {
+          "bytes": 49219,
+          "filename": "remote-390x844-resources-links.png",
+          "height": 844,
+          "sha256": "sha256:f97be24ab2b1868b82136e4663d39f5b08c019121366c722ffa3bd9088d19fe1",
+          "stage": "remote-390-resources",
+          "viewport": "390x844",
+          "width": 390
+        }
+      ],
+      "total_corr_calls": 9,
+      "total_gul_rpc_responses_observed": 193,
+      "total_gul_rpc_responses_scanned": 54,
+      "unresolved_badges_observed": 3,
+      "usage_extra_corr_calls": 0,
+      "viewport_checks": [
+        {
+          "height": 1194,
+          "innerHeight": 1194,
+          "innerWidth": 834,
+          "overflow": false,
+          "scrollWidth": 834,
+          "stage": "remote-834-reviews",
+          "width": 834
+        },
+        {
+          "height": 844,
+          "innerHeight": 844,
+          "innerWidth": 390,
+          "overflow": false,
+          "scrollWidth": 390,
+          "stage": "remote-390-handoffs",
+          "width": 390
+        },
+        {
+          "height": 844,
+          "innerHeight": 844,
+          "innerWidth": 390,
+          "overflow": false,
+          "scrollWidth": 390,
+          "stage": "remote-390-resources",
+          "width": 390
+        }
+      ],
+      "watch_stream_bytes_scanned": 70338,
+      "watch_stream_chunks_scanned": 63,
+      "watch_streams_opened": 11
+    },
+    "screenshots": [
+      {
+        "bytes": 191584,
+        "filename": "local-1440x900-sessions-links.png",
+        "height": 900,
+        "sha256": "sha256:2dbc4cf74124e77df1f44324118b0e583932b8fb67b9ca4f6568e24d0c50a94e",
+        "stage": "local-1440-sessions",
+        "viewport": "1440x900",
+        "width": 1440
+      },
+      {
+        "bytes": 142423,
+        "filename": "local-1440x900-workflows.png",
+        "height": 900,
+        "sha256": "sha256:c2926a09f2eee795ee415a919a5e7c71dd4a013579ad28b787ac447e0c71b277",
+        "stage": "local-1440-workflows",
+        "viewport": "1440x900",
+        "width": 1440
+      },
+      {
+        "bytes": 89729,
+        "filename": "local-1280x900-checks-filter.png",
+        "height": 900,
+        "sha256": "sha256:cada343c4d70f04819018b6d3bfd3fa6217886c755cceab34110769b1bd4ba13",
+        "stage": "local-1280-checks",
+        "viewport": "1280x900",
+        "width": 1280
+      },
+      {
+        "bytes": 152644,
+        "filename": "remote-834x1194-reviews-links.png",
+        "height": 1194,
+        "sha256": "sha256:836b88ade46b5518f0c3e65d1515a3a63f6874cff89f80f523c996bd81fa7969",
+        "stage": "remote-834-reviews",
+        "viewport": "834x1194",
+        "width": 834
+      },
+      {
+        "bytes": 44643,
+        "filename": "remote-390x844-handoffs-links.png",
+        "height": 844,
+        "sha256": "sha256:77e1178dcec99048df18d6f69928bca9cc8c1c8ec5be4d4f593cad69d0aca505",
+        "stage": "remote-390-handoffs",
+        "viewport": "390x844",
+        "width": 390
+      },
+      {
+        "bytes": 49219,
+        "filename": "remote-390x844-resources-links.png",
+        "height": 844,
+        "sha256": "sha256:f97be24ab2b1868b82136e4663d39f5b08c019121366c722ffa3bd9088d19fe1",
+        "stage": "remote-390-resources",
+        "viewport": "390x844",
+        "width": 390
+      }
+    ],
+    "total_watch_stream_chunks_scanned": 146,
+    "total_watch_streams_opened": 22,
+    "viewports_verified": [
+      "1440x900",
+      "1280x900",
+      "834x1194",
+      "390x844"
+    ]
+  },
+  "native_surface_status": "packaged_candidate_app_verified_desktop_authority_and_diagnose_json; wkwebview_covered_by_make_test_desktop_webview; physical_handset_unverified",
+  "phase1_fixtures": 0,
+  "physical_handset": "unverified",
+  "producers_live": 8,
+  "protected_trees": {
+    "immutable_trees_checked": 13,
+    "immutable_violations": [],
+    "haepari_system_notes": [
+      "concurrent-system-mtime-only: ~/.haepari-release: added=0 removed=0 non_mtime=0 mtime_only=1"
+    ],
+    "sibling_repos_checked": 8,
+    "sibling_violations": [],
+    "concurrent_external_sibling_notes": [
+      "external-concurrent-sibling: gaori: git status changed during run (explicitly disclosed via GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS; harness uses only ../.producer-packets/ binaries and /private/tmp/e31-*)",
+      "external-concurrent-sibling: podway: git status changed during run (explicitly disclosed via GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS; harness uses only ../.producer-packets/ binaries and /private/tmp/e31-*)"
+    ],
+    "tree_entry_counts": {
+      "~/.config/mulgae": 0,
+      "~/.config/podway": 0,
+      "~/.config/sanho": 0,
+      "~/.dolgorae": 414,
+      "~/.haepari-release": 40835,
+      "~/.haepari-release-refs": 4,
+      "~/.mulgae": 3,
+      "~/.podway": 26,
+      "~/.sanho": 2215,
+      "~/.sorage": 815,
+      "~/Library/Application Support/Gul": 7,
+      "~/Library/Application Support/Haeryong": 3,
+      "~/Library/Application Support/Mulgae": 0,
+      "~/Library/Application Support/Podway": 2,
+      "~/Library/Application Support/Sanho": 0
+    }
+  },
+  "remote_mechanism": "simulated_tailnet_loopback_serve_fixture",
+  "scenario_1_to_3": {
+    "cold1_classification": {
+      "dolgorae": {
+        "handshake_describe_ops": 1,
+        "health": 1,
+        "event_stream": 0,
+        "domain_data_or_reverse": 0
+      },
+      "gaori": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "haepari": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "haeryong": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "mulgae": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "podway": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 6
+      },
+      "sanho": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      },
+      "sorage": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 1
+      }
+    },
+    "go_watch_frames_scanned": 8,
+    "pass": true,
+    "podway_6session_oracle": {
+      "resync_archive": 1,
+      "resync_shows": 0,
+      "resync_status": 1,
+      "sel1_shows": 4,
+      "sel2_shows": 2,
+      "sel3_shows": 0
+    },
+    "s2_backward_resources_ok": true,
+    "s2_backward_reviews_ok": true,
+    "s3_haeryong_draft_zero_refs": true,
+    "s3_live_join_refs_only_ok": true,
+    "s3_live_sorage_handoff_memo": true,
+    "s3_sanho_home_unchanged": true,
+    "s3_target_only_channel_ok": true
+  },
+  "scenario_4_live_unreferenced_and_r1_27": {
+    "live_dolgorae_unreferenced": true,
+    "live_gaori_oversized_len": 202,
+    "live_gaori_unreferenced": true,
+    "live_podway_unreferenced": true,
+    "pass": true
+  },
+  "scenario_5_and_fail_closed": {
+    "foreign_dolgorae_not_indexed": true,
+    "foreign_scope_verified": true,
+    "handle_scope_injection_400": true,
+    "pass": true,
+    "short_sha_corr_200_0_spawns": true,
+    "short_sha_lib_400_0_spawns": true,
+    "unregistered_worktree_403": true
+  },
+  "scenario_6_filters_concurrency_cadence_and_idle": {
+    "dolgorae_live_filter_ok": true,
+    "gaori_live_filter_ok": true,
+    "go_idle_classification_table": {
+      "dolgorae": {
+        "handshake_describe_ops": 21,
+        "health": 21,
+        "event_stream": 0,
+        "domain_data_or_reverse": 0
+      },
+      "podway": {
+        "handshake_describe_ops": 0,
+        "health": 0,
+        "event_stream": 0,
+        "domain_data_or_reverse": 6
+      }
+    },
+    "go_idle_window_seconds": 62,
+    "haeryong_docs_jobs_filter_ok": true,
+    "mulgae_floor_spawns": {
+      "runs_list_30s": 1,
+      "status_10s": 1
+    },
+    "pass": true,
+    "podway_5wt_concurrency": {
+      "cap_overall": 4,
+      "cap_per_worktree": 1,
+      "distinct_worktrees": 5,
+      "max_overall": 4,
+      "max_per_worktree": 1
+    },
+    "sanho_5wt_concurrency": {
+      "cap_overall": 2,
+      "cap_per_worktree": 1,
+      "distinct_worktrees": 5,
+      "max_overall": 2,
+      "max_per_worktree": 1
+    },
+    "trigger_diffs": {
+      "anchor_click": {
+        "dolgorae": {
+          "handshake_describe_ops": 1,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "gaori": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haepari": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haeryong": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "sorage": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        }
+      },
+      "record_selection": {
+        "dolgorae": {
+          "handshake_describe_ops": 1,
+          "health": 1,
+          "event_stream": 0,
+          "domain_data_or_reverse": 0
+        },
+        "gaori": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haepari": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "haeryong": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "mulgae": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "podway": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "sanho": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        },
+        "sorage": {
+          "handshake_describe_ops": 0,
+          "health": 0,
+          "event_stream": 0,
+          "domain_data_or_reverse": 1
+        }
+      },
+      "watch_resync_checks": {},
+      "watch_resync_reviews": {}
+    }
+  },
+  "scenario_7_bounds_overflow_and_d11": {
+    "d11_gaori_r4_21_invariant": true,
+    "d11_haeryong_digest_invariant": true,
+    "d11_sorage_replay_invariant": true,
+    "d37_dolgorae_own2_plus_14_ok": true,
+    "d37_mulgae_14_plus_ambient_ok": true,
+    "d37_mulgae_diagnostic_observed": true,
+    "d37_mulgae_haepari_lock_attr_ok": true,
+    "d37_mulgae_run_id": "r_01a29b2c-c5d2-7d17-b0e1-d8ebf6ac317c",
+    "haeryong_body_plus_header_16_ok": true,
+    "haeryong_body_plus_header_17_400": true,
+    "over16_fail_closed_producers": [
+      "dolgorae",
+      "podway",
+      "gaori",
+      "sorage",
+      "haeryong",
+      "mulgae"
+    ],
+    "pass": true,
+    "podway_16_control_ok": true,
+    "section_5_3_i1_creation_ok": true
+  },
+  "schema": "gul.e31-t2-scenarios/v1",
+  "section_5_4_tool_removal_d50_and_d33": {
+    "d33_dolgorae_survived_stop": true,
+    "pass": true,
+    "tool_degradations": {
+      "dolgorae_d50": {
+        "remaining_tools_ok": true,
+        "tool_unavailable_badge": true,
+        "uds_reqs_while_disabled": 0
+      },
+      "gaori": {
+        "degraded_cleanly": true,
+        "remaining_tools_ok": true,
+        "restored": true
+      },
+      "haepari": {
+        "remaining_tools_ok": true,
+        "unavailable_state_verified": true
+      },
+      "haeryong": {
+        "remaining_tools_ok": true,
+        "unavailable_state_verified": true
+      },
+      "mulgae": {
+        "degraded_cleanly": true,
+        "remaining_tools_ok": true,
+        "restored": true
+      },
+      "podway": {
+        "degraded_cleanly": true,
+        "remaining_tools_ok": true,
+        "restored": true
+      },
+      "podway_incompatible": {
+        "health_incompatible": true,
+        "invoke_409_no_leak": true,
+        "restored": true,
+        "unresolved_badge_ok": true
+      },
+      "sanho": {
+        "degraded_cleanly": true,
+        "remaining_tools_ok": true,
+        "restored": true
+      },
+      "sorage": {
+        "remaining_tools_ok": true,
+        "unavailable_state_verified": true
+      }
+    },
+    "workspace_detach_403_ok": true
+  },
+  "task": "E31-T2"
+}

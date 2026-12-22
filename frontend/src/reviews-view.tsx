@@ -239,8 +239,9 @@ function WorkspaceReviews({clients, client, workspace, targetRunId, navigate, se
     if (wasVisible !== isVisible) watch.current!.visibility(isVisible);
     else watch.current!.focusChanged();
   }, [docFocus]);
-  useEffect(() => { watch.current!.setHealth(watchHealth, generation); }, [watchHealth, generation]);
   // Amendment 4: gate deep-link run selection on usable health to preserve stop-state zero-Invoke invariant.
+  // Run before setHealth so cold deep-links populate panel.run before the initial Watch opens, avoiding an
+  // immediate open-and-abort of an unselected Watch that would burn Mulgae's 30s runs-list cadence floor.
   useEffect(() => {
     if (!targetRunId || watchHealth !== "usable") return;
     const token = `${workspace}:${targetRunId}`;
@@ -249,6 +250,7 @@ function WorkspaceReviews({clients, client, workspace, targetRunId, navigate, se
     setClicked(undefined);
     watch.current!.select(targetRunId);
   }, [workspace, targetRunId, watchHealth]);
+  useEffect(() => { watch.current!.setHealth(watchHealth, generation); }, [watchHealth, generation]);
 
   const repoRefs = useMemo(() => {
     const refs = new Set<string>();

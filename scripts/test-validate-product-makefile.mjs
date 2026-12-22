@@ -35,7 +35,7 @@ for (const [name, mutate, pattern] of [
 
 const excludedOptins = ["GUL_RUN_NATIVE_WAILS_TEST", "GUL_RUN_V2_CAMPAIGN",
   "GUL_E2_DOLGORAE_EXECUTABLE", "GUL_E2_DOLGORAE_ARCHIVE", "GUL_E2_DOLGORAE_SOURCE",
-  "GUL_LIVE_DOLGORAE_E2E", "GUL_LIVE_DOLGORAE_BIN", "GUL_E26_HAEPARI_BIN", "GUL_E26_MULGAE_BIN", "GUL_E27_HAEPARI_BIN", "GUL_E27_MULGAE_BIN", "GUL_E29_SORAGE_BIN", "GUL_E29_SORAGE_V016_BIN", "GUL_E30_PODWAY_BIN", "GUL_E30_LIVE_QUALIFICATION", "GUL_E31_GAORI_BIN", "GUL_E31_SORAGE_BIN"];
+  "GUL_LIVE_DOLGORAE_E2E", "GUL_LIVE_DOLGORAE_BIN", "GUL_E26_HAEPARI_BIN", "GUL_E26_MULGAE_BIN", "GUL_E27_HAEPARI_BIN", "GUL_E27_MULGAE_BIN", "GUL_E29_SORAGE_BIN", "GUL_E29_SORAGE_V016_BIN", "GUL_E30_PODWAY_BIN", "GUL_E30_LIVE_QUALIFICATION", "GUL_E31_GAORI_BIN", "GUL_E31_SORAGE_BIN", "GUL_E31_LIVE_ACCEPTANCE", "GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS"];
 for (const suffix of ["go test -race -timeout=20m ./...", "$(MAKE) --no-print-directory test-unit"]) {
   const recipe = current.split("\n").find(line => line.endsWith(suffix) && line.trim().startsWith("@env "));
   assert.ok(recipe, "default command must have an explicit child environment");
