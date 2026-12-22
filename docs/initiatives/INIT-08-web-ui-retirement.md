@@ -34,7 +34,7 @@
    manager through Dolgorae. It depends on EPIC-014 (INIT-02), so Haeryong may
    run it during INIT-03..INIT-07, where Haeryong has no member Epic (D44).
    Haeryong's order is EPIC-013, EPIC-014, EPIC-012, EPIC-015 (D21).
-2. Gul E32. Entry: INIT-07 Completed and gate K8: Haeryong EPIC-012
+2. Gul E32. Entry: INIT-07 Completed, standalone Gul Epic `E35` ([Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md), outside Initiatives under D45) Completed, and gate K8: Haeryong EPIC-012
    complete. E32 ends with the Gul release (E32-T3).
 3. Tool Epics, which may overlap if Master chooses: Haeryong EPIC-015, whose
    own preflight and TASK-015-05 renderer gate run against the E32 release;
@@ -46,7 +46,7 @@ Decisions: D15, D18, D21, D39, D45, D46. External members: none.
 
 ## 4. Entry criteria
 
-- INIT-07 is Completed.
+- INIT-07 is Completed and standalone Gul Epic `E35` (`E35-T1`..`E35-T5`, outside Initiatives under D45) is Completed in Gul's [roadmap](../roadmap.md).
 - Master authorizes INIT-08, and separately authorizes the Gul release of
   E32-T3 through its release workflow.
 - Haeryong EPIC-012 is Completed, delivering its backend API, CLI,
@@ -74,7 +74,7 @@ Decisions: D15, D18, D21, D39, D45, D46. External members: none.
   evidence. It repeats the INIT-06 Handoff and Memo journeys for Sorage. It
   also extends `scripts/check-sot.mjs` and `scripts/test-sot.mjs` so Roadmap §8
   `Release scope:` can express non-contiguous completed Epic sets (e.g.,
-  `E0..E31, E34`) before `E32-T3` cuts the release. The records go to both
+  `E0..E31, E34, E35`) before `E32-T3` cuts the release. The records go to both
   tools; a Fail or Indeterminate keeps Haeryong's TASK-015-01 from starting
   under Haeryong's own rule.
 - E32-T3 produces the Gul release through `$aquarium:release-handler`, with
@@ -185,3 +185,4 @@ Initiatives are complete.
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
 | 2026-12-18 | Amended under D53–D55: retains Order 8 of 8; retired consumable screen package mount and `R2-05/R3-05` screen-source handover; updated Gate K8, `E32-T1`–`E32-T2`, and `E33-T1` to Gul-native `EPIC-012` Wiki Manager UI over Haeryong backend API/CLI/schema/manifest and `E34-T5` I6 v2 single-gateway acceptance checks |
+| 2026-12-22 | Recorded standalone Gul Epic `E35` ([Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md), outside Initiatives under D45) executing between Completed `INIT-07` (`E31`) and `E32` entry, and updated `E32-T2`'s non-contiguous `Release scope:` example to `E0..E31, E34, E35` |
