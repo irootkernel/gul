@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Role | Shared implementation dossier for roadmap Epics E18..E33 |
-| Status | Adopted in E18-T1. `INIT-01`..`INIT-07` (`E18`..`E31`) and standalone Gul Epic `E34` ([Overhaul](GUL-OVERHAUL.md), D53) are Completed and accepted by Master; standalone Gul Epic `E35` ([Test Optimization](GUL-TEST-OPTIMIZATION.md), outside Initiatives under D45) is Planned ahead of `INIT-08` (`E32`, `E33`, gated on Gate K8) |
+| Status | Adopted in E18-T1. `INIT-01`..`INIT-07` (`E18`..`E31`) and standalone Gul Epic `E34` ([Overhaul](GUL-OVERHAUL.md), D53) are Completed and accepted by Master; standalone Gul Epic `E35` ([Test Optimization](GUL-TEST-OPTIMIZATION.md), outside Initiatives under D45) is Completed and accepted by Master ahead of `INIT-08` (`E32`, `E33`, gated on Gate K8) |
 | Authority | Planning and acceptance reference. The [roadmap](../roadmap.md) owns IDs, order, status and activation. The five source-of-truth documents govern implementation |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2), accepted by Master on 2026-11-29 and updated through 2026-12-21. Its Appendix A records D1–D56 |
 | Initiatives | [Cockpit Initiatives](../initiatives/README.md) INIT-01..INIT-08 (D40–D46): the packages of whole Epics that set the Epic order, the acceptance Tasks and the Handoffs at each tool Epic start |
