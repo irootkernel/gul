@@ -27,58 +27,48 @@ api-check:
 	@node api/scripts/api-command.mjs check
 
 test-prepare:
-	@./scripts/toolchain-check.sh --backup-only
-	@./scripts/toolchain-check.sh --manifest-only
-	@./scripts/toolchain-check.sh --go-only
-	@./scripts/toolchain-check.sh --bun-only
+	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh
+	@test -d node_modules || { echo "missing node_modules; run bun install --frozen-lockfile --ignore-scripts" >&2; exit 1; }
 	@bash -n scripts/*.sh
-	@node scripts/test-validate-product-go-manifest.mjs
+	@bash scripts/with-test-go.sh bash scripts/check-go.sh
+	@bash scripts/with-test-go.sh node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs
 	@node scripts/test-build-contracts.mjs
 	@node scripts/test-validate-frontend-config.mjs
 	@node scripts/check-frontend-boundaries.mjs --self-test
 	@node scripts/check-frontend-boundaries.mjs --enforce-no-spawn-sync
-	@GOTOOLCHAIN=local go test -timeout=5m ./internal/archtest
-	@GOTOOLCHAIN=local go mod download
-	@bun install --frozen-lockfile --ignore-scripts
+	@bash scripts/check-sot.sh
+	@node scripts/test-sot.mjs
+	@node scripts/check-scenarios.mjs
+	@git --no-pager diff --check
+	@bash scripts/with-test-go.sh node api/scripts/api-command.mjs check
+	@bun run typecheck
+	@bun frontend/scripts/check-bundle.mjs
+	@bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -timeout=5m ./internal/archtest
 
 test-unit:
-	@./scripts/toolchain-check.sh --backup-only
-	@./scripts/toolchain-check.sh --go-only
-	@./scripts/test-toolchain-check.sh --mode routine
+	@bash scripts/with-test-go.sh ./scripts/test-toolchain-check.sh --mode routine
 	@python3 -B e2e/test_run.py
 	@python3 scripts/test-backup-gul.py --mode routine
 	@python3 -B scripts/test-package-app.py
-	@node scripts/test-validate-product-go-manifest.mjs
-	@node scripts/test-validate-product-package.mjs
+	@python3 -B frontend/browser/test_harness_artifacts.py
 	@bash scripts/test-run-hermetic-go-test.sh
-	@node scripts/test-validate-frontend-config.mjs
-	@bun run typecheck
 	@bun run test
-	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=10m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh unit)
-	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=5m -tags release -skip '^TestDeploy(Unit|Int)_' ./cmd/gul
+	@bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=10m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh unit)
+	@bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=5m -tags release -skip '^TestDeploy(Unit|Int)_' ./cmd/gul
 
 check:
-	@./scripts/toolchain-check.sh
-	@bash scripts/check-go.sh
-	@bun run typecheck
-	@$(MAKE) --no-print-directory frontend-check
-	@$(MAKE) --no-print-directory api-check
-	@git --no-pager diff --check
+	@$(MAKE) --no-print-directory test-prepare
 
 test-int:
-	@./scripts/toolchain-check.sh --go-only
-	@bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh int)
+	@bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -skip '^TestDeploy(Unit|Int)_' $$(bash scripts/go-test-tiers.sh int)
 
 test-deploy-unit:
-	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh --backup-only
-	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh --go-only
 	@bash scripts/with-test-go.sh ./scripts/test-toolchain-check.sh --mode deploy
 	@python3 scripts/test-backup-gul.py --mode deploy
 	@GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $$(bash scripts/go-test-tiers.sh deploy-unit)
 
 test-deploy-int:
-	@bash scripts/with-test-go.sh ./scripts/toolchain-check.sh --go-only
 	@GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $$(bash scripts/go-test-tiers.sh deploy-int)
 
 test-e2e-system:
@@ -112,20 +102,20 @@ test-ui:
 	@$(MAKE) --no-print-directory test-e2e-ui
 
 test:
-	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-serial
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-prepare
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-unit
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-int
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-e2e
 
 test-serial:
 	@$(MAKE) --no-print-directory test-prepare
-	@$(MAKE) --no-print-directory check
-	@$(MAKE) --no-print-directory test-sot
 	@$(MAKE) --no-print-directory test-unit
 	@$(MAKE) --no-print-directory test-int
 	@$(MAKE) --no-print-directory test-e2e
 
-
 test-sot:
-	@./scripts/check-sot.sh
-	@bun scripts/test-sot.mjs
+	@bash scripts/check-sot.sh
+	@node scripts/test-sot.mjs
 
 test-library-shell:
 	@bash scripts/with-test-go.sh python3 -B frontend/browser/verify-library-shell.py --mode all

@@ -2555,7 +2555,7 @@ The native compatible-pair rehearsal remains a separate acceptance boundary.
 
 Project dependency manifests must match TypeScript `7.0.2`, React/React DOM `19.2.7`, React/React DOM types `19.3.0`, Bun types `1.4.2`, protobuf-go `1.36.12`, connect-go `1.20.0`, Connect-ES/Connect-Web `2.1.2`, Protobuf-ES `2.14.0`, modernc SQLite `1.57.0`, and the Wails Go module `v3.0.0-beta.24`. The Wails module pin is separate from the `wails3` host CLI minimum. The read-only `make toolchain-check` reports a Go pin mismatch and missing or below-minimum host tools; it never installs or substitutes a dependency. Project validation reports dependency or generator pin drift. Wails v2 does not satisfy the Wails v3 beta minimum.
 
-The Makefile provides `toolchain-check`, `generate-frontend`, `frontend-check`, `generate-api`, `api-check`, `test-prepare`, `check`, `test-unit`, `test-int`, `test-e2e` and `test`. Section 10 of the implementation memo records the serial order and drift checks.
+The Makefile provides a two-cadence, zero-duplication command facade: `toolchain-check`, `generate-frontend`, `frontend-check`, `generate-api`, `api-check`, the everyday routine gate `test` (`test-prepare` -> `test-unit` -> `test-int` -> `test-e2e` [`test-e2e-system` -> `test-e2e-ui`]), the disjoint self-contained closeout/release gate `test-deploy` (`test-deploy-unit` -> `test-deploy-int` -> `test-deploy-e2e` [`test-deploy-e2e-system` -> `test-deploy-e2e-ui`]), and standalone aliases (`check`, `test-sot`, `test-ui`, `test-library-shell`, `test-desktop-webview`, `test-serial`). Section 10 of the implementation memo records the sequential order, layer isolation, and drift checks.
 
 ## 18. Artifact migration matrix
 

@@ -5536,15 +5536,18 @@ These cases are normative future acceptance owned by the Roadmap tasks named in 
 
 ## 10. Standard command contract
 
-The root Makefile defines the developer commands. The frontend targets (`generate-frontend`, `frontend-check`) build or check the tracked bundle. The API targets (`generate-api`, `api-check`) regenerate or check the Gul API outputs. The check targets detect drift without rewriting checked outputs.
+The root Makefile defines a two-cadence, zero-duplication command facade aligned 1:1 with `.gaori/tester.yaml` (14 commands; parent `timeout_sec` ceilings >= sequential child sums). The frontend targets (`generate-frontend`, `frontend-check`) build or check the tracked bundle. The API targets (`generate-api`, `api-check`) regenerate or check the Gul API outputs. The check targets detect drift without rewriting checked outputs.
 
-- `test-prepare` checks the host tools, shell syntax and project manifests, runs the architecture checks and prepares Go and locked Bun dependencies.
-- `check` runs the toolchain, Go and frontend type checks, frontend bundle drift, Gul API drift and Git whitespace checks. `test-int` delegates to it.
-- `test-unit` runs the tooling and frontend suites, product Go race tests and the release-tagged Gul command tests.
-- `test-e2e` checks the frontend bundle and runs the browser campaign. Live Dolgorae scenarios are opt-in and require isolated state.
-- `test` selects the pinned test Go toolchain and runs `test-prepare`, `check`, `test-unit` and `test-e2e` in that order.
+- **Routine gate (`make test`):** Runs `test-prepare` -> `test-unit` -> `test-int` -> `test-e2e` (`test-e2e-system` -> `test-e2e-ui`) on separate sequential recipe lines (safe under `make -j`). Every static check, package tier, and toolchain check executes at most once:
+  - `test-prepare` runs a single full `toolchain-check.sh`, checks local `node_modules` presence (no unconditional network downloads), shell syntax, `check-go.sh`, structured manifest/build-contract/frontend-boundary validators, `check-sot.sh`, `test-sot.mjs`, `check-scenarios.mjs`, `git diff --check`, `api-command.mjs check`, `bun run typecheck`, `check-bundle.mjs`, and `./internal/archtest`.
+  - `test-unit` runs routine script/runner unit tests (including `frontend/browser/test_harness_artifacts.py`), in-process `bun run test`, and the 18-package Go unit tier + `-tags release ./cmd/gul` through `scripts/run-hermetic-go-test.sh` (skipping `^TestDeploy(Unit|Int)_`).
+  - `test-int` runs the 15-package Go integration tier through `scripts/run-hermetic-go-test.sh` (skipping `^TestDeploy(Unit|Int)_`).
+  - `test-e2e` runs `test-e2e-system` (core native `WKWebView` + compiled `gul` CLI smoke) followed by `test-e2e-ui` (pre-built `GUL_E2E_BIN_DIR` real-host Chromium campaigns `e2e/run.py` [`S1..S10`] + `verify-library-shell.py --mode routine`).
+- **Closeout / release gate (`make test-deploy`):** Self-contained with zero routine test-tier re-execution and zero external `.producer-packets` or live LLM accounts required. Runs `test-deploy-unit` -> `test-deploy-int` -> `test-deploy-e2e` (`test-deploy-e2e-system` -> `test-deploy-e2e-ui`) sequentially. (`make app` invokes `scripts/package-app.sh`, which runs `toolchain-check.sh --go-only` and `make frontend-check` as intentional pre-packaging release-bundle guards.)
+- **Standalone aliases** (never invoked inside `make test` or `make test-deploy`): `check`, `test-sot`, `test-ui`, `test-library-shell`, `test-desktop-webview`, and `test-serial`.
+- **Manual opt-in external-producer / live-account campaigns:** `GUL_E*_*`, `GUL_K*_*`, `GUL_HAERYONG_*`, `GUL_INIT0*_*`, and `GUL_LIVE_*` suites remain standalone explicit opt-in commands scrubbed by `scripts/run-hermetic-go-test.sh`.
 
-The documentation gates are `bash scripts/check-sot.sh` and `node scripts/test-sot.mjs`.
+The documentation gates are `bash scripts/check-sot.sh` and `node scripts/test-sot.mjs` (both executed inside `test-prepare`).
 
 The current host check requires Go exactly `1.27.1`, requires architecture to
 match `arm64` exactly, and reports Wails, Node, Bun, Buf, protoc, Git, and macOS
@@ -7333,3 +7336,31 @@ as informational observations (zero quantitative time gates):
 | `./internal/delivery/api` (`TestLibraryPanelNativeTransferWithFixture\|TestLibraryNative`) | `-race -count=1` | `5.312s` |
 | `./internal/host` (full package, proving `E26-FB-010` closure) | `-count=3` (no `-race`) | `275.806s` |
 | `frontend/browser/test_harness_artifacts.py` | `python3 -B -m unittest` | `0.009s` |
+
+### E35 closeout summary
+
+Epic `E35` (`E35-T1`..`E35-T5`) completed the testability-seam rollout (ADR-0063),
+prose/recipe/regex validator retirement, exclusive 35-package Go tier partition
+(`33` baseline + `internal/testutil` + `internal/testutil/hostseed`) with
+disjoint `TestDeploy{Unit,Int}_*` suites, in-process Bun DOM harness, E2E
+`system`/`ui` and routine/deploy split with synthetic TSX browser harness
+retirement, and zero-duplication `Makefile` / `.gaori/tester.yaml` finalization.
+
+Observed post-`E35-T5` §5 closeout timings (strictly informational; zero
+quantitative time gates):
+
+| Command | Mode | Observed |
+| --- | --- | --- |
+| `./internal/host` (`TestLibraryHostContextStreamingBackpressureAndClose\|TestLibraryHostRenderLifecycle\|TestZeroPortSelectsFixedDefault`) | `-count=5` (no `-race`) | `5.893s` test (`14s` wall) |
+| `./internal/host` (same `-run`) | `-race -count=5` | `33.728s` test (`47s` wall) |
+| `./internal/files` (`TestWatch`) | `-race -count=5` | `16.513s` test (`18s` wall) |
+| `make test` (full routine gate: `prepare -> unit -> int -> e2e`) | full clean run | `549s` wall (vs. `958s`–`971s` in `E35-T1`/`E35-T2`) |
+| `make test-deploy` (disjoint closeout gate: `unit -> int -> e2e`) | full clean run | `226s` wall |
+
+Post-run snapshot diff for `/private/tmp/gul-*`, `/private/tmp/gul-test-failures`,
+`~/.dolgorae`, and `~/Library/Application Support/Gul`: `SNAPSHOT_IDENTICAL=YES`
+(0 newly leaked temp dirs or failure artifacts, 0 mutations in those two
+protected user dirs). A subsequent live check showed zero stray `gul`/`haeryong`/
+`fixture-host` processes and zero `/private/tmp/*.sock` files; `~/.sorage`,
+`~/.haepari`, and sibling repos were not pre-snapshotted during this run and
+remain outside that automated snapshot diff.

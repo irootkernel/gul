@@ -1,35 +1,94 @@
 # Testing and developer commands
 
-## Current Dolgorae v2 Test Contract (v0.1.0)
+## Current Dolgorae v2 Test Contract (v0.1.0, E35 two-cadence pipeline)
 
 Gul v0.1.0 connects to Dolgorae v2 (`v0.2.0`) over a local peer-authenticated
 Unix domain socket HTTP/1.1 JSON + SSE API (`internal/dolgoraev2`). The retired
 v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
 `provisioning-input.json` captures are preserved only on branch `legacy/v0.1-h4`.
 
-- `make test` runs `test-prepare` → `check` → `test-sot` → `test-unit` → `test-e2e` →
-  `test-library-shell` → `test-desktop-webview` serially using the pinned
-  toolchain (`bash scripts/with-test-go.sh`), headless by default (set
-  `GUL_TEST_HEADED=1` to open a visible browser window or native WKWebView).
-- `make check` runs `toolchain-check`, `scripts/check-go.sh`, TypeScript
-  typecheck, `frontend-check`, `api-check`, and `git diff --check`.
-- `make test-sot` runs `./scripts/check-sot.sh` and `bun scripts/test-sot.mjs`.
-- `make test-unit` runs toolchain/manifest/backup/packaging checks, `e2e/test_run.py`,
-  `bun run typecheck`, `bun run test`, `go test -race ./...`, and
-  `go test -race -tags release ./cmd/gul`.
-- `make test-e2e` runs `e2e/run.py` (validated via `scripts/check-scenarios.mjs`
-  against `e2e/scenarios.json`) across all 5 headless-by-default Chrome browser
-  campaigns (`verify-settings.py`, `verify-operator.py`,
-  `verify-session-management.py`, `verify-v2-acceptance.py` over real Gul HTTPS
-  host + Dolgorae v2 UDS mock `./test/acceptance/v2`, and `verify-push.py` real
-  encrypted RFC 8291 Web Push + Service Worker + offline recovery).
-- `make test-library-shell` runs `frontend/browser/verify-library-shell.py`
-  (headless Chrome Library shell + K10 stream/revalidation scenarios).
-- `make test-desktop-webview` runs headless `TestNativeWailsHTTPS` and (when the
-  pinned K10 binary `../.producer-packets/k10-haeryong-epic018/haeryong` is
-  present) `TestBranchBWKWebViewLiveHaeryong` under `gul_test_probe`.
-- Opt-in real-daemon E2E: `GUL_LIVE_DOLGORAE_E2E=1 GUL_LIVE_DOLGORAE_BIN=/path/to/dolgorae
-  bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/host -run TestLiveGulDolgoraeV2EndToEnd`.
+The Makefile defines a zero-duplication, two-cadence command facade aligned 1:1
+with `.gaori/tester.yaml` (14 commands; parent `timeout_sec` ceilings >= sum of
+children). All `unit` and `int` Go commands run through
+`scripts/run-hermetic-go-test.sh` (`GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off`
+with all `GUL_RUN_*`, `GUL_LIVE_*`, `GUL_E*_*`, `GUL_K*_*`, `GUL_INIT0*_*`,
+`GUL_HAERYONG_*`, and external LLM API-key variables unset). All timings are
+strictly informational (zero quantitative time gates).
+
+1. **Everyday / per-Task gate — `make test` (`test-prepare -> test-unit -> test-int -> test-e2e`):**
+   - `make test-prepare` runs a single full `./scripts/toolchain-check.sh`,
+     verifies local `node_modules` presence (no unconditional `go mod download`
+     or `bun install`), `bash -n scripts/*.sh`, `scripts/check-go.sh`,
+     structured manifest/package/build-contract/frontend-config validators,
+     `scripts/check-frontend-boundaries.mjs` (`--self-test` and
+     `--enforce-no-spawn-sync`), `scripts/check-sot.sh`, `node scripts/test-sot.mjs`,
+     `node scripts/check-scenarios.mjs`, `git --no-pager diff --check`,
+     `node api/scripts/api-command.mjs check`, `bun run typecheck`,
+     `bun frontend/scripts/check-bundle.mjs`, and `./internal/archtest`.
+   - `make test-unit` runs routine script/runner unit tests
+     (`test-toolchain-check.sh --mode routine`, `e2e/test_run.py`,
+     `scripts/test-backup-gul.py --mode routine`, `scripts/test-package-app.py`,
+     `frontend/browser/test_harness_artifacts.py`,
+     `scripts/test-run-hermetic-go-test.sh`), in-process `bun run test`, and the
+     18-package Go unit tier + `-tags release ./cmd/gul` (skipping
+     `^TestDeploy(Unit|Int)_`).
+   - `make test-int` runs the 15-package Go integration tier (skipping
+     `^TestDeploy(Unit|Int)_`).
+   - `make test-e2e` runs `test-e2e-system` (core native macOS `WKWebView` +
+     compiled `gul` binary smoke via `scripts/verify-cli-smoke.py`) followed by
+     `test-e2e-ui` (pre-built `GUL_E2E_BIN_DIR` real-host Headless Chromium
+     campaigns: `e2e/run.py` running `verify-v2-acceptance.py`
+     [`S1..S3, S5..S10`] and `verify-push.py` [`S4`], plus
+     `frontend/browser/verify-library-shell.py --mode routine`; set
+     `GUL_TEST_HEADED=1` for visible browser/WKWebView windows).
+2. **Epic / Initiative closeout & release gate — `make test-deploy` (self-contained; no routine test-tier re-execution):**
+   - `make test-deploy-unit` runs `test-toolchain-check.sh --mode deploy`,
+     `scripts/test-backup-gul.py --mode deploy`, and `TestDeployUnit_*`
+     (`GUL_TEST_DEPLOY=1`).
+   - `make test-deploy-int` runs `TestDeployInt_*` (`GUL_TEST_DEPLOY=1`,
+     `GUL_REQUIRE_APFS_ANCHOR_TEST=1`, including local macOS APFS
+     canonicalization and `TestDeployInt_CockpitPlatformAcceptance`).
+   - `make test-deploy-e2e` runs `test-deploy-e2e-system` (isolated
+     `Gul Candidate.app` packaging + `--verify-release` CLI smoke + conditional
+     K10 `TestBranchBWKWebViewLiveHaeryong` when present) followed by
+     `test-deploy-e2e-ui` (`verify-library-shell.py --mode deploy` +
+     `verify-correlation.py`).
+     Note: `make app` invokes `scripts/package-app.sh`, which runs
+     `toolchain-check.sh --go-only` and `make frontend-check` as pre-packaging
+     release-bundle guards.
+   - Requires zero external `.producer-packets` or live LLM accounts.
+3. **Manual opt-in external-producer / live LLM / Initiative campaigns:**
+   - Explicit `GUL_E*_*`, `GUL_K*_*`, `GUL_HAERYONG_*`, `GUL_INIT0*_*`, and
+     `GUL_LIVE_*` suites remain standalone manual commands (scrubbed in
+     `unit`/`int` by `scripts/run-hermetic-go-test.sh`).
+   - Opt-in real-daemon E2E: `GUL_LIVE_DOLGORAE_E2E=1 GUL_LIVE_DOLGORAE_BIN=/path/to/dolgorae
+     bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/host -run TestLiveGulDolgoraeV2EndToEnd`.
+4. **Standalone backward-compatible aliases** (never invoked by `make test` or `make test-deploy`):
+   - `make check` -> `test-prepare`
+   - `make test-sot` -> `scripts/check-sot.sh` + `node scripts/test-sot.mjs`
+   - `make test-ui` -> `test-e2e-ui`
+   - `make test-library-shell` -> `frontend/browser/verify-library-shell.py --mode all`
+   - `make test-desktop-webview` -> `test-e2e-system`
+   - `make test-serial` -> `test-prepare -> test-unit -> test-int -> test-e2e`
+
+> **E35 migration note on historical sections below:** References in older
+> task sections to `scripts/validate-product-makefile.mjs`,
+> `scripts/test-validate-product-makefile.mjs`,
+> `frontend/src/reviews-source-guard.test.ts`, and synthetic TSX browser scripts
+> (`verify-settings.py`, `verify-operator.py`, `verify-session-management.py`)
+> reflect the pre-`E35` suite. Those artifacts were retired in `E35-T2`/`E35-T4`
+> in favor of `scripts/run-hermetic-go-test.sh`,
+> `scripts/test-build-contracts.mjs`, `scripts/check-frontend-boundaries.mjs`,
+> in-process Bun unit tests, and real-host `verify-v2-acceptance.py`.
+> `TestCockpitPlatformAcceptance` and heavy matrix tests (`TestCockpitE24R225`,
+> `TestCockpitE26D50`, `TestCockpitE26R225`, `TestCockpitE28D50`,
+> `TestCockpitE28R225`, `TestCockpitPodwayD50`, `TestDarwinAPFSStoredCase`,
+> `TestHaeryongProxyStreamingBackpressure`,
+> `TestRotationStaysBoundedWithConcurrentWriters`) were renamed in `E35-T3` to
+> `TestDeploy{Unit,Int}_*` (`make test-deploy-unit` / `make test-deploy-int`,
+> requiring `GUL_TEST_DEPLOY=1`).
+> `TestLibraryHostContextStreamingBackpressureAndClose` retains its name and now
+> uses `host.Config.BoundaryClock` (`E26-FB-010` resolved in `E35-T1`).
 
 ### E19-T1 K1 correlation context
 
@@ -254,12 +313,12 @@ Run outside the sandbox so the host fixtures can bind loopback and Unix
 sockets. Run the unit gate with and without the isolated Podway executable.
 
 ```bash
-env -u GUL_E22_PODWAY_BIN bash scripts/with-test-go.sh make test-unit
+env -u GUL_E22_PODWAY_BIN bash scripts/with-test-go.sh make test-deploy-int
 GUL_E22_PODWAY_BIN=/tmp/gul-e22-isolated-builds/bin/podway \
-  bash scripts/with-test-go.sh make test-unit
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 ./internal/host -run '^TestDeployInt_CockpitPodwayD50$'
 ```
 
-Both runs include `TestCockpitPodwayD50`. Its fixtures cover an unregistered
+Both runs include `TestDeployInt_CockpitPodwayD50` (renamed from `TestCockpitPodwayD50` in `E35-T3`; requires `GUL_TEST_DEPLOY=1`). Its fixtures cover an unregistered
 Podway, a missing binary, a mismatched identity digest and an incompatible
 worktree writer. Each case exercises the Dolgorae session lifecycle, Library
 bootstrap and Workspace listing on the same host. Separate cases exercise
@@ -314,7 +373,7 @@ bun run test
 GUL_E22_PODWAY_BIN=/tmp/init03-isolated-bins/podway-v0.2.19 \
 GUL_E23_PODWAY_PANEL_BIN=/tmp/init03-isolated-bins/podway-panel \
   bash scripts/with-test-go.sh go test -race -count=1 ./internal/domain ./internal/cockpit/... ./internal/settings ./internal/delivery/api ./internal/host ./internal/archtest
-python3 -B frontend/browser/verify-settings.py
+python3 -B frontend/browser/verify-v2-acceptance.py # historical E23-T1 ran retired verify-settings.py
 make check
 bash scripts/check-sot.sh
 node scripts/test-sot.mjs
@@ -363,8 +422,8 @@ bash scripts/with-test-go.sh go test -race -count=1 \
 GUL_E23_GAORI_BIN=/tmp/init03-isolated-bins/gaori-obsrv006 \
 GUL_E23_GAORI_OBSRV005_BIN=/tmp/init03-isolated-bins/gaori-obsrv005 \
 GUL_E22_GAORI_BIN=/tmp/init03-isolated-bins/gaori-v0.1.20 \
-  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host \
-    -run '^(TestCockpitGaori.*|TestCockpitPlatformAcceptance)$'
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host \
+    -run '^(TestCockpitGaori.*|TestDeployInt_CockpitPlatformAcceptance)$'
 bash scripts/with-test-go.sh make check
 bash scripts/check-sot.sh
 node scripts/test-sot.mjs
@@ -431,11 +490,12 @@ temporary directories on cleanup.
 | `GUL_E29_SORAGE_BIN` | `/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage` | `sorage-epic026` (Gate K6, runtime `0.1.6`) | `1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1` |
 | `GUL_E29_SORAGE_V016_BIN` | `/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-v0.1.6/sorage` | `sorage v0.1.6` (pre-EPIC-026 fail-closed check) | `31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228` |
 
-`make test-unit` and `make test-serial` unset both `GUL_E29_SORAGE_BIN` and
-`GUL_E29_SORAGE_V016_BIN` (checked by `scripts/validate-product-makefile.mjs`
-and `scripts/test-validate-product-makefile.mjs`), so real-binary tests run
-only when opted in explicitly. Unset skips cleanly; a relative path, missing
-file, or SHA-256 mismatch fails closed.
+`scripts/run-hermetic-go-test.sh` (used by `test-unit`, `test-int`,
+`test-deploy-unit`, and `test-deploy-int`; verified by
+`scripts/test-run-hermetic-go-test.sh` and `scripts/test-build-contracts.mjs`)
+unsets both `GUL_E29_SORAGE_BIN` and `GUL_E29_SORAGE_V016_BIN`, so real-binary
+tests run only when opted in explicitly. Unset skips cleanly; a relative path,
+missing file, or SHA-256 mismatch fails closed.
 
 Isolation rules for the real-binary runs (`TestSorageEPIC026RealUDSAdapter` and
 `TestSorageV016RealFailClosed`):
@@ -466,10 +526,10 @@ Focused fixture, policy, frontend, and Makefile checks:
 env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/cockpit/... ./internal/settings ./internal/delivery/api ./internal/delivery/web \
   ./internal/archtest ./test/acceptance/handoffs
-env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/host -run 'TestCockpitSorage|TestSorage|TestCockpitE28|TestCockpitPlatformAcceptance'
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitSorage|TestSorage|TestDeployInt_CockpitE28|TestDeployInt_CockpitPlatformAcceptance'
 bun run typecheck && bun test && bash scripts/with-test-go.sh make frontend-check
-node scripts/test-validate-product-makefile.mjs
+node scripts/test-build-contracts.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
@@ -505,8 +565,8 @@ bash scripts/with-test-go.sh make generate-frontend && bash scripts/with-test-go
 bun run typecheck && bun test
 env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/cockpit/... ./internal/delivery/web ./internal/archtest ./test/acceptance/handoffs
-env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/host -run 'TestCockpitSorage|TestSorage|TestCockpitE28'
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitSorage|TestSorage|TestDeployInt_CockpitE28'
 GUL_E29_SORAGE_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage \
 GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-v0.1.6/sorage \
   bash scripts/with-test-go.sh go test -race -count=1 -v ./internal/host -run 'TestSorageEPIC026|TestSorageV016'
@@ -612,8 +672,8 @@ bun run typecheck && bun run test
 bash scripts/with-test-go.sh make frontend-check
 env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/archtest ./internal/delivery/web ./test/acceptance/handoffs/...
-env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/host -run 'TestCockpitE28|TestCockpitSorage|TestSorage'
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestDeployInt_CockpitE28|TestCockpitSorage|TestSorage'
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
@@ -669,7 +729,7 @@ Fixture-only checks and source-of-truth gates:
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
   go test -race -count=1 -timeout=20m ./internal/cockpit/... ./internal/host ./internal/settings ./internal/delivery/api \
   ./internal/domain ./internal/config ./internal/archtest ./cmd/gul ./test/acceptance/resources
-node scripts/test-validate-product-makefile.mjs
+node scripts/test-build-contracts.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
@@ -936,7 +996,7 @@ Fixture-only checks and source-of-truth gates:
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
   go test -race -count=1 -timeout=20m ./internal/cockpit/... ./internal/host ./internal/settings ./internal/config \
   ./internal/delivery/api ./internal/domain ./internal/archtest ./test/acceptance/reviews/... ./test/acceptance/checks/...
-node scripts/test-validate-product-makefile.mjs
+node scripts/test-build-contracts.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
@@ -1034,13 +1094,13 @@ env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLC
   bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/... ./internal/delivery/... \
   ./internal/archtest ./test/acceptance/...
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
-  bash scripts/with-test-go.sh go test -race -count=1 ./internal/host -v \
-  -run 'TestCockpitE26|TestCockpitReviews|TestCockpitMulgae|TestCockpitResources|TestCockpitHaepari|TestCockpitWorkspaceRefs|TestCockpitE24R225|TestCockpitPodwayD50'
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 ./internal/host -v \
+  -run 'TestCockpitE26|TestDeployInt_CockpitE26|TestCockpitReviews|TestCockpitMulgae|TestCockpitResources|TestCockpitHaepari|TestCockpitWorkspaceRefs|TestDeployInt_CockpitE24R225|TestDeployInt_CockpitPodwayD50'
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
-  bash scripts/with-test-go.sh go test -race -count=10 -timeout=30m ./internal/host \
-  -run '^(TestCockpitReviewsWatchFrames|TestCockpitReviewsViewSeams|TestCockpitE26R225)$'
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=10 -timeout=30m ./internal/host \
+  -run '^(TestCockpitReviewsWatchFrames|TestCockpitReviewsViewSeams|TestDeployInt_CockpitE26R225)$'
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
-  bash scripts/with-test-go.sh go test -race -count=3 -timeout=30m ./internal/host -run '^TestCockpitE26D50$'
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=3 -timeout=30m ./internal/host -run '^TestDeployInt_CockpitE26D50$'
 bash scripts/with-test-go.sh make api-check
 bash scripts/with-test-go.sh make check
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
@@ -1048,8 +1108,8 @@ bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --
 
 The repeat runs must report zero failures. They take `-timeout=30m` so that
 ten `-race` passes on a loaded machine stay clear of the default 10 m. Compare the summed
-`./internal/host` time of one pass with the 20 m per-package timeout that
-`make test-unit` applies (`Makefile`, `go test -race -timeout=20m ./...`).
+`./internal/host` time of one pass with the 15 m integration timeout that
+`make test-int` applies (or 25 m for `make test-deploy-int`).
 Then run both real-binary commands from
 [E26-T1](#e26-t1-haepari-observer-contract) and
 [E26-T2](#e26-t2-mulgae-observation-contract) unchanged, with zero skips.
@@ -1077,10 +1137,12 @@ Then run both real-binary commands from
   session limit. A verified binary that disappears reads `unavailable` only
   until the next verification attempt, then `absent` (platform health), so
   the test asserts the first read after removal; E27 reconsiders this.
-- `reviews-source-guard.test.ts` rejects, in non-test `reviews-*` sources,
-  Markdown and highlighting imports, link elements, spread attributes and any
-  attribute value other than a literal, a copy entry, `reviewsAttr(…)`, a
-  handler or a boolean state; a negative fixture proves each rule fires.
+- (Historical pre-`E35-T2` note: `reviews-source-guard.test.ts` previously
+  rejected, in non-test `reviews-*` sources, Markdown and highlighting imports,
+  link elements, spread attributes and any attribute value other than a literal,
+  a copy entry, `reviewsAttr(…)`, a handler or a boolean state. Those static
+  boundary checks now live in `scripts/check-frontend-boundaries.mjs` and
+  behavioral DOM assertions in `reviews-view.test.tsx`.)
 
 **Reviews fixture host.** `test/acceptance/reviews/cmd/reviews-fixture` drives
 a built `mulgae-fixture` outside `go test`. It writes only `<binary>.json` and
@@ -1211,9 +1273,9 @@ GOPROXY=off GOSUMDB=off \
   GUL_E25_SANHO_DEV_BIN=/tmp/init04-isolated-bins/sanho-dev \
   GUL_E25_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-epic016 \
   GUL_E24_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-v0.1.1 \
-  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m \
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m \
   ./internal/cockpit/clirunner ./internal/host \
-  -run '^(TestSanhoV0210Contract|TestSanhoEPIC004ContractAndPollSafety|TestSanhoDevIncompatible|TestGaebokchiV011Incompatible|TestGaebokchiEPIC016Contract|TestCockpitSanhoV0210Qualification|TestCockpitSanhoEPIC004Qualification|TestCockpitSanhoDevIncompatible|TestCockpitGaebokchiV011Incompatible|TestCockpitGaebokchiEPIC016Qualification|TestCockpitE24R225)$'
+  -run '^(TestSanhoV0210Contract|TestSanhoEPIC004ContractAndPollSafety|TestSanhoDevIncompatible|TestGaebokchiV011Incompatible|TestGaebokchiEPIC016Contract|TestCockpitSanhoV0210Qualification|TestCockpitSanhoEPIC004Qualification|TestCockpitSanhoDevIncompatible|TestCockpitGaebokchiV011Incompatible|TestCockpitGaebokchiEPIC016Qualification|TestDeployInt_CockpitE24R225)$'
 bash scripts/with-test-go.sh make api-check
 make frontend-check && bun run typecheck && bun test frontend
 bash scripts/with-test-go.sh bash scripts/check-go.sh
@@ -1262,7 +1324,7 @@ with zero skips. `SyntheticUnknownStatus` supplies a future status in a
 test-only wire document because the v0.1.1 binary emits a closed status set.
 
 ```sh
-GOPROXY=off GOSUMDB=off GUL_E24_SANHO_BIN=/tmp/init04-isolated-bins/sanho-v0.2.10 GUL_E24_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-v0.1.1 bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=5m ./internal/cockpit/clirunner ./internal/host -run '^(TestSanhoV0210Contract|TestGaebokchiV011Contract|TestCockpitSanhoV0210Qualification|TestCockpitGaebokchiV011Qualification|TestCockpitE24R225)$'
+GOPROXY=off GOSUMDB=off GUL_TEST_DEPLOY=1 GUL_E24_SANHO_BIN=/tmp/init04-isolated-bins/sanho-v0.2.10 GUL_E24_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-v0.1.1 bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=5m ./internal/cockpit/clirunner ./internal/host -run '^(TestSanhoV0210Contract|TestGaebokchiV011Contract|TestCockpitSanhoV0210Qualification|TestCockpitGaebokchiV011Qualification|TestDeployInt_CockpitE24R225)$'
 env -u GUL_E24_SANHO_BIN -u GUL_E24_GAEBOKCHI_BIN GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh make test-unit && GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh bash scripts/check-go.sh && make frontend-check && bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
@@ -1345,7 +1407,10 @@ metadata-only health, and verified desktop and Tailnet ingress. Use a private
 temporary directory and `GUL_LIVE_DOLGORAE_E2E=0`. The Dolgorae test uses a
 fixture socket and verifies it remains reachable after Manager shutdown.
 
-`python3 -B frontend/browser/verify-settings.py` retains the browser defaults
+(Historical `E23-T1` note: retired `verify-settings.py` covered these synthetic
+CAS scenarios; post-`E35-T4` they live in in-process `frontend/src/settings.test.tsx`
+and `frontend/src/tool-registry.test.tsx`.) Retained description of the original
+fixture: browser defaults
 CAS scenario and covers tool-state reads with the Provider offline, retry after
 ListTools failure, and retention of desktop registration input on a CAS
 conflict. The mounted browser fixture requires a loopback listener and Chrome.
@@ -1460,7 +1525,8 @@ the existing Go/Bun/Python/shell, release/native-tag fixture, backup, migration,
 schema, packaging and safety checks. The former toolchain-only e2e script moves
 to unit. Default Go unit execution clears the real Wails-window and timed
 fixture-campaign and published-provider executable/archive/source opt-ins.
-`make test-int` aliases check; `make test-ui` aliases test-e2e. Do not run an
+`make check` aliases `test-prepare`; `make test-ui` aliases `test-e2e-ui`;
+`make test-desktop-webview` aliases `test-e2e-system`. Do not run an
 alias again to repeat a completed campaign.
 
 `make test-e2e` calls `e2e/run.py`: settings, operator, session management,
@@ -1990,7 +2056,11 @@ its historical script and evidence remain, but it is no longer a UI gate.
 The current campaign uses installed Chrome and makes no WebKit, iPhone or
 installation claim.
 
-Run `python3 -B frontend/browser/verify-settings.py` for the bounded Settings
+(Historical `E23-T1` note: retired `verify-settings.py` ran this synthetic
+Settings campaign; post-`E35-T4`, Profile retry, logout failure/retry, CAS draft
+preservation, and original-key recovery live in `frontend/src/settings.test.tsx`,
+while real-host `S1` first-run setup & persistence run in
+`python3 -B frontend/browser/verify-v2-acceptance.py`.) Original scope: the bounded Settings
 campaign alone. It builds the mounted product fixture in a unique physical
 `/tmp` directory and opens local HTTPS with an ephemeral certificate. It installs
 nothing and changes no trust, Serve or provider state. The checks cover S1,
@@ -2001,7 +2071,11 @@ CAS draft preservation and explicit discard, and narrow/wide layout. Auth, provi
 are typed fixtures; real Go route/provisioning checks remain separate. The
 runner closes its browser/server and removes only its own disposable artifacts.
 
-Run `python3 -B frontend/browser/verify-session-management.py` for the T10
+(Historical note: retired `verify-session-management.py` ran the T10 session
+controls; post-`E35-T4`, rename Escape/save, adopt cancel, writer release lock,
+and foreign-holder checks live in `frontend/src/read-operator.test.tsx`, and
+real-browser rename/close dialog focus & close run in
+`frontend/browser/verify-v2-acceptance.py`.) Original scope: the T10
 session controls. Local Chrome checks narrow/wide rename and keyboard focus,
 neutral native-selection cancellation, one tokenless writer release after response
 loss, read-only outcome checks, foreign holder display, stable creation mode and
@@ -2660,9 +2734,9 @@ bash scripts/with-test-go.sh go test -race -count=1 \
   ./test/acceptance/handoffs/... \
   ./test/acceptance/podwayfixture/...
 
-bash scripts/with-test-go.sh go test -race -count=1 \
+GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/host \
-  -run 'TestCockpitCorrelation|TestCockpitPodway|TestCockpitGaori|TestCockpitSorage|TestCockpitHaepari|TestCockpitMulgae|TestCockpitSanho|TestCockpitPlatformAcceptance'
+  -run 'TestCockpitCorrelation|TestCockpitPodway|TestCockpitGaori|TestCockpitSorage|TestCockpitHaepari|TestCockpitMulgae|TestCockpitSanho|TestDeployInt_CockpitPlatformAcceptance'
 
 # Opt-in isolated live-binary verification against Podway v0.2.20 (stripped from default Makefile test-unit/test-serial):
 GUL_E30_PODWAY_BIN="$(pwd)/../.producer-packets/init07-bins/podway-v0.2.20/podway" \
@@ -2670,7 +2744,7 @@ GUL_E30_PODWAY_BIN="$(pwd)/../.producer-packets/init07-bins/podway-v0.2.20/podwa
   ./internal/host -run 'TestCockpitPodwayV0220'
 
 bash scripts/with-test-go.sh make check && make api-check && \
-  node scripts/test-validate-product-makefile.mjs && \
+  node scripts/test-build-contracts.mjs && \
   bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
 ```
 
@@ -2686,7 +2760,8 @@ and dark themes:
 
 ```sh
 bun run typecheck
-bun test frontend/src/correlation-client.test.tsx frontend/src/reviews-source-guard.test.ts frontend/src/resources-view.test.tsx frontend/src/reviews-view.test.tsx
+bun test frontend/src/correlation-client.test.tsx frontend/src/resources-view.test.tsx frontend/src/reviews-view.test.tsx
+node scripts/check-frontend-boundaries.mjs --self-test
 make generate-frontend && make frontend-check
 env -u GUL_TEST_HEADED python3 -B frontend/browser/verify-correlation.py
 GOTOOLCHAIN=local bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
@@ -2746,8 +2821,8 @@ env -u GUL_TEST_HEADED GUL_E30_LIVE_QUALIFICATION=1 \
 env -u GUL_TEST_HEADED -u GUL_E30_LIVE_QUALIFICATION \
   bash scripts/with-test-go.sh make test
 
-# 3. Static Makefile, SOT, diff, and archtest guards:
-node scripts/test-validate-product-makefile.mjs && \
+# 3. Static build-contract, SOT, diff, and archtest guards:
+node scripts/test-build-contracts.mjs && \
   bash scripts/check-sot.sh && node scripts/test-sot.mjs && \
   git --no-pager diff --check && \
   bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
@@ -2833,10 +2908,11 @@ in `internal/host/cockpit_e31_live_test.go` and
 | `GUL_E29_SORAGE_BIN` | `../.producer-packets/init06-bins/sorage-epic026/sorage` | Sorage `EPIC-026` (pre-`EPIC-028` pin-mismatch fail-closed: `ToolIncompatible` / HTTP `409` / zero fallback) | `1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1` |
 | `GUL_E29_SORAGE_V016_BIN` | `../.producer-packets/init06-bins/sorage-v0.1.6/sorage` | Sorage `v0.1.6` (pre-service-profile fail-closed: `ToolUnavailable` / HTTP `502` / zero fallback) | `31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228` |
 
-`Makefile` (`test-unit` and `test-serial`), `scripts/validate-product-makefile.mjs`,
-and `scripts/test-validate-product-makefile.mjs` unset `GUL_E31_GAORI_BIN` and
+`scripts/run-hermetic-go-test.sh` (used by `test-unit`, `test-int`,
+`test-deploy-unit`, and `test-deploy-int`; verified by
+`scripts/test-run-hermetic-go-test.sh`) unsets `GUL_E31_GAORI_BIN` and
 `GUL_E31_SORAGE_BIN` alongside `GUL_E29_SORAGE_BIN` and `GUL_E29_SORAGE_V016_BIN`,
-so default unit/serial runs stay self-contained.
+so default unit/int/deploy runs stay self-contained.
 
 Focused default & frontend verification:
 
@@ -2848,8 +2924,8 @@ env -u GUL_E31_GAORI_BIN -u GUL_E31_SORAGE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_
   ./internal/cockpit/... ./internal/settings ./internal/delivery/api ./internal/delivery/web \
   ./internal/archtest ./test/acceptance/checks/... ./test/acceptance/handoffs/...
 env -u GUL_E31_GAORI_BIN -u GUL_E31_SORAGE_BIN -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN \
-  bash scripts/with-test-go.sh go test -race -count=1 ./internal/host \
-  -run 'TestCockpitCorrelation|TestCockpitGaori|TestCockpitSorage|TestSorage|TestCockpitE28|TestCockpitE31|TestCockpitPlatformAcceptance'
+  GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh go test -race -count=1 ./internal/host \
+  -run 'TestCockpitCorrelation|TestCockpitGaori|TestCockpitSorage|TestSorage|TestDeployInt_CockpitE28|TestCockpitE31|TestDeployInt_CockpitPlatformAcceptance'
 ```
 
 Opt-in live 0-skip integration verification (copies Sorage binaries into short
@@ -2929,10 +3005,10 @@ samples):
 | Haeryong Gate K10 (`431e5bab`) | `k10-haeryong-epic018/haeryong` | `e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209` |
 
 `GUL_E31_LIVE_ACCEPTANCE` and `GUL_E31_EXTERNAL_CONCURRENT_SIBLINGS` are unset
-across all five Makefile/validator sites (`Makefile` `test-unit`/`test-serial`,
-`scripts/validate-product-makefile.mjs` x2,
-`scripts/test-validate-product-makefile.mjs`) so default `make test` stays
-hermetic and all 8 sibling repositories remain strict fail-closed by default;
+by `scripts/run-hermetic-go-test.sh` (verified by
+`scripts/test-run-hermetic-go-test.sh` and `scripts/test-build-contracts.mjs`)
+so default `make test` and `make test-deploy` stay hermetic and all 8 sibling
+repositories remain strict fail-closed by default;
 the test skips cleanly when unset and fails closed if `GUL_TEST_HEADED=1` or if
 any binary SHA-256 mismatches. When an unrelated concurrent session edits a
 named sibling checkout on the same host, setting
@@ -2957,7 +3033,7 @@ env -u GUL_TEST_HEADED \
 # 3. Focused handle-canary, Makefile, SOT, and repository checks:
 bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/contracts ./internal/archtest
 bash scripts/with-test-go.sh make check && \
-  node scripts/test-validate-product-makefile.mjs && \
+  node scripts/test-build-contracts.mjs && \
   bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
