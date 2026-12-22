@@ -2175,10 +2175,10 @@ Mulgae `EPIC-021`/`EPIC-022` contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
   keeps two Invokes in flight, in Resources as in Reviews, so two tabs of
   one session can briefly exceed the per-session cap of 2; the excess is
   retried and may surface as `busy`.
-- **Assembled isolation.** `TestCockpitE26D50` keeps Resources and Reviews
+- **Assembled isolation.** `TestDeployInt_CockpitE26D50` keeps Resources and Reviews
   working with Dolgorae disabled or offline and keeps Gul's own surfaces
   working with both tools stopped, disabled, unregistered or incompatible.
-  `TestCockpitE26R225` removes one tool at a time in ten ways and checks that
+  `TestDeployInt_CockpitE26R225` removes one tool at a time in ten ways and checks that
   the other tool's projection, Watch and native read count do not change.
 - **Delivered cutover (E27-T2).** The handshake, schema names, documents,
   14-code `errors[]`, required-member table, content DTO fields
@@ -2338,8 +2338,8 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
   field(s) plus `baseRowVersion`, deleted immediately when reverted clean,
   cleared upon confirmed commit or explicit discard, preserved on `409`
   conflicts, and requiring explicit reconciliation whenever `baseRowVersion`
-  diverges from refreshed server state). `TestCockpitE28D50` and
-  `TestCockpitE28R225` qualify assembled bidirectional Dolgorae D50 and R2-25
+  diverges from refreshed server state). `TestDeployInt_CockpitE28D50` and
+  `TestDeployInt_CockpitE28R225` qualify assembled bidirectional Dolgorae D50 and R2-25
   isolation.
 
 ## 15.3 Cockpit target

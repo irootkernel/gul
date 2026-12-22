@@ -201,8 +201,12 @@ export function validateDryRunPlans(plans) {
   assert.doesNotMatch(unit, /test-validate-product-package\.mjs/, "test-unit must not re-run test-validate-product-package.mjs");
   assert.doesNotMatch(unit, /test-validate-frontend-config\.mjs/, "test-unit must not re-run test-validate-frontend-config.mjs");
   assert.doesNotMatch(unit, /\bbun run typecheck\b/, "test-unit must not re-run bun run typecheck");
+  assert.match(unit, /\bpython3 -B e2e\/test_run\.py\b/, "test-unit must run e2e/test_run.py");
+  assert.match(unit, /\bpython3 scripts\/test-backup-gul\.py --mode routine\b/, "test-unit must run test-backup-gul.py --mode routine");
+  assert.match(unit, /\bpython3 -B scripts\/test-package-app\.py\b/, "test-unit must run test-package-app.py");
   assert.match(unit, /\bpython3 -B frontend\/browser\/test_harness_artifacts\.py\b/, "test-unit must run frontend/browser/test_harness_artifacts.py");
   assert.match(unit, /^bash scripts\/test-run-hermetic-go-test\.sh$/m, "test-unit must run test-run-hermetic-go-test.sh");
+  assert.match(unit, /\bbun run test\b/, "test-unit must run bun run test");
   assert.match(
     unit,
     /^(?:bash scripts\/with-test-go\.sh )?bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=10m -skip '\^TestDeploy\(Unit\|Int\)_' \$\(bash scripts\/go-test-tiers\.sh unit\)$/m,
@@ -223,6 +227,8 @@ export function validateDryRunPlans(plans) {
 
   assert.doesNotMatch(deployUnit, /scripts\/toolchain-check\.sh\b/, "test-deploy-unit must not re-run toolchain-check.sh");
   assert.doesNotMatch(deployInt, /scripts\/toolchain-check\.sh\b/, "test-deploy-int must not re-run toolchain-check.sh");
+  assert.match(deployUnit, /\bscripts\/test-toolchain-check\.sh --mode deploy\b/, "test-deploy-unit must run test-toolchain-check.sh --mode deploy");
+  assert.match(deployUnit, /\bpython3 scripts\/test-backup-gul\.py --mode deploy\b/, "test-deploy-unit must run test-backup-gul.py --mode deploy");
   assert.match(
     deployUnit,
     /^GUL_TEST_DEPLOY=1 (?:bash scripts\/with-test-go\.sh )?bash scripts\/run-hermetic-go-test\.sh go test -race -timeout=15m -count=1 -run '\^TestDeployUnit_' \$\(bash scripts\/go-test-tiers\.sh deploy-unit\)$/m,
@@ -386,8 +392,12 @@ function runSelfChecks() {
       "bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -timeout=5m ./internal/archtest",
     ].join("\n")],
     ["test-unit", [
+      "python3 -B e2e/test_run.py",
+      "python3 scripts/test-backup-gul.py --mode routine",
+      "python3 -B scripts/test-package-app.py",
       "python3 -B frontend/browser/test_harness_artifacts.py",
       "bash scripts/test-run-hermetic-go-test.sh",
+      "bun run test",
       "bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=10m -skip '^TestDeploy(Unit|Int)_' $(bash scripts/go-test-tiers.sh unit)",
       "bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=5m -tags release -skip '^TestDeploy(Unit|Int)_' ./cmd/gul",
     ].join("\n")],
@@ -402,7 +412,7 @@ function runSelfChecks() {
       "make --no-print-directory test-int",
       "make --no-print-directory test-e2e",
     ].join("\n")],
-    ["test-deploy-unit", "GUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $(bash scripts/go-test-tiers.sh deploy-unit)\n"],
+    ["test-deploy-unit", "bash scripts/with-test-go.sh ./scripts/test-toolchain-check.sh --mode deploy\npython3 scripts/test-backup-gul.py --mode deploy\nGUL_TEST_DEPLOY=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=15m -count=1 -run '^TestDeployUnit_' $(bash scripts/go-test-tiers.sh deploy-unit)\n"],
     ["test-deploy-int", "GUL_TEST_DEPLOY=1 GUL_REQUIRE_APFS_ANCHOR_TEST=1 bash scripts/with-test-go.sh bash scripts/run-hermetic-go-test.sh go test -race -timeout=25m -count=1 -run '^TestDeployInt_' $(bash scripts/go-test-tiers.sh deploy-int)\n"],
     ["test-deploy-e2e-system", "make app APP_OUTPUT=/tmp/x APP_CHANNEL=candidate\npython3 -B scripts/verify-cli-smoke.py --verify-release\nTestBranchBWKWebViewLiveHaeryong\n"],
     ["test-deploy-e2e-ui", "verify-library-shell.py --mode deploy\nverify-correlation.py\n"],

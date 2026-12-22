@@ -43,6 +43,9 @@ for name in \
   GUL_INIT01_REPORT_OUT \
   GUL_INIT02_ACCEPTANCE \
   GUL_INIT02_K2_ROOT \
+  DOLGORAE_SOCKET \
+  DOLGORAE_HOME \
+  DOLGORAE_BIN \
   OPENAI_API_KEY \
   ANTHROPIC_API_KEY \
   XAI_API_KEY \
@@ -53,7 +56,7 @@ done
 
 while IFS= read -r name; do
   case "$name" in
-    GUL_RUN_*|GUL_LIVE_*|GUL_E[0-9]*_*|GUL_K[0-9]*_*|GUL_INIT0[0-9]*_*|GUL_HAERYONG_*)
+    GUL_RUN_*|GUL_LIVE_*|GUL_E[0-9]*_*|GUL_K[0-9]*_*|GUL_INIT0[0-9]*_*|GUL_HAERYONG_*|DOLGORAE_*)
       add_unset "$name"
       ;;
   esac

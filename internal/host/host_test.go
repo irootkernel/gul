@@ -25,6 +25,7 @@ import (
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/testutil"
 )
 
 func config(t *testing.T) Config {
@@ -34,6 +35,7 @@ func config(t *testing.T) Config {
 		t.Fatal(e)
 	}
 	root := filepath.Join(base, "Gul")
+	testutil.RetainOnFailure(t, "host-data", root)
 	l, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		t.Fatal(e)

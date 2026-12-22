@@ -1421,10 +1421,11 @@ The Go suites cover compatibility of saved mode flags, Settings authority and
 CAS, generation cancellation, the accepted-mutation response, manual and
 automatic startup, and Workspace registration after the provider stops. Spawn
 fixtures use an isolated PATH, `DOLGORAE_HOME` and `DOLGORAE_SOCKET`.
-The Settings browser campaign checks Workspace-only and tool-only completion,
-excluded setup entries, both desktop switches, zero session requests from the
-disabled Workspace view, and health, resync and reconnect in an open remote
-view. Run `make test-e2e` on a host with loopback and Chrome. INIT-02 scenario
+D50 opt-out checks (Workspace-only and tool-only completion, both desktop
+switches, zero session requests from disabled `WorkspacesView`, and
+`health`/`resync`/reconnect plus Settings-error gating in `ReadApp`) run in
+`frontend/src/settings.test.tsx` (`make test-unit`); real-host `S1` runs in
+`make test-e2e` on a host with loopback and Chrome. INIT-02 scenario
 12's Library reads and rendering are owned by E21-T5.
 
 ### E21-T2 K2 Library console

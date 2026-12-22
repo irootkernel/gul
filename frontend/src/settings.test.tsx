@@ -399,7 +399,13 @@ test("E34-T3: SettingsPanel resets activeTab back to general when transitioning 
         if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
         return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
       },
+      useSyncExternalStore(_sub, getSnapshot) { return getSnapshot(); },
       useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+      useLayoutEffect(fn, d) {
         const s = frame, i = cursor++, p = s[i];
         if (!changed(p, d)) return;
         effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
@@ -492,7 +498,13 @@ test("SettingsPanel handles D50 live mode switches, CAS draft preservation, logo
         if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
         return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
       },
+      useSyncExternalStore(_sub, getSnapshot) { return getSnapshot(); },
       useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+      useLayoutEffect(fn, d) {
         const s = frame, i = cursor++, p = s[i];
         if (!changed(p, d)) return;
         effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
@@ -680,7 +692,13 @@ test("NewSessionView keeps new creation disabled while runtime profiles are pend
         if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
         return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
       },
+      useSyncExternalStore(_sub, getSnapshot) { return getSnapshot(); },
       useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+      useLayoutEffect(fn, d) {
         const s = frame, i = cursor++, p = s[i];
         if (!changed(p, d)) return;
         effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
@@ -813,6 +831,215 @@ test("NewSessionView keeps new creation disabled while runtime profiles are pend
     form.props.onSubmit({preventDefault() {}});
     await flush();
     assert.equal(createCalls.length, 1);
+  `;
+  return runInProcessScenario(script);
+});
+
+test("D50 live opt-out suppresses session reads in WorkspacesView and across health/resync/reconnect/settings-error in ReadApp", () => {
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {create} from "@bufbuild/protobuf";
+    import {DeltaKind, SettingsHealthCode, SettingsSnapshotSchema} from "./api/generated/ts/gul/v2/gul_pb";
+    const frames = new Map();
+    let frame, cursor, seen, effects;
+    const changed = (p, d) => !p || p.deps.length !== d.length || d.some((v, i) => !Object.is(v, p.deps[i]));
+    mock.module("react", () => ({...react,
+      useCallback(v, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: v, deps: d}; return frame[i].value; },
+      useRef(v) { return frame[cursor++] ??= {current: v}; },
+      useId() { const i = cursor++; return frame[i] ??= "hook-" + frames.size + "-" + i; },
+      useMemo(fn, d) { const i = cursor++; if (changed(frame[i], d)) frame[i] = {value: fn(), deps: d}; return frame[i].value; },
+      useState(init) {
+        const s = frame, i = cursor++;
+        if (!(i in s)) s[i] = typeof init === "function" ? init() : init;
+        return [s[i], next => { s[i] = typeof next === "function" ? next(s[i]) : next; }];
+      },
+      useSyncExternalStore(_sub, getSnapshot) { return getSnapshot(); },
+      useEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+      useLayoutEffect(fn, d) {
+        const s = frame, i = cursor++, p = s[i];
+        if (!changed(p, d)) return;
+        effects.push(() => { p?.cleanup?.(); s[i] = {cleanup: fn(), deps: d}; });
+      },
+    }));
+    const noop = () => {};
+    const windowListeners = new Map();
+    globalThis.window = {
+      location: {pathname: "/workspaces", search: "", hash: "", origin: "https://127.0.0.1"},
+      history: {pushState: noop, replaceState: noop},
+      visualViewport: null,
+      addEventListener(name, fn) { windowListeners.set(name, fn); },
+      removeEventListener(name) { windowListeners.delete(name); },
+    };
+    globalThis.document = {
+      visibilityState: "visible",
+      activeElement: null,
+      documentElement: {dataset: {}, style: {setProperty: noop, removeProperty: noop}},
+      addEventListener: noop,
+      removeEventListener: noop,
+    };
+    globalThis.navigator = {onLine: true};
+    const origRAF = globalThis.requestAnimationFrame;
+    const origCAF = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = (fn) => { fn(0); return 1; };
+    globalThis.cancelAnimationFrame = noop;
+
+    let pushWatch = null;
+    let endWatch = null;
+    let watchStarts = 0;
+    let settingsState = {
+      status: "success",
+      data: create(SettingsSnapshotSchema, {
+        desktop: false,
+        revision: 1n,
+        health: {code: SettingsHealthCode.DISABLED},
+        effectiveHost: {dolgoraeEnabled: false, dolgoraeAutoStart: false},
+      }),
+    };
+    const invalidated = [];
+    const sessionCalls = [];
+    const capturedWriterQueries = [];
+    const queryClientStub = {
+      cancelQueries: async () => {},
+      fetchQuery: async (opts) => opts.queryFn({signal: new AbortController().signal}),
+      getQueryState: (key) => (key?.[0] === "settings" ? settingsState : undefined),
+      getQueryData: () => undefined,
+      invalidateQueries: async (opts) => { invalidated.push(opts?.queryKey ?? []); },
+    };
+    mock.module("@tanstack/react-query", () => ({...queries,
+      useQueryClient: () => queryClientStub,
+      useQuery: (opts) => {
+        if (opts.queryKey?.[0] === "sessions" && opts.queryKey?.[1] === "workspace-writers") {
+          capturedWriterQueries.push(opts);
+          return {data: undefined, isPending: false, isError: false, isSuccess: false, refetch: async () => ({})};
+        }
+        if (opts.queryKey?.[0] === "settings") {
+          return {
+            data: settingsState.data,
+            dataUpdatedAt: 1,
+            isPending: false,
+            isError: settingsState.status === "error",
+            isSuccess: settingsState.status === "success",
+            refetch: async () => ({data: settingsState.data}),
+          };
+        }
+        if (opts.queryKey?.[0] === "workspaces") {
+          return {data: {workspaces: [{workspaceId: "ws-1", displayName: "Alpha", hidden: false}]}, isPending: false, isError: false, isSuccess: true, refetch: async () => ({})};
+        }
+        return {data: undefined, isPending: false, isError: false, isSuccess: false, refetch: async () => ({})};
+      },
+    }));
+
+    const clients = {
+      events: {
+        async *watch(_req, {signal}) {
+          watchStarts++;
+          const queue = [];
+          let wake = null;
+          let ended = false;
+          pushWatch = (delta) => { queue.push(delta); wake?.(); wake = null; };
+          endWatch = () => { ended = true; wake?.(); wake = null; };
+          signal.addEventListener("abort", () => { ended = true; wake?.(); wake = null; });
+          while (!ended) {
+            if (!queue.length) await new Promise(resolve => { wake = resolve; });
+            while (queue.length && !ended) yield queue.shift();
+          }
+        },
+      },
+      settings: {
+        async get() {
+          if (settingsState.status === "error") throw new Error("settings unavailable");
+          return settingsState.data;
+        },
+        async listTools() { return {desktop: false, tools: []}; },
+      },
+      workspaces: {async list() { return {workspaces: []}; }},
+      files: {async listChangedFiles() { return {paths: []}; }},
+      sessions: {
+        async listSessions() { sessionCalls.push("listSessions"); return {sessions: []}; },
+        async getSession() { sessionCalls.push("getSession"); return {}; },
+      },
+    };
+
+    const {WorkspacesCockpitView} = await import("./frontend/src/workspaces-view");
+    const {ReadApp, sessionReadsAllowed} = await import("./frontend/src/read-app");
+
+    const draw = (el) => {
+      for (let pass = 0; pass < 2; pass++) {
+        seen = new Set(); effects = [];
+        const render = (node, keyPath) => {
+          if (Array.isArray(node)) return node.map((c, i) => render(c, keyPath + "/" + i));
+          if (!react.isValidElement(node)) return node;
+          if (node.type && typeof node.type === "object" && node.props?.children) {
+            return render(node.props.children, keyPath + "/ctx");
+          }
+          if (typeof node.type === "function") {
+            const name = node.type.name || "anon";
+            const allowed = ["WorkspacesCockpitView", "ReadApp", "QueryClientProvider", "ReadShell"];
+            if (!allowed.includes(name)) return node;
+            const key = keyPath + "/" + name + ":" + String(node.key ?? "");
+            if (!frames.has(key)) frames.set(key, []);
+            seen.add(key); frame = frames.get(key); cursor = 0;
+            return render(node.type(node.props), key);
+          }
+          return node;
+        };
+        render(el, "root");
+        for (const [k, store] of frames) if (!seen.has(k)) { for (const r of store) r?.cleanup?.(); frames.delete(k); }
+        for (const e of effects) e();
+      }
+    };
+    const flush = async () => { for (let i = 0; i < 16; i++) await Promise.resolve(); };
+    const isSessionInvalidation = (k) => ["sessions", "session", "operator-list", "operator-state"].includes(k[0]);
+
+    try {
+      // 1. WorkspacesCockpitView gates workspace-writers session query strictly on dolgoraeEnabled.
+      draw(react.createElement(WorkspacesCockpitView, {clients, dolgoraeEnabled: false, navigate: noop, onNavigateWorkspace: noop}));
+      assert.equal(capturedWriterQueries.at(-1)?.enabled, false);
+      assert.equal(sessionCalls.length, 0);
+      draw(react.createElement(WorkspacesCockpitView, {clients, dolgoraeEnabled: true, navigate: noop, onNavigateWorkspace: noop}));
+      assert.equal(capturedWriterQueries.at(-1)?.enabled, true);
+
+      // 2. ReadApp with Dolgorae DISABLED ignores real StreamController health, resync, and reconnect events without reading sessions.
+      frames.clear();
+      draw(react.createElement(ReadApp, {clients, onSignOut: async () => {}}));
+      await flush();
+      assert.equal(watchStarts, 1);
+      assert.ok(pushWatch, "expected real StreamController watch loop to start");
+      pushWatch({kind: DeltaKind.HEALTH, sequence: 1n, entityVersion: 1n, sessionId: ""});
+      await flush();
+      pushWatch({kind: DeltaKind.RESYNC, sequence: 2n, entityVersion: 1n, sessionId: "s1"});
+      await flush();
+      // Trigger real disconnect -> immediate wake via window "online" listener -> reconnect on stream 2.
+      endWatch();
+      await flush();
+      windowListeners.get("online")?.();
+      await flush();
+      assert.equal(watchStarts, 2);
+      pushWatch({kind: DeltaKind.CONVERSATION, sequence: 3n, entityVersion: 1n, sessionId: "s1"});
+      await flush();
+      assert.equal(sessionCalls.length, 0);
+      assert.equal(invalidated.filter(isSessionInvalidation).length, 0);
+
+      // 3. Settings query error keeps sessionReadsAllowed fail-closed and blocks stream session refreshes.
+      settingsState = {status: "error", data: undefined};
+      assert.equal(sessionReadsAllowed(settingsState), false);
+      pushWatch({kind: DeltaKind.CONVERSATION, sequence: 4n, entityVersion: 1n, sessionId: "s1"});
+      await flush();
+      assert.equal(sessionCalls.length, 0);
+      assert.equal(invalidated.filter(isSessionInvalidation).length, 0);
+    } finally {
+      for (const store of frames.values()) for (const r of store) r?.cleanup?.();
+      frames.clear();
+      globalThis.requestAnimationFrame = origRAF;
+      globalThis.cancelAnimationFrame = origCAF;
+    }
   `;
   return runInProcessScenario(script);
 });
