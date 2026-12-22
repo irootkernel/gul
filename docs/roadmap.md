@@ -112,7 +112,7 @@ causes zero D44 conflict):
 | [INIT-04 Docs sync and Usage](initiatives/README.md#104-init-04-docs-sync-and-usage) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 |
 | [INIT-05 Resources and Reviews](initiatives/README.md#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021, EPIC-022 | E27 | E27-T5 |
 | [INIT-06 Handoffs and Memos](initiatives/README.md#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 |
-| [INIT-07 Cross-tool correlation](initiatives/INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 |
+| [INIT-07 Cross-tool correlation](initiatives/README.md#107-init-07-cross-tool-correlation) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 |
 | [INIT-08 Web UI retirement](initiatives/INIT-08-web-ui-retirement.md) | E32 | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 |
 
 Gates name whole Epics only (D46): a Gul integration Epic (or gated standalone
@@ -351,8 +351,8 @@ the roadmap owns membership, order and status.
 | E28 | Completed | [INIT-06](initiatives/README.md#106-init-06-handoffs-and-memos) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
 | E29 | Completed | [INIT-06](initiatives/README.md#106-init-06-handoffs-and-memos) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E34 | Completed | Standalone Gul overhaul (outside Initiatives, D45/D53): configurable Port/Tailscale ON-OFF, `gul diagnose --json`, `http.rejected` logs & `<ErrorCard>` (`E29-FB-001`), Master-approved unified design system & 8-tool UI overhaul (`E29-FB-002`), Gate K10 `WKWebView` Branch A/B spike, single-gateway `/r/`·`/rd/`·`/__haeryong/loader.js` opaque-sandbox proxy, remote Draft routing & `ViewerChannel` v3, `vendor/haeryong-k2` retirement, Gul-native Library/Published/Draft Readers, `EPIC-012` Wiki Manager slot, and `E34-T5` acceptance (Completed 2026-12-21 after Whole-Epic Validation `c4a3de20`, unified `make test` `5e61321`, and Master Tailscale acceptance) | [Overhaul](todo/GUL-OVERHAUL.md) |
-| E30 | Completed | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Preparation (`E30-T1`..`E30-T4`): isolated packets, 1-hop correlation graph with bounded selection-time reverse lookup over 5 delivered ref producers + Sanho commit joins + Gaori/Sorage fixtures, unified cross-link views, and live E30 qualification (D56) | [Cockpit](todo/GUL-COCKPIT.md) |
-| E31 | Completed | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Integration: delivered Gaori `CTXRF` and Sorage `EPIC-028` (conditional `SVC-007` re-pin) across all participating areas; assembled cockpit and INIT-07 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E30 | Completed | [INIT-07](initiatives/README.md#107-init-07-cross-tool-correlation) Preparation (`E30-T1`..`E30-T4`): isolated packets, 1-hop correlation graph with bounded selection-time reverse lookup over 5 delivered ref producers + Sanho commit joins + Gaori/Sorage fixtures, unified cross-link views, and live E30 qualification (D56) | [Cockpit](todo/GUL-COCKPIT.md) |
+| E31 | Completed | [INIT-07](initiatives/README.md#107-init-07-cross-tool-correlation) Integration: delivered Gaori `CTXRF` and Sorage `EPIC-028` (conditional `SVC-007` re-pin) across all participating areas; assembled cockpit and INIT-07 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E32 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Preparation: Gul-native `EPIC-012` Wiki Manager UI (D53), parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
 | E33 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Integration: INIT-08 acceptance of Gul-only use after the Sorage and Haeryong web UIs retire | [Cockpit](todo/GUL-COCKPIT.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
@@ -1000,7 +1000,7 @@ Gul-native Library/Published/Draft Readers + `EPIC-012` Wiki Manager slot, and
 ### E30: Prepare cross-tool correlation (INIT-07)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.8. Initiative:
-[INIT-07 Cross-tool correlation](initiatives/INIT-07-cross-tool-correlation.md),
+[INIT-07 Cross-tool correlation](initiatives/README.md#107-init-07-cross-tool-correlation),
 preparation Epic. Entry: E34 Completed (D53). Completion: the in-memory 1-hop
 correlation graph and unified-design-system cross-link views pass against
 isolated `../.producer-packets/` builds of the five delivered ref producers —
@@ -1032,7 +1032,7 @@ is no link, never an error.
 ### E31: Integrate delivered refs and accept the cockpit (INIT-07)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.8. Initiative:
-[INIT-07](initiatives/INIT-07-cross-tool-correlation.md), integration and
+[INIT-07](initiatives/README.md#107-init-07-cross-tool-correlation), integration and
 verification Epic. Entry: E30 Completed and Gate K7 (`Gaori CTXRF` and `Sorage
 EPIC-028` Completed alongside already-Completed `Podway XREFS` `v0.2.20` and
 the D35 chain; D56). Completion: live refs returned by all participating tools

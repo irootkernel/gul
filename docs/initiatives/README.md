@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Role | Index, model, rules and registry of the cockpit Initiatives (D40) |
-| Status | Registered on 2026-11-29 under D40–D46; amended on 2026-12-18 under D53–D55 to register standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10) between INIT-06 and INIT-07 outside Initiatives and amend INIT-08 for Gul Single-UI Ownership. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Completed on 2026-12-04 after E21-T5 acceptance on K2 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 Completed on 2026-12-08 after E23-T4 acceptance on K3 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 Completed on 2026-12-08 after E25-T2 acceptance on K4 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 Completed on 2026-12-16 after E27-T5 acceptance on K5 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 Completed on 2026-12-17 after E29-T3 acceptance on K6 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)); standalone Gul Epic `E34` Completed on 2026-12-21 after E34-T5 acceptance on Gate K10 ([E34-T5 evidence](../../evidence/aquarium/E34-T5/manifest.json)), Whole-Epic Validation (`c4a3de20`), unified `make test` (`5e61321`), and Master Tailscale acceptance |
+| Status | Registered on 2026-11-29 under D40–D46; amended on 2026-12-18 under D53–D55 to register standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10) between INIT-06 and INIT-07 outside Initiatives and amend INIT-08 for Gul Single-UI Ownership. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Completed on 2026-12-04 after E21-T5 acceptance on K2 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 Completed on 2026-12-08 after E23-T4 acceptance on K3 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 Completed on 2026-12-08 after E25-T2 acceptance on K4 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 Completed on 2026-12-16 after E27-T5 acceptance on K5 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 Completed on 2026-12-17 after E29-T3 acceptance on K6 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)); standalone Gul Epic `E34` Completed on 2026-12-21 after E34-T5 acceptance on Gate K10 ([E34-T5 evidence](../../evidence/aquarium/E34-T5/manifest.json)), Whole-Epic Validation (`c4a3de20`), unified `make test` (`5e61321`), and Master Tailscale acceptance; INIT-07 Completed on 2026-12-22 after E31-T2 acceptance on Gate K7 (`e0de99b` / `e6ca5bc`, [E31-T2 evidence](../../evidence/aquarium/E31-T2/manifest.json)), live 8-producer interactive manual E2E QA, post-acceptance UI polish (`5013cb2`), and Master sign-off |
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2, D53–D56); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md); [Overhaul](../todo/GUL-OVERHAUL.md) (standalone `E34`) |
-| Active Initiative | `INIT-07` (activated on 2026-12-21 after Master approval; `INIT-06` Completed on 2026-12-17 and standalone Gul Epic `E34` Completed on 2026-12-21 under D53; executing `Gul E30` → `Gaori CTXRF` → `Sorage EPIC-028` → `Gul E31` under D56) |
+| Active Initiative | None (`INIT-07` Completed on 2026-12-22 under D56; next Planned Initiative is `INIT-08`, pending Master authorization) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -106,7 +106,7 @@ they keep their own Epics, Tasks and gates (D41).
 | 4 | [INIT-04 Docs sync and Usage](#104-init-04-docs-sync-and-usage) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Completed |
 | 5 | [INIT-05 Resources and Reviews](#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Completed |
 | 6 | [INIT-06 Handoffs and Memos](#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Completed |
-| 7 | [INIT-07 Cross-tool correlation](INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS (Completed `v0.2.20`); Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Active |
+| 7 | [INIT-07 Cross-tool correlation](#107-init-07-cross-tool-correlation) | E30 | Podway XREFS (Completed `v0.2.20`); Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Completed |
 | 8 | [INIT-08 Web UI retirement](INIT-08-web-ui-retirement.md) | E32 (ends with the Gul release) | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 | Planned |
 
 A semicolon separates tool Epics that may overlap if Master chooses; an
@@ -273,15 +273,16 @@ order. Content, acceptance and review items carried over by phase.
 
 ## 10. Completed Initiative archive
 
-Completed Initiatives (`INIT-01`..`INIT-06`) retired their standalone plan
+Completed Initiatives (`INIT-01`..`INIT-07`) retired their standalone plan
 files under D56 after archiving their acceptance records, promoted evidence
 manifests, producer registration/Handoff coordinates, and settled Section 7
 decisions below (full per-Task logs live in [Cockpit Section 9](../todo/GUL-COCKPIT.md#9-progress-log),
 gate pins live in [roadmap Section 2.3](../roadmap.md#23-cockpit-gates-registered-2026-11-29),
 and full pre-retirement Initiative texts — including the Section 5 acceptance
-scenario definitions executed by `test/acceptance/init01`..`init06`, Section 8
-Handoff bodies, and Section 9 logs — are preserved in Git history at
-commit `3de32c2`, e.g. `git show 3de32c2:docs/initiatives/INIT-04-docs-sync-and-usage.md`).
+scenario definitions, Section 8 Handoff bodies, and Section 9 logs — are
+preserved in Git history at commit `3de32c2` for `INIT-01`..`INIT-06` and at
+commit `5013cb2` for `INIT-07`, e.g.
+`git show 5013cb2:docs/initiatives/INIT-07-cross-tool-correlation.md`).
 
 ### 10.1 INIT-01: Cockpit foundation
 
@@ -429,3 +430,69 @@ commit `3de32c2`, e.g. `git show 3de32c2:docs/initiatives/INIT-04-docs-sync-and-
   and [Parity Record Markdown](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.md)
   (dispatched to Sorage via Parity Record Handoff
   `734c36bd-3f6f-4125-b548-d7def2b1d5ef`).
+
+### 10.7 INIT-07: Cross-tool correlation
+
+- **Members & registration:** [Podway `XREFS` already Completed in `v0.2.20`
+  `d323777460080b2a31f52cf3cbf589067d5f7b78` (`cba95690`), accepted as a Rule
+  2/7 exception under D56, isolated packet SHA-256
+  `3e4eed85e364b810c5eaefa50cf10fec0ed4919c7637ec2908309735a4451ad5`,
+  `contract_manifest_digest` `sha256:313a71b0...`] → Gul `E30` (`E30-T1`..`T4`,
+  commits `fff9ed6`, `9a4c90a`, `14400bb`, `7cd172a`, Closeout `3396ad0`,
+  [E30-T4 evidence](../../evidence/aquarium/E30-T4/manifest.json)) → Gaori
+  `CTXRF` (registered at `1624abf`, Sorage Handoff
+  `e1be8b7a-cbf9-4919-8770-189a4c3d8f1c` `completed`, Completed at Gate K7
+  `1f81b5d91a3baaa92924f14236fc60f7ca05575f`, clean-archive release binary
+  `gaori-ctxrf/gaori` SHA-256
+  `45a8ab7770d0b371ef14d4831b273ab0d67d836cd4cdc606fba999f7a5099d63`,
+  `capabilities: ["context_refs"]`); Sorage `EPIC-028` (registered at
+  `a053dfd`, Sorage Handoff `c23a5110-9da4-4294-8348-8311e0d40cbe` `completed`,
+  Completed at Gate K7 `e7be1108e4bf4db96a87cc35f1584646a2562099`, signed
+  clean-archive `make package` binary `sorage-epic028/sorage` SHA-256
+  `285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4`,
+  `SVC-007` OpenAPI 3.1 re-pin
+  `sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c` with
+  unchanged `/aquarium/v1/operations`
+  `sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922`,
+  follow-up test-suite stabilization `3fcf9d2`) → Gul `E31` (`E31-T1`
+  `aa3ab96`, `E31-T2` `e0de99b`, Closeout `e6ca5bc`, post-acceptance UI polish
+  `5013cb2`). Coordinated over Sorage Channel `init-07-co`
+  (`534f5339-940a-4961-b3ad-fbc717bcda93`, closed with 9/9 acked,
+  `unhandledCount: 0`).
+- **Additional clean-archive producer packets:** Dolgorae `2e5235a3`
+  (`dolgorae-2e5235a3/dolgorae`, SHA-256
+  `5a6e7c780923a2cb0e7f13132ce08f526f38b9cf9d6ba0d8b7f55c2e306880d0`, reporting
+  `v0.2.0`), Sanho `v0.2.11` `d3dca298` (`sanho-v0.2.11/sanho`, SHA-256
+  `06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c`,
+  `observation_reads_hardened: true`), reusing K5/K10 packets for Haepari
+  `v0.1.2` (`cfd557f6...`), Mulgae `EPIC-022` (`b753b681...`), and Haeryong
+  Gate K10 (`e4033111...`).
+- **Settled decisions (D56, Interface Set Rev 1.7.0):** Memory-only 1-hop
+  correlation graph with bounded selection-time reverse resolution (`<= 1` read
+  per non-Podway inactive tool, `<= 4` uncached Podway `context show` calls per
+  selection over active + first-page archived sessions, `0` timer-driven
+  inactive domain polls, `0` §6.8 cadence violations); single Gul
+  `PublicContextRefs` boundary stripping `aq:haepari:lock-request:*` from all
+  local and remote browsers (`R2-09`, `R5-05`, `R3-09`, §11); Gaori `ADR-0026`
+  storing `context_refs` in `status.json` outside `status_hash` inputs and in
+  `.running.json` with byte-for-byte invariant `summary_sha256` (`R4-21`) and
+  >187-byte scoped-id self-ref omission (`R1-27`/`R4-18`); Sorage `ADR-0044`
+  persisting explicit JSON/multipart `context_refs` with audit-only
+  `Aquarium-Context` (`R1-28`/`SVC-009`), list+detail DTO return, and
+  target-only passive `aq:sorage:channel:<uuid>` resolution; Haeryong Gate K10
+  Documents/Jobs `?context_ref=` filtering and 0-ref Draft read DTOs joining
+  via originating job or published version; Sanho `application_commit` commit
+  joins and Usage exclusion; specification item 16 (`R5-11`) closed with
+  producer paired `skills/use-*` updates while workflow-level `$aquarium:*`
+  propagation stays owned by `irootkernel/aquarium` outside `INIT-07`.
+- **Acceptance & promoted evidence (`2026-12-22`):** `Gul Candidate.app`
+  (`sha256:da7dc761c9179ba021af32ae78576d48e4e267f3381abf06eb204811ef56cfb6`)
+  bound to `aa3ab96f446d73e587f0ea3371fae72723ced18e` (`E31-T2` `e0de99b`,
+  Closeout `e6ca5bc`, 8-producer `TestCockpitE31LiveAcceptance` 8/8 PASS 0
+  skips across 4 headless viewports `1440x900`/`1280x900`/`834x1194`/`390x844`,
+  full serial `make test` PASS 15m 36s, `E30-FB-001`..`003` resolved, honest
+  `physical_handset: "unverified"`), followed by live 8-producer interactive
+  manual E2E + visual QA across all 9 cockpit areas and post-acceptance UI
+  polish (`5013cb2`, 552/552 Bun tests + `make frontend-check` + Go `web`/
+  `archtest` PASS). Promoted manifest:
+  [E31-T2 evidence manifest](../../evidence/aquarium/E31-T2/manifest.json).
