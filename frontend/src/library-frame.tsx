@@ -395,7 +395,7 @@ function GulNativeLibrary({request, workspace, locationKey, features, navigate, 
         currentLibraryWorkspace={workspace}
       />
       {docVersions?.documentId !== versionsDocId ? <p role="status">버전 목록을 불러오는 중입니다.</p> :
-        <ul>{docVersions.items.map(ver => (
+        <ul className="gul-list-stack library-versions-list">{docVersions.items.map(ver => (
           <li key={ver.version_id}>
             <button type="button" onClick={() => openPath(`/reader?${new URLSearchParams({document_id: versionsDocId, version_id: ver.version_id})}`)}>
               v{ver.sequence} · {ver.title_snapshot ?? ver.version_id}

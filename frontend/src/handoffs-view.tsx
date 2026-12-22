@@ -721,7 +721,7 @@ export function HandoffsObservation(props: HandoffsObservationProps) {
     </div>
 
     {!stopped && <>
-      <HandoffFilterBar filters={state.filters} projects={state.projects} onChange={props.onFilterChange} />
+      {showList && <HandoffFilterBar filters={state.filters} projects={state.projects} onChange={props.onFilterChange} />}
       <div className="handoffs-split">
         {showList && <section className="handoffs-list-pane" aria-label={copy.title} data-handoffs-list-status={state.list.status}>
           {state.list.status === "loading" && state.list.rows.length === 0 && <p role="status">{copy.state.loading}</p>}

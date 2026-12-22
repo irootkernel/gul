@@ -186,7 +186,7 @@ export function ChecksRuns({client, target, snapshot, targetRunId, correlationCl
       </select></label>
       <label className="read-field">{copy.runId} <input value={runId} maxLength={4096} disabled={scope === "standalone"}
         onChange={event => {setRunId(event.target.value); reset();}} /></label>
-      <label className="read-field">{copy.contextRef} <input value={contextRef} maxLength={256}
+      <label className="read-field checks-control-ref">{copy.contextRef} <input value={contextRef} maxLength={256}
         placeholder={copy.contextRefPlaceholder} aria-invalid={contextRefInvalid || undefined}
         onChange={event => {setContextRef(event.target.value); reset();}} /></label>
       <button type="submit" disabled={list.pending}>{copy.list}</button>
