@@ -31,9 +31,15 @@
 ## 3. Order and gates
 
 1. [Non-member predecessor] Haeryong EPIC-012, the provider-neutral wiki
-   manager through Dolgorae. It depends on EPIC-014 (INIT-02), so Haeryong may
-   run it during INIT-03..INIT-07, where Haeryong has no member Epic (D44).
-   Haeryong's order is EPIC-013, EPIC-014, EPIC-012, EPIC-015 (D21).
+   manager through Dolgorae (backend API, CLI, configuration, schema, and
+   `operation-manifest.json` surfaces under D53; executes against a pinned local
+   `dolgorae` revision binary with `minimum_version` floors and expanded
+   standing Agy gate approvals under Haeryong's 2026-12-24 owner amendment,
+   requiring no interim Dolgorae or Aquarium release prior to INIT-08). It
+   depends on EPIC-014 (INIT-02), so Haeryong may run it during INIT-03..INIT-07,
+   where Haeryong has no member Epic (D44). Haeryong's order is EPIC-013,
+   EPIC-014, EPIC-016, EPIC-017, EPIC-018, EPIC-019, EPIC-012, EPIC-015 (D21
+   and subsequent Haeryong owner amendments).
 2. Gul E32. Entry: INIT-07 Completed, standalone Gul Epic `E35` ([Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md), outside Initiatives under D45) Completed, and gate K8: Haeryong EPIC-012
    complete. E32 ends with the Gul release (E32-T3).
 3. Tool Epics, which may overlap if Master chooses: Haeryong EPIC-015, whose
