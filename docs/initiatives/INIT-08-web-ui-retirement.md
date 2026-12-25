@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 8 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E32 (preparation, ending with the Gul release) → Haeryong EPIC-015; Sorage EPIC-027 → Gul E33 (integration and verification) |
 | Acceptance Task | Gul E33-T1 |
 | Index | [Initiatives](README.md) |
@@ -192,3 +192,4 @@ Initiatives are complete.
 | 2026-11-29 | Registered under D40–D46 |
 | 2026-12-18 | Amended under D53–D55: retains Order 8 of 8; retired consumable screen package mount and `R2-05/R3-05` screen-source handover; updated Gate K8, `E32-T1`–`E32-T2`, and `E33-T1` to Gul-native `EPIC-012` Wiki Manager UI over Haeryong backend API/CLI/schema/manifest and `E34-T5` I6 v2 single-gateway acceptance checks |
 | 2026-12-22 | Recorded standalone Gul Epic `E35` ([Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md), outside Initiatives under D45) executing between Completed `INIT-07` (`E31`) and `E32` entry, and updated `E32-T2`'s non-contiguous `Release scope:` example to `E0..E31, E34, E35` |
+| 2026-12-25 | Master authorized `INIT-08` (`Status: Active`, Sorage Channel `init-08-co` `40214ef3-25f7-4a9e-8f12-2566739fed11`) with Option B (`E32-T3` cuts and qualifies the local packaged `Gul.app` release artifact while deferring push/tag/hosted Release until post-`INIT-08`) and Mac-local-only `EPIC-012` Wiki Manager UI in `E32-T1` (all 20 new `EPIC-012` manifest ops `remote: false`; future remote access tracked in `deferred-feedback`). Gate K8 satisfied by Haeryong `EPIC-012` Completed (`0b7a39f`, post-closeout remediation `090b78e686329cbbeddf3a43e8ac0a5f5dc546ec`): isolated clean-archive binary `../.producer-packets/init08-bins/haeryong-epic012/haeryong` (`0.1.1-epic012`, `darwin/arm64`, `CGO_ENABLED=0`, `-trimpath`, SQLite rev `35`, SHA-256 `58cac8de865d04c8fbdd7d115b81adf2d0b80e5384e86c7872aa37a8e9e17c05`), `schema.json` `sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573`, `operation-manifest.json` (`223` ops, `40` errors) `sha256:5d165efd4e0d42688557bfbacdb6a25afd4443282b87c16e44978f2ff91c9c90`, `response-sensitivity.json` unchanged `sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288` |
