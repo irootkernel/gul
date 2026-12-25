@@ -88,12 +88,13 @@ def write_private_config(data_dir: pathlib.Path, port: int) -> pathlib.Path:
     return cfg_path
 
 
-def verify_release_manifest(binary: pathlib.Path, manifest_path: pathlib.Path) -> None:
+def verify_release_manifest(binary: pathlib.Path, manifest_path: pathlib.Path) -> str:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema") != "gul.app-package/v1":
         raise AssertionError(f"unexpected package manifest schema: {manifest.get('schema')}")
-    if manifest.get("channel") != "candidate":
-        raise AssertionError(f"unexpected package channel: {manifest.get('channel')}")
+    channel = manifest.get("channel")
+    if channel not in ("candidate", "production"):
+        raise AssertionError(f"unexpected package channel: {channel}")
     if "release" not in (manifest.get("build_tags") or []):
         raise AssertionError(f"package manifest missing release build tag: {manifest.get('build_tags')}")
     base_dir = manifest_path.parent
@@ -119,6 +120,7 @@ def verify_release_manifest(binary: pathlib.Path, manifest_path: pathlib.Path) -
     ).stdout
     if "\t-tags=release" not in meta and " -tags=release" not in meta:
         raise AssertionError(f"release binary missing -tags=release build setting:\n{meta}")
+    return channel
 
 
 def check_port_closed(port: int) -> bool:
@@ -153,10 +155,11 @@ def run_smoke(binary: pathlib.Path | None, manifest: pathlib.Path | None, verify
                 text=True,
             )
 
+        release_channel = None
         if verify_release:
             if manifest is None:
                 raise ValueError("--verify-release requires --manifest")
-            verify_release_manifest(binary, manifest)
+            release_channel = verify_release_manifest(binary, manifest)
 
         env = isolated_env(home_dir, tmp_dir)
         common_args = [
@@ -169,10 +172,11 @@ def run_smoke(binary: pathlib.Path | None, manifest: pathlib.Path | None, verify
         #    and refuses an arbitrary data directory outside Application Support.
         #    For candidate release builds, RenderLaunchdPlist requires "Gul" while
         #    packageDefaults returns "Gul-candidate", so main_darwin.go sets
-        #    logDirectory to <data-directory>/logs.
+        #    logDirectory to <data-directory>/logs. For production release builds,
+        #    packageDefaults returns "Gul", so logDirectory is ~/Library/Logs/Gul.
         plist_name = "Gul" if verify_release else "Gul-dev"
         plist_data_dir = home_dir / "Library" / "Application Support" / plist_name
-        plist_log_dir = (plist_data_dir / "logs") if verify_release else (home_dir / "Library" / "Logs" / plist_name)
+        plist_log_dir = (plist_data_dir / "logs") if release_channel == "candidate" else (home_dir / "Library" / "Logs" / plist_name)
         for d in (home_dir / "Library", home_dir / "Library" / "Application Support",
                   home_dir / "Library" / "Logs"):
             d.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -358,7 +362,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=pathlib.Path, default=None, help="pre-built gul executable to test")
     parser.add_argument("--manifest", type=pathlib.Path, default=None, help="package-manifest.json for --verify-release")
-    parser.add_argument("--verify-release", action="store_true", help="verify release candidate manifest and -tags=release")
+    parser.add_argument("--verify-release", action="store_true", help="verify release (candidate or production) manifest and -tags=release")
     args = parser.parse_args()
     run_smoke(args.binary, args.manifest, args.verify_release)
 
