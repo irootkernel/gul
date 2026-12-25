@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 )
@@ -440,9 +441,9 @@ func lifecyclePanelView(native panelNative, saved *panelConfirmation) (map[strin
 	items := []map[string]any{}
 	for _, item := range data["items"].([]any) {
 		row := item.(map[string]any)
+		kind := panelString(row, "kind")
 		id := panelString(row, "id")
-		base, rev, composite := strings.Cut(id, "/")
-		if !contracts.ConsoleToken(base, 128) || composite && !decimalDigits(rev) {
+		if !validLifecycleItemID(kind, id) {
 			return nil, nil, false
 		}
 		items = append(items, selectPanelFields(row, "kind id revision"))
@@ -450,6 +451,38 @@ func lifecyclePanelView(native panelNative, saved *panelConfirmation) (map[strin
 	view := selectPanelFields(data, "operation from_lifecycle to_lifecycle expires_at next_cursor")
 	view["impact_json"], view["items"] = string(impact), items
 	return view, impact, true
+}
+
+func validLifecycleItemID(kind, id string) bool {
+	if id == "" || strings.HasPrefix(id, "/") {
+		return false
+	}
+	switch kind {
+	case "page_position":
+		principal, rest, ok := strings.Cut(id, "/")
+		if !ok || !contracts.ConsoleToken(principal, 128) {
+			return false
+		}
+		versionID, pagePath, ok := strings.Cut(rest, "/")
+		if !ok || !contracts.ConsoleUUID(versionID) {
+			return false
+		}
+		return pagePath != "" && utf8.ValidString(pagePath) && contracts.LibraryPage(pagePath)
+	case "incoming":
+		base, refID, ok := strings.Cut(id, "/")
+		return ok && contracts.ConsoleUUID(base) && contracts.ConsoleToken(refID, 128)
+	case "annotation_history":
+		base, rev, ok := strings.Cut(id, "/")
+		return ok && contracts.ConsoleUUID(base) && decimalDigits(rev)
+	case "reading_position", "review", "revisit", "reader_preference":
+		base, target, composite := strings.Cut(id, "/")
+		if !composite {
+			return contracts.ConsoleUUID(id)
+		}
+		return contracts.ConsoleToken(base, 128) && contracts.ConsoleUUID(target)
+	default:
+		return contracts.ConsoleUUID(id) || contracts.ConsoleToken(id, 128)
+	}
 }
 
 func panelImpact(native panelNative, configuration bool) (json.RawMessage, bool) {

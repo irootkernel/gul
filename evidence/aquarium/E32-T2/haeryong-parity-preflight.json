@@ -1,0 +1,286 @@
+{
+  "schema": "gul.haeryong-parity-preflight/v1",
+  "work_unit": "E32-T2",
+  "initiative": "INIT-08",
+  "handoff_status": "pending_e32_t3_release",
+  "git": {
+    "subject_commit": "efee198e930e53de6d231f6d8e9fe51c82f00064",
+    "working_tree_dirty": true,
+    "staged_changes_present": false
+  },
+  "producer": {
+    "binary_sha256": "sha256:58cac8de865d04c8fbdd7d115b81adf2d0b80e5384e86c7872aa37a8e9e17c05",
+    "commit": "090b78e",
+    "error_count": 40,
+    "gate": "K8",
+    "name": "haeryong-epic012",
+    "operation_count": 223,
+    "operation_manifest_sha256": "sha256:5d165efd4e0d42688557bfbacdb6a25afd4443282b87c16e44978f2ff91c9c90",
+    "response_sensitivity_sha256": "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288",
+    "schema_sha256": "sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573",
+    "sqlite_schema_revision": 35
+  },
+  "verdict_counts": {
+    "Fail": 5,
+    "Indeterminate": 1,
+    "Pass": 1
+  },
+  "categories": [
+    {
+      "id": "library_search_reader",
+      "title": "Library, Search, Published Reader \u0026 Reading Position",
+      "verdict": "Fail",
+      "sub_items": [
+        {
+          "id": "library",
+          "status": "Pass",
+          "evidence": "catalog GET /api/v1/projects and /api/v1/documents verified"
+        },
+        {
+          "id": "search",
+          "status": "Pass",
+          "evidence": "library-search FTS returned imported document"
+        },
+        {
+          "id": "reader",
+          "status": "Pass",
+          "evidence": "/r/ opaque-sandbox proxy + /__haeryong/loader.js + ReadBootstrap + Close verified on DesktopLibrary and Remote (top-level nav blocked 403)"
+        },
+        {
+          "id": "files",
+          "status": "Pass",
+          "evidence": "GET /api/v1/versions/{id}/files verified (including nested/note.txt from directory import)"
+        },
+        {
+          "id": "context",
+          "status": "Indeterminate",
+          "scope_note": "not_exercised_in_preflight",
+          "evidence": "DesktopLibrary Context/ContextStage routes were not exercised in this preflight"
+        },
+        {
+          "id": "versions",
+          "status": "Pass",
+          "evidence": "GET /api/v1/documents/{id}/versions and GET /api/v1/versions/{id} verified"
+        },
+        {
+          "id": "links",
+          "status": "Pass",
+          "evidence": "GET /api/v1/versions/{id}/references and /backlinks verified"
+        },
+        {
+          "id": "source_evidence",
+          "status": "Fail",
+          "scope_note": "absent_in_gul_d16_allowlist",
+          "evidence": "source-evidence route is not exposed in Gul D16 allowlist; requires owner disposition prior to Haeryong TASK-015-01"
+        }
+      ],
+      "checks": [
+        "library=Pass: catalog GET /api/v1/projects and /api/v1/documents verified",
+        "search=Pass: library-search FTS returned imported document",
+        "reader=Pass: /r/ opaque-sandbox proxy + /__haeryong/loader.js + ReadBootstrap + Close verified on DesktopLibrary and Remote (top-level nav blocked 403)",
+        "files=Pass: GET /api/v1/versions/{id}/files verified (including nested/note.txt from directory import)",
+        "context=Indeterminate: DesktopLibrary Context/ContextStage routes were not exercised in this preflight",
+        "versions=Pass: GET /api/v1/documents/{id}/versions and GET /api/v1/versions/{id} verified",
+        "links=Pass: GET /api/v1/versions/{id}/references and /backlinks verified",
+        "source_evidence=Fail: source-evidence route is not exposed in Gul D16 allowlist; requires owner disposition prior to Haeryong TASK-015-01"
+      ]
+    },
+    {
+      "id": "review_revisit_notes",
+      "title": "Review CAS, Revisit CAS, Reading State \u0026 Inline Plain-Text Notes",
+      "verdict": "Pass",
+      "sub_items": [
+        {
+          "id": "review_cas",
+          "status": "Pass",
+          "evidence": "Review GET/PUT (If-None-Match: *), stale If-Match 412 conflict, fresh If-Match 200, and review/history verified"
+        },
+        {
+          "id": "revisit_cas",
+          "status": "Pass",
+          "evidence": "Revisit GET/PUT (If-None-Match: *), stale If-Match 412 conflict, and fresh If-Match 200 verified"
+        },
+        {
+          "id": "notes_inline_and_delete",
+          "status": "Pass",
+          "evidence": "Notes POST/GET/PATCH (If-Match), stale If-Match 412 conflict, fresh If-Match 200, history, and stepped-up NoteDeletePreview/DeleteNote/GetMutationOutcome verified"
+        },
+        {
+          "id": "reading_state",
+          "status": "Pass",
+          "evidence": "SaveReadingPosition + GET reading-position (exists=true) and SavePagePosition + ReadPagePosition (exists=true) verified"
+        }
+      ],
+      "checks": [
+        "review_cas=Pass: Review GET/PUT (If-None-Match: *), stale If-Match 412 conflict, fresh If-Match 200, and review/history verified",
+        "revisit_cas=Pass: Revisit GET/PUT (If-None-Match: *), stale If-Match 412 conflict, and fresh If-Match 200 verified",
+        "notes_inline_and_delete=Pass: Notes POST/GET/PATCH (If-Match), stale If-Match 412 conflict, fresh If-Match 200, history, and stepped-up NoteDeletePreview/DeleteNote/GetMutationOutcome verified",
+        "reading_state=Pass: SaveReadingPosition + GET reading-position (exists=true) and SavePagePosition + ReadPagePosition (exists=true) verified"
+      ]
+    },
+    {
+      "id": "import_download",
+      "title": "Local Import/Upload \u0026 Safe Attachment Download",
+      "verdict": "Fail",
+      "sub_items": [
+        {
+          "id": "native_import",
+          "status": "Pass",
+          "evidence": "desktop LibraryPanel/NativeImport streamed to phase=imported over post-uploads/upload-entry-put/post-imports; remote NativeImport, post-uploads, and post-imports failed closed HTTP 403 with 0 upstream UDS calls; imported version files confirmed nested/note.txt"
+        },
+        {
+          "id": "attachment_download",
+          "status": "Pass",
+          "evidence": "remote Cockpit/Download library-file returned 200 with Content-Disposition: attachment, nosniff, no-store, sandbox CSP, exact HTML bytes (zero inline HTML)"
+        },
+        {
+          "id": "native_save",
+          "status": "Pass",
+          "evidence": "desktop LibraryPanel/NativeSave streamed to phase=saved with byte-exact content"
+        },
+        {
+          "id": "complete_directory_download",
+          "status": "Fail",
+          "scope_note": "absent_in_gul_d16_allowlist",
+          "evidence": "get-versions-id-package is not routed in Gul (Gul supports single-file attachment download per INIT-08 §5.1 while EPIC-015.md names complete result directory download); requires Master owner disposition prior to Haeryong TASK-015-01"
+        }
+      ],
+      "checks": [
+        "native_import=Pass: desktop LibraryPanel/NativeImport streamed to phase=imported over post-uploads/upload-entry-put/post-imports; remote NativeImport, post-uploads, and post-imports failed closed HTTP 403 with 0 upstream UDS calls; imported version files confirmed nested/note.txt",
+        "attachment_download=Pass: remote Cockpit/Download library-file returned 200 with Content-Disposition: attachment, nosniff, no-store, sandbox CSP, exact HTML bytes (zero inline HTML)",
+        "native_save=Pass: desktop LibraryPanel/NativeSave streamed to phase=saved with byte-exact content",
+        "complete_directory_download=Fail: get-versions-id-package is not routed in Gul (Gul supports single-file attachment download per INIT-08 §5.1 while EPIC-015.md names complete result directory download); requires Master owner disposition prior to Haeryong TASK-015-01"
+      ]
+    },
+    {
+      "id": "drafts_maintenance",
+      "title": "Drafts Preview/Publish/Reject \u0026 Maintenance Jobs",
+      "verdict": "Fail",
+      "sub_items": [
+        {
+          "id": "drafts",
+          "status": "Pass",
+          "evidence": "Drafts list, detail, and files verified on Desktop and Remote; Draft preview /rd/ verified on DesktopLibrary and Remote with sandbox CSP and clean Close; remote PATCH /api/v1/drafts/{id} and NativeReplaceDraft failed closed HTTP 403 with 0 upstream UDS calls; Draft publish (state=published, published_version_id) and reject (state=rejected) verified"
+        },
+        {
+          "id": "maintenance_jobs",
+          "status": "Pass",
+          "evidence": "Maintenance jobs GET /api/v1/jobs, GET /api/v1/jobs/{id}, and POST /api/v1/jobs/{id}/cancel wired (HTTP 200)"
+        },
+        {
+          "id": "question",
+          "status": "Fail",
+          "scope_note": "absent_in_gul_d16_allowlist",
+          "evidence": "question flow is not exposed in Gul D16 allowlist (CLI/MCP-retained); requires owner disposition prior to Haeryong TASK-015-01"
+        },
+        {
+          "id": "generation",
+          "status": "Fail",
+          "scope_note": "absent_in_gul_d16_allowlist",
+          "evidence": "generation flow is not exposed in Gul D16 allowlist (CLI/MCP-retained); requires owner disposition prior to Haeryong TASK-015-01"
+        }
+      ],
+      "checks": [
+        "drafts=Pass: Drafts list, detail, and files verified on Desktop and Remote; Draft preview /rd/ verified on DesktopLibrary and Remote with sandbox CSP and clean Close; remote PATCH /api/v1/drafts/{id} and NativeReplaceDraft failed closed HTTP 403 with 0 upstream UDS calls; Draft publish (state=published, published_version_id) and reject (state=rejected) verified",
+        "maintenance_jobs=Pass: Maintenance jobs GET /api/v1/jobs, GET /api/v1/jobs/{id}, and POST /api/v1/jobs/{id}/cancel wired (HTTP 200)",
+        "question=Fail: question flow is not exposed in Gul D16 allowlist (CLI/MCP-retained); requires owner disposition prior to Haeryong TASK-015-01",
+        "generation=Fail: generation flow is not exposed in Gul D16 allowlist (CLI/MCP-retained); requires owner disposition prior to Haeryong TASK-015-01"
+      ]
+    },
+    {
+      "id": "epic012_wiki_manager",
+      "title": "EPIC-012 Wiki Manager (Mac-Local + Remote 403 + local_only)",
+      "verdict": "Indeterminate",
+      "sub_items": [
+        {
+          "id": "mac_local_endpoints",
+          "status": "Pass",
+          "evidence": "Mac-local (Local + Desktop) /gul.v2.LibraryManager/* GetProviders, GetPersonas, ListRuns, ListProposals, ListNotes, 3-field 404 NOT_FOUND, and 503 FEATURE_NOT_READY verified"
+        },
+        {
+          "id": "remote_and_local_only_guards",
+          "status": "Pass",
+          "evidence": "Remote HTTP 403 fail-closed verified across all 12 /gul.v2.LibraryManager/* endpoints with 0 upstream UDS calls; post-local-v1-manager-mcp-tool (local_only) blocked on Local, Desktop, and Remote (Invoke 403 / Console 400) with 0 upstream UDS calls"
+        },
+        {
+          "id": "live_ai_populated_records",
+          "status": "Indeterminate",
+          "scope_note": "unverified_without_live_dolgorae_llm",
+          "evidence": "AI-populated run, attempt audit, proposal approve, and note records are unverified without a live Dolgorae LLM session; requires live-LLM or fixture disposition"
+        }
+      ],
+      "checks": [
+        "mac_local_endpoints=Pass: Mac-local (Local + Desktop) /gul.v2.LibraryManager/* GetProviders, GetPersonas, ListRuns, ListProposals, ListNotes, 3-field 404 NOT_FOUND, and 503 FEATURE_NOT_READY verified",
+        "remote_and_local_only_guards=Pass: Remote HTTP 403 fail-closed verified across all 12 /gul.v2.LibraryManager/* endpoints with 0 upstream UDS calls; post-local-v1-manager-mcp-tool (local_only) blocked on Local, Desktop, and Remote (Invoke 403 / Console 400) with 0 upstream UDS calls",
+        "live_ai_populated_records=Indeterminate: AI-populated run, attempt audit, proposal approve, and note records are unverified without a live Dolgorae LLM session; requires live-LLM or fixture disposition"
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Library Settings \u0026 Retention Configuration (admin_config)",
+      "verdict": "Fail",
+      "sub_items": [
+        {
+          "id": "retention_config",
+          "status": "Pass",
+          "evidence": "Desktop GetConfiguration -\u003e ConfigurationPlan -\u003e ConfigurationCommit -\u003e GetConfigurationOutcome advanced config_revision and retention.trash=7d; Remote admin_config endpoints failed closed HTTP 403 with 0 upstream UDS calls"
+        },
+        {
+          "id": "sessions_sources_backup_ai_switch",
+          "status": "Fail",
+          "scope_note": "absent_in_gul_retention_only_settings_panel",
+          "evidence": "sessions, sources, backup_status, and ai_switch settings are not exposed in Gul retention-only Settings panel; requires owner disposition prior to Haeryong TASK-015-01"
+        }
+      ],
+      "checks": [
+        "retention_config=Pass: Desktop GetConfiguration -\u003e ConfigurationPlan -\u003e ConfigurationCommit -\u003e GetConfigurationOutcome advanced config_revision and retention.trash=7d; Remote admin_config endpoints failed closed HTTP 403 with 0 upstream UDS calls",
+        "sessions_sources_backup_ai_switch=Fail: sessions, sources, backup_status, and ai_switch settings are not exposed in Gul retention-only Settings panel; requires owner disposition prior to Haeryong TASK-015-01"
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "title": "Trash Listing \u0026 Lifecycle Trash/Purge Plan/Commit",
+      "verdict": "Fail",
+      "sub_items": [
+        {
+          "id": "trash_and_purge",
+          "status": "Pass",
+          "evidence": "Desktop LifecyclePlan(trash) incl. live 3-part page_position item -\u003e LifecycleCommit -\u003e GetTrash -\u003e LifecyclePlan(purge) -\u003e LifecycleCommit -\u003e GetMutationOutcome verified; Remote GetTrash 200, unstepped remote LifecyclePlan/LifecycleCommit 403 STEP_UP_REQUIRED and direct Invoke bypass 403 with 0 upstream calls"
+        },
+        {
+          "id": "restore_and_archive",
+          "status": "Fail",
+          "scope_note": "absent_in_gul_lifecycle_allowlist",
+          "evidence": "restore and archive lifecycle operations are not exposed in Gul library_panel_confirmation.go allowlist; requires owner disposition prior to Haeryong TASK-015-01"
+        }
+      ],
+      "checks": [
+        "trash_and_purge=Pass: Desktop LifecyclePlan(trash) incl. live 3-part page_position item -\u003e LifecycleCommit -\u003e GetTrash -\u003e LifecyclePlan(purge) -\u003e LifecycleCommit -\u003e GetMutationOutcome verified; Remote GetTrash 200, unstepped remote LifecyclePlan/LifecycleCommit 403 STEP_UP_REQUIRED and direct Invoke bypass 403 with 0 upstream calls",
+        "restore_and_archive=Fail: restore and archive lifecycle operations are not exposed in Gul library_panel_confirmation.go allowlist; requires owner disposition prior to Haeryong TASK-015-01"
+      ]
+    }
+  ],
+  "security_audit": {
+    "live_page_position_lifecycle_item_proven": true,
+    "local_only_mcp_tool_upstream_calls": 0,
+    "remote_import_upstream_calls": 0,
+    "remote_lifecycle_upstream_calls": 0,
+    "remote_manager_upstream_calls": 0,
+    "remote_settings_upstream_calls": 0,
+    "top_level_render_document_blocked_status": 403,
+    "total_audited_uds_calls": 186
+  },
+  "unverified_disclosures": {
+    "appkit_native_file_dialog_manual_click": "unverified",
+    "context_and_local_draft_replace": "unexercised in this preflight (Context/ContextStage and NativeReplaceDraft)",
+    "live_ai_populated_manager_records": "unverified (isolated AI-disabled preflight without live Dolgorae LLM session)",
+    "physical_handset": "unverified"
+  },
+  "cleanup": {
+    "live_child_processes": 0,
+    "sockets_remaining": 0,
+    "temp_dirs_remaining": 0
+  },
+  "protected_trees_untouched": true,
+  "readiness_statement": "E32-T2 delivers this factual Haeryong EPIC-015 parity record against isolated Gate K8 haeryong-epic012 through Gul's real Host/BrowserBoundary/Router stack with zero real user-state mutation and measured 0/0/0 cleanup residue. Every exercised Gul surface passed live (unexercised: Context/ContextStage, local Draft replacement, live-LLM EPIC-012 runs; 1 Pass / 5 Fail / 1 Indeterminate across the 7 EPIC-015 categories). Per haeryong/docs/epics/EPIC-015.md, TASK-015-01 entry requires Master's explicit owner disposition on the listed D16/CLI-retained absent sub-items (source_evidence, complete_directory_download, question, generation, sessions/sources/backup_status/ai_switch, restore/archive) and unverified AI-populated Wiki Manager records before removing Haeryong's trusted UI. Handoff to Haeryong EPIC-015 occurs at Epic start after E32-T3 per INIT-08 §8 (handoff_status: pending_e32_t3_release)."
+}

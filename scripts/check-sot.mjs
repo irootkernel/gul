@@ -291,26 +291,50 @@ function readReleaseScope(roadmap, epics, errors) {
     return new Set();
   }
 
-  const range = declarations[0].match(/^Release scope: (E(?:0|[1-9]\d*))\.\.(E(?:0|[1-9]\d*))$/);
-  if (!range) {
-    errors.push('Release readiness: invalid Release scope format (expected Release scope: E<number>..E<number>)');
+  const scopePattern = /^Release scope: ((?:E(?:0|[1-9]\d*)(?:\.\.E(?:0|[1-9]\d*))?)(?:, E(?:0|[1-9]\d*)(?:\.\.E(?:0|[1-9]\d*))?)*)$/;
+  const match = declarations[0].match(scopePattern);
+  if (!match) {
+    errors.push('Release readiness: invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])');
     return new Set();
   }
-  const [, first, last] = range;
-  if (!epics.has(first) || !epics.has(last)) {
-    errors.push(`Release readiness: unregistered Release scope endpoint in ${first}..${last}`);
-    return new Set();
+
+  const selected = new Set();
+  const epicIds = [...epics.keys()];
+  for (const token of match[1].split(', ')) {
+    if (token.includes('..')) {
+      const [first, last] = token.split('..');
+      if (!epics.has(first) || !epics.has(last)) {
+        errors.push(`Release readiness: unregistered Release scope endpoint in ${token}`);
+        return new Set();
+      }
+      const firstNumber = Number(first.slice(1));
+      const lastNumber = Number(last.slice(1));
+      if (firstNumber > lastNumber) {
+        errors.push(`Release readiness: reversed Release scope ${token}`);
+        return new Set();
+      }
+      for (const id of epicIds) {
+        const number = Number(id.slice(1));
+        if (number < firstNumber || number > lastNumber) continue;
+        if (selected.has(id)) {
+          errors.push(`Release readiness: duplicate or overlapping Release scope Epic ${id} in ${token}`);
+          return new Set();
+        }
+        selected.add(id);
+      }
+    } else {
+      if (!epics.has(token)) {
+        errors.push(`Release readiness: unregistered Release scope Epic ${token}`);
+        return new Set();
+      }
+      if (selected.has(token)) {
+        errors.push(`Release readiness: duplicate or overlapping Release scope Epic ${token}`);
+        return new Set();
+      }
+      selected.add(token);
+    }
   }
-  const firstNumber = Number(first.slice(1));
-  const lastNumber = Number(last.slice(1));
-  if (firstNumber > lastNumber) {
-    errors.push(`Release readiness: reversed Release scope ${first}..${last}`);
-    return new Set();
-  }
-  return new Set([...epics.keys()].filter(id => {
-    const number = Number(id.slice(1));
-    return number >= firstNumber && number <= lastNumber;
-  }));
+  return selected;
 }
 
 // Explicit whole-v0.1 dispositions are separate from historical component rows.

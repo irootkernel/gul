@@ -1,0 +1,7 @@
+[haeryong] registered isolated Gate K8 haeryong-epic012 through Gul Host (ToolCompatible)
+[haeryong] EPIC-015 computed verdicts: 1 Pass / 5 Fail (D16/CLI-retained absent sub-items) / 1 Indeterminate (186 audited UDS calls; 0 remote-blocked/local_only leaks)
+[haeryong] isolated daemon stopped and scratch root removed (measured 0/0/0 residue)
+[sorage] registered isolated sorage-epic028 through Gul Host (ToolCompatible, state/api-token chmod 0000)
+[sorage] INIT-06 Sorage computed verdicts: 5 Pass / 0 Fail / 0 Indeterminate (52 audited UDS calls; 0 auth headers; 0 diagnostics; 0 leaks)
+[sorage] isolated daemon stopped and scratch root removed (measured 0/0/0 residue)
+[host] verified all 5 protected user trees untouched (~/.dolgorae, ~/.sorage, ~/Library/Application Support/Gul, ~/Library/Application Support/Haeryong/{origin-state,clients})

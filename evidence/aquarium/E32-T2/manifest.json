@@ -1,0 +1,57 @@
+{
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E32-T2/checks.json",
+      "sha256": "sha256:e6576704f1914475c29f7619e3fd51045546568846f2b0e1eff535a1a0f6ab56"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E32-T2/haeryong-parity-preflight.json",
+      "sha256": "sha256:06720e0b46f3b20e78a75820e8f7f6ccce2393bca8647ca975817559aa09a3d6"
+    },
+    {
+      "media_type": "text/markdown",
+      "path": "evidence/aquarium/E32-T2/haeryong-parity-preflight.md",
+      "sha256": "sha256:85b84aba5972629d02ec1e7137eb16acb7f3d08cd165920a3871c376cc254197"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E32-T2/pins.json",
+      "sha256": "sha256:177b0f1a61f3906c771c4bd0f6b2aaa35e536109e9d65ceffa9cc93306dcf953"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E32-T2/redacted-logs.txt",
+      "sha256": "sha256:23df7ecbccbca5853ede123551d6c6939d862c9f1b40731eba39a07c1fc67ac2"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E32-T2/sorage-parity-preflight.json",
+      "sha256": "sha256:71c8e2022c338d81f63848b234e4b4ebc702c6ffba474806e2017f06f36fdfb0"
+    },
+    {
+      "media_type": "text/markdown",
+      "path": "evidence/aquarium/E32-T2/sorage-parity-preflight.md",
+      "sha256": "sha256:4001c4475f60abb7db9fa79f6a48003d7713dc8b30b64d35a8925af8805961d2"
+    }
+  ],
+  "purpose": "epic-preflight",
+  "schema": "aquarium.promoted-evidence/v1",
+  "source": {
+    "tool": "gul-e32-t2-parity-preflight"
+  },
+  "target": {
+    "capture_kind": "isolated-home-haeryong-k8-and-sorage-epic028-parity-preflights",
+    "content_sha256": "sha256:12cbd8c4d327d4803d26903fa5387dc8e954eabf908a59391d2fce11aa34bf61",
+    "content_sha256_scope": "sorted_payload_manifest_digest",
+    "git_head": "efee198e930e53de6d231f6d8e9fe51c82f00064",
+    "staged_changes_present": false,
+    "subject_commit": "efee198e930e53de6d231f6d8e9fe51c82f00064",
+    "working_tree_dirty": true
+  },
+  "work_unit": {
+    "id": "E32-T2",
+    "kind": "task"
+  }
+}

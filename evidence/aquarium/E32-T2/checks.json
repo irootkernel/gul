@@ -1,0 +1,25 @@
+{
+  "haeryong_cleanup": {
+    "live_child_processes": 0,
+    "sockets_remaining": 0,
+    "temp_dirs_remaining": 0
+  },
+  "haeryong_verdict_counts": {
+    "Fail": 5,
+    "Indeterminate": 1,
+    "Pass": 1
+  },
+  "handoff_status": "pending_e32_t3_release",
+  "protected_trees_untouched": true,
+  "sorage_cleanup": {
+    "live_child_processes": 0,
+    "sockets_remaining": 0,
+    "temp_dirs_remaining": 0
+  },
+  "sorage_verdict_counts": {
+    "Fail": 0,
+    "Indeterminate": 0,
+    "Pass": 5
+  },
+  "work_unit": "E32-T2"
+}

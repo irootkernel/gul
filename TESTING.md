@@ -3070,3 +3070,41 @@ GUL_E32_LIVE_HAERYONG=1 \
   bash scripts/with-test-go.sh go test -race -count=1 -v \
   -run '^TestHaeryongK8WikiManagerLive$' ./internal/host
 ```
+
+### E32-T2 Non-Contiguous Release Scope & Isolated-Home Haeryong/Sorage Parity Preflights
+
+`scripts/check-sot.mjs` (`readReleaseScope`) accepts comma-separated contiguous
+ranges (`E<n>..E<m>`) and standalone Epics (`E<n>`), such as
+`Release scope: E0..E31, E34, E35`, while failing closed on malformed tokens,
+reversed sub-ranges, unregistered endpoints/items, duplicate or overlapping
+Epics, retired-only selections, and fenced/duplicate declarations.
+`scripts/test-sot.mjs` normalizes `Release scope:` inside `releaseFixture()`
+and covers both positive and negative non-contiguous scope cases.
+
+`TestCockpitE32ParityPreflight` (`internal/host/cockpit_e32_preflight_live_test.go`)
+is opt-in (`GUL_E32_PARITY_PREFLIGHT=1`, scrubbed by
+`scripts/run-hermetic-go-test.sh` so routine `make test` and `make test-int`
+stay 100% hermetic). Optional overrides:
+- `GUL_E32_HAERYONG_BIN` (defaults to `../.producer-packets/init08-bins/haeryong-epic012/haeryong`, `sha256:58cac8de...`)
+- `GUL_E32_SORAGE_BIN` (defaults to `../.producer-packets/init07-bins/sorage-epic028/sorage`, `sha256:285f951c...`)
+- `GUL_E32_EVIDENCE_OUT` (emits bounded redacted `aquarium.promoted-evidence/v1` artifacts under `evidence/aquarium/E32-T2/`)
+
+```sh
+bash scripts/check-sot.sh && node scripts/test-sot.mjs
+
+GUL_E32_PARITY_PREFLIGHT=1 \
+  GUL_E32_EVIDENCE_OUT="$PWD/evidence/aquarium/E32-T2" \
+  bash scripts/with-test-go.sh go test -race -count=1 -v -timeout=5m \
+  -run '^TestCockpitE32ParityPreflight$' ./internal/host
+```
+
+The preflight boots isolated Gate K8 `haeryong-epic012` and `sorage-epic028`
+daemons in private `/private/tmp` roots (with `<SORAGE_HOME>/state/api-token`
+locked `chmod 0000`), mounts UDS auditing proxies through Gul's real `Host`,
+`BrowserBoundary`, and `Router` stack (Mac-local + verified Remote ingress),
+scores all 7 Haeryong `EPIC-015` categories and all 5 Sorage `INIT-06` journeys
+individually (`Pass`/`Fail`/`Indeterminate`), verifies zero real user-state
+mutation across protected host trees (`~/.dolgorae`, `~/.sorage`,
+`~/Library/Application Support/Gul`, `~/Library/Application Support/Haeryong/{origin-state,clients}`)
+and `0/0/0` scratch cleanup, and promotes redacted evidence to
+[evidence/aquarium/E32-T2/manifest.json](evidence/aquarium/E32-T2/manifest.json).

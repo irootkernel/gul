@@ -572,6 +572,7 @@ function releaseFixture() {
     return text.slice(0, start) + current + '\n' + dispositions + '\n\n' + text.slice(end);
   });
   write(root, 'docs/roadmap.md', text => clearActiveTask(text)
+    .replace(/^Release scope: .+$/m, 'Release scope: E0..E17')
     .replace(/^(\| E(\d+)-T\d+ \| [^|]+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm,
       (_, prefix, epic) => `${prefix} ${Number(epic) <= 17 ? 'Completed' : 'Planned'} |`)
     .replace(/^(\| E(\d+) \|) (?!Deferred \||Retired \|)[^|]+(\|[^|]+\|)[^\n]+$/gm,
@@ -685,18 +686,82 @@ for (const [name, replacement, expected] of [
   ['missing', '', 'Roadmap §8 must contain exactly one Release scope declaration'],
   ['declaration only in a fenced block', '```markdown\nRelease scope: E0..E17\n```', 'Roadmap §8 must contain exactly one Release scope declaration'],
   ['duplicate', 'Release scope: E0..E17\nRelease scope: E0..E17', 'Roadmap §8 must contain exactly one Release scope declaration'],
-  ['invalid', 'Release scope: E0-E17', 'invalid Release scope format (expected Release scope: E<number>..E<number>)'],
+  ['invalid', 'Release scope: E0-E17', 'invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])'],
+  ['trailing comma', 'Release scope: E0..E17,', 'invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])'],
+  ['missing space after comma', 'Release scope: E0..E17,E34', 'invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])'],
+  ['double space after comma', 'Release scope: E0..E17,  E34', 'invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])'],
+  ['semicolon separator', 'Release scope: E0..E17; E34', 'invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])'],
+  ['empty item', 'Release scope: E0..E17, , E34', 'invalid Release scope format (expected Release scope: E<number>[..E<number>][, ...])'],
   ['reversed', 'Release scope: E17..E0', 'reversed Release scope E17..E0'],
+  ['reversed sub-range', 'Release scope: E0..E8, E17..E12', 'reversed Release scope E17..E12'],
   ['unregistered endpoint', 'Release scope: E0..E11', 'unregistered Release scope endpoint in E0..E11'],
+  ['unregistered standalone item', 'Release scope: E0..E8, E10', 'unregistered Release scope Epic E10'],
+  ['duplicate standalone epic', 'Release scope: E16, E16', 'duplicate or overlapping Release scope Epic E16'],
+  ['duplicate epic in range and standalone', 'Release scope: E0..E17, E12', 'duplicate or overlapping Release scope Epic E12'],
+  ['overlapping sub-ranges', 'Release scope: E0..E15, E12..E17', 'duplicate or overlapping Release scope Epic E12 in E12..E17'],
   ['retired-only range', 'Release scope: E9..E9', 'Release scope selects no executable Tasks'],
+  ['retired-only single epic', 'Release scope: E9', 'Release scope selects no executable Tasks'],
 ]) {
   releaseFailure(`release scope: ${name}`, root => {
-    writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: E0\.\.E17$/m, replacement));
+    writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: .+$/m, replacement));
   }, errors => assert.deepEqual(errors, [`Release readiness: ${expected}`]));
 }
 
+// Positive non-contiguous and single-Epic Release scope cases (including E0..E31, E34, E35).
+{
+  const root = releaseFixture();
+  try {
+    // Single Epic scope
+    writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: .+$/m, 'Release scope: E16'));
+    assert.deepEqual(runRelease(root).errors, []);
+
+    // Non-contiguous multi-range + standalone Epics: E0..E31, E34, E35 (skipping Planned E32, E33)
+    write(root, 'docs/required-specs.md', text => {
+      const required = text.slice(text.indexOf('### 5.1 '), text.indexOf('## 6.'));
+      const ids = [...required.matchAll(/^\| (REQ-[A-Z0-9-]+) \|.*\| E(\d+)-T\d+ \|$/gm)]
+        .filter(match => {
+          const epic = Number(match[2]);
+          return epic <= 31 || epic === 34 || epic === 35;
+        })
+        .map(match => match[1]);
+      const start = text.indexOf('## 7. Current State ledger');
+      const end = text.indexOf('## 8.', start);
+      const current = text.slice(start, end).replace(/^\| REQ-[A-Z0-9-]+ \|[^\n]+\n/gm, '').trimEnd();
+      const dispositions = ids.map(id =>
+        `| ${id} | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`).join('\n');
+      return text.slice(0, start) + current + '\n' + dispositions + '\n\n' + text.slice(end);
+    });
+    writeChanged(root, 'docs/roadmap.md', text => text
+      .replace(/^Release scope: .+$/m, 'Release scope: E0..E31, E34, E35')
+      .replace(/^(\| E(\d+)-T\d+ \| [^|]+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm,
+        (_, prefix, epic) => {
+          const num = Number(epic);
+          const state = (num <= 31 || num === 34 || num === 35) ? 'Completed' : 'Planned';
+          return `${prefix} ${state} |`;
+        })
+      .replace(/^(\| E(\d+) \|) (?!Deferred \||Retired \|)[^|]+(\|[^|]+\|[^\n]+)$/gm,
+        (line, prefix, epic, rest) => {
+          const num = Number(epic);
+          if (num <= 31 || num === 34 || num === 35) return `${prefix} Completed ${rest}`;
+          return `${prefix} Planned ${rest}`;
+        })
+      .replace(/^\| Next \|[^\n]+$/m, '| Next | E32-T1 |'));
+    assert.deepEqual(runRelease(root).errors, []);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
+
+releaseFailure('non-contiguous scope brings in incomplete standalone Epic E18', root => {
+  writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: .+$/m, 'Release scope: E0..E17, E18'));
+}, errors => assert.deepEqual(errors, [
+  ...Array.from({length: 10}, (_, i) => `Release readiness: required Task E18-T${i + 1} is Planned`),
+  'Release readiness: required Epic E18 is not Completed',
+  ...Array.from({length: 9}, (_, i) => `Release readiness: Release requirement REQ-COCKPIT-${String(i + 2).padStart(3, '0')} lacks an explicit v0.1 disposition (owner E18-T${i + 2})`),
+]));
+
 releaseFailure('wider scope brings only E18 into readiness', root => {
-  writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: E0\.\.E17$/m, 'Release scope: E0..E18'));
+  writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: .+$/m, 'Release scope: E0..E18'));
 }, errors => assert.deepEqual(errors, [
   ...Array.from({length: 10}, (_, i) => `Release readiness: required Task E18-T${i + 1} is Planned`),
   'Release readiness: required Epic E18 is not Completed',

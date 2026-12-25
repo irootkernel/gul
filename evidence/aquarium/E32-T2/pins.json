@@ -1,0 +1,30 @@
+{
+  "git": {
+    "subject_commit": "efee198e930e53de6d231f6d8e9fe51c82f00064",
+    "working_tree_dirty": true,
+    "staged_changes_present": false
+  },
+  "haeryong_k8": {
+    "binary_sha256": "sha256:58cac8de865d04c8fbdd7d115b81adf2d0b80e5384e86c7872aa37a8e9e17c05",
+    "commit": "090b78e",
+    "error_count": 40,
+    "gate": "K8",
+    "name": "haeryong-epic012",
+    "operation_count": 223,
+    "operation_manifest_sha256": "sha256:5d165efd4e0d42688557bfbacdb6a25afd4443282b87c16e44978f2ff91c9c90",
+    "response_sensitivity_sha256": "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288",
+    "schema_sha256": "sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573",
+    "sqlite_schema_revision": 35
+  },
+  "handoff_status": "pending_e32_t3_release",
+  "sorage_epic028": {
+    "binary_sha256": "sha256:285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4",
+    "commit": "e7be1108e4bf4db96a87cc35f1584646a2562099",
+    "error_count": 76,
+    "name": "sorage-epic028",
+    "openapi_sha256": "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c",
+    "operation_count": 74,
+    "operation_manifest_sha256": "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922",
+    "runtime_version": "0.1.6"
+  }
+}

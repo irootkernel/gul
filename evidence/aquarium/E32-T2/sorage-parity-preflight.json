@@ -1,0 +1,181 @@
+{
+  "schema": "gul.sorage-parity-preflight/v1",
+  "work_unit": "E32-T2",
+  "initiative": "INIT-08",
+  "handoff_status": "pending_e32_t3_release",
+  "git": {
+    "subject_commit": "efee198e930e53de6d231f6d8e9fe51c82f00064",
+    "working_tree_dirty": true,
+    "staged_changes_present": false
+  },
+  "producer": {
+    "binary_sha256": "sha256:285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4",
+    "commit": "e7be1108e4bf4db96a87cc35f1584646a2562099",
+    "error_count": 76,
+    "name": "sorage-epic028",
+    "openapi_sha256": "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c",
+    "operation_count": 74,
+    "operation_manifest_sha256": "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922",
+    "runtime_version": "0.1.6"
+  },
+  "item_14_disposition": "Option A (Master resolved 2026-12-16): Handoff compose \u0026 upload (WEB-007, WEB-008, WEB-019) retire CLI/MCP/agent-only via sorage send / MCP handoff_send; D16 unchanged.",
+  "verdict_counts": {
+    "Fail": 0,
+    "Indeterminate": 0,
+    "Pass": 5
+  },
+  "journeys": [
+    {
+      "id": "uds_discovery_handshake",
+      "title": "UDS Discovery, Bearer-Free Handshake \u0026 Never-Auto-Start",
+      "verdict": "Pass",
+      "sub_items": [
+        {
+          "id": "uds_discovery",
+          "status": "Pass",
+          "evidence": "daemon.json UDS discovery (\u003cSORAGE_HOME\u003e/run/daemon.sock \u003c= 103B, 0700/0600) verified with state/api-token chmod 0000"
+        },
+        {
+          "id": "describe_operations_pin",
+          "status": "Pass",
+          "evidence": "live /aquarium/v1/describe + /aquarium/v1/operations handshake verified ToolCompatible against SorageContractPin (5db6253e...) and manifest (81cd77c5..., 74 ops)"
+        },
+        {
+          "id": "never_auto_start",
+          "status": "Pass",
+          "evidence": "stopped daemon reported ToolUnavailable / HTTP 502 with zero daemon restart by Gul (D33)"
+        }
+      ],
+      "checks": [
+        "uds_discovery=Pass: daemon.json UDS discovery (\u003cSORAGE_HOME\u003e/run/daemon.sock \u003c= 103B, 0700/0600) verified with state/api-token chmod 0000",
+        "describe_operations_pin=Pass: live /aquarium/v1/describe + /aquarium/v1/operations handshake verified ToolCompatible against SorageContractPin (5db6253e...) and manifest (81cd77c5..., 74 ops)",
+        "never_auto_start=Pass: stopped daemon reported ToolUnavailable / HTTP 502 with zero daemon restart by Gul (D33)"
+      ]
+    },
+    {
+      "id": "handoffs_lifecycle",
+      "title": "Handoffs Lifecycle, Click-Only Content, Safe Attachments \u0026 Item 14 Boundary",
+      "verdict": "Pass",
+      "sub_items": [
+        {
+          "id": "list_detail_click_only",
+          "status": "Pass",
+          "evidence": "handoff.list nextCursor pagination + handoff.get/artifact/events/review_note.get verified with 0 automatic handoff.content calls"
+        },
+        {
+          "id": "attachment_download_safe",
+          "status": "Pass",
+          "evidence": "explicit click-only handoff.content (200/206/416) and HTML attachment download verified with Content-Disposition: attachment, nosniff, no-store, sandbox CSP (zero inline HTML)"
+        },
+        {
+          "id": "lifecycle_actions_and_step_up",
+          "status": "Pass",
+          "evidence": "Handoff stale-version 409, pin/unpin/accept, archive/unarchive, and stepped-up+confirmed deletion_request/deletion_approve verified"
+        },
+        {
+          "id": "item14_cli_mcp_boundary",
+          "status": "Pass",
+          "evidence": "Item 14 Option A CLI/MCP-owned compose/upload/revise, project.create, and diagnostics.get failed closed HTTP 403 with 0 upstream UDS calls"
+        }
+      ],
+      "checks": [
+        "list_detail_click_only=Pass: handoff.list nextCursor pagination + handoff.get/artifact/events/review_note.get verified with 0 automatic handoff.content calls",
+        "attachment_download_safe=Pass: explicit click-only handoff.content (200/206/416) and HTML attachment download verified with Content-Disposition: attachment, nosniff, no-store, sandbox CSP (zero inline HTML)",
+        "lifecycle_actions_and_step_up=Pass: Handoff stale-version 409, pin/unpin/accept, archive/unarchive, and stepped-up+confirmed deletion_request/deletion_approve verified",
+        "item14_cli_mcp_boundary=Pass: Item 14 Option A CLI/MCP-owned compose/upload/revise, project.create, and diagnostics.get failed closed HTTP 403 with 0 upstream UDS calls"
+      ]
+    },
+    {
+      "id": "memos_recovery",
+      "title": "Memos CRUD \u0026 Lost-Connection Replay-Only Recovery (REQ-SORAGE-007)",
+      "verdict": "Pass",
+      "sub_items": [
+        {
+          "id": "memo_crud_and_pagination",
+          "status": "Pass",
+          "evidence": "memo.list nextCursor pagination + memo.get + all 5 mutations (add/update/done/reopen/dismiss) with expectedRowVersion \u0026 stale-version 409 verified"
+        },
+        {
+          "id": "replay_only_recovery",
+          "status": "Pass",
+          "evidence": "REQ-SORAGE-007 lost-connection replay-only recovery verified on wire (Idempotency-Mode: replay-only + identical Idempotency-Key -\u003e replayed=true, 0 duplicates)"
+        }
+      ],
+      "checks": [
+        "memo_crud_and_pagination=Pass: memo.list nextCursor pagination + memo.get + all 5 mutations (add/update/done/reopen/dismiss) with expectedRowVersion \u0026 stale-version 409 verified",
+        "replay_only_recovery=Pass: REQ-SORAGE-007 lost-connection replay-only recovery verified on wire (Idempotency-Mode: replay-only + identical Idempotency-Key -\u003e replayed=true, 0 duplicates)"
+      ]
+    },
+    {
+      "id": "channels_readonly",
+      "title": "Read-Only Channels List/Show/Messages (REQ-SORAGE-008)",
+      "verdict": "Pass",
+      "sub_items": [
+        {
+          "id": "channels_read_surface",
+          "status": "Pass",
+          "evidence": "REQ-SORAGE-008 read-only channel.list, channel.get (roster), and channel.messages (all=true, after=1 continuation) verified with bodyPath stripped"
+        },
+        {
+          "id": "channels_write_wait_blocked",
+          "status": "Pass",
+          "evidence": "channel.post, channel.create, channel.ack (403) and wait=true (400) blocked with 0 upstream UDS calls"
+        }
+      ],
+      "checks": [
+        "channels_read_surface=Pass: REQ-SORAGE-008 read-only channel.list, channel.get (roster), and channel.messages (all=true, after=1 continuation) verified with bodyPath stripped",
+        "channels_write_wait_blocked=Pass: channel.post, channel.create, channel.ack (403) and wait=true (400) blocked with 0 upstream UDS calls"
+      ]
+    },
+    {
+      "id": "remote_security_boundary",
+      "title": "Remote Scrubbing, Step-Up, Admin-Config \u0026 Header/Diagnostics Audit",
+      "verdict": "Pass",
+      "sub_items": [
+        {
+          "id": "remote_scrubbing",
+          "status": "Pass",
+          "evidence": "swept 60 remote Sorage payloads: 0 host-path, storageKey, vaultPath, or bodyPath leaks"
+        },
+        {
+          "id": "admin_config_local_only",
+          "status": "Pass",
+          "evidence": "remote admin_config (runtime.reload, config.update) blocked HTTP 403 with 0 upstream calls; stepped-up confirmed Desktop runtime.reload succeeded 200"
+        },
+        {
+          "id": "uds_actor_and_zero_diagnostics_audit",
+          "status": "Pass",
+          "evidence": "audited 52 UDS calls (50 /api/v1/ calls): 100% Aquarium-Actor: user / Aquarium-Actor-Via: gul / Aquarium-Client, 0 Authorization headers, 0 /api/v1/diagnostics calls"
+        }
+      ],
+      "checks": [
+        "remote_scrubbing=Pass: swept 60 remote Sorage payloads: 0 host-path, storageKey, vaultPath, or bodyPath leaks",
+        "admin_config_local_only=Pass: remote admin_config (runtime.reload, config.update) blocked HTTP 403 with 0 upstream calls; stepped-up confirmed Desktop runtime.reload succeeded 200",
+        "uds_actor_and_zero_diagnostics_audit=Pass: audited 52 UDS calls (50 /api/v1/ calls): 100% Aquarium-Actor: user / Aquarium-Actor-Via: gul / Aquarium-Client, 0 Authorization headers, 0 /api/v1/diagnostics calls"
+      ]
+    }
+  ],
+  "security_audit": {
+    "api_calls_actor_verified": 50,
+    "authorization_header_count": 0,
+    "channel_write_upstream": 0,
+    "diagnostics_call_count": 0,
+    "host_path_leaks": 0,
+    "remote_admin_upstream": 0,
+    "remote_payloads_swept": 60,
+    "replay_only_header_proven": true,
+    "state_api_token_mode": "0000",
+    "total_audited_uds_calls": 52,
+    "unbound_op_upstream_calls": 0
+  },
+  "unverified_disclosures": {
+    "physical_handset": "unverified"
+  },
+  "cleanup": {
+    "live_child_processes": 0,
+    "sockets_remaining": 0,
+    "temp_dirs_remaining": 0
+  },
+  "protected_trees_untouched": true,
+  "readiness_statement": "All 5 INIT-06 Sorage parity journeys passed (5/5 Pass, 0 Fail, 0 Indeterminate) against isolated sorage-epic028 over same-UID bearer-free UDS through Gul's real Host/BrowserBoundary/Router stack with zero real user-state mutation and measured 0/0/0 cleanup residue. Handoff to Sorage EPIC-027 occurs at Epic start after E32-T3 per INIT-08 §8 (handoff_status: pending_e32_t3_release)."
+}

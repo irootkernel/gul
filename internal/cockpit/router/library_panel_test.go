@@ -514,3 +514,87 @@ func TestLibraryPanelPurgeOutcomeAcceptsUnscheduledRetry(t *testing.T) {
 		})
 	}
 }
+
+func TestLifecyclePanelViewAcceptsCompositeUUIDAndDecimalIDs(t *testing.T) {
+	saved := &panelConfirmation{
+		action:     "LifecycleCommit",
+		operation:  "trash",
+		producerID: consoleID,
+		documentID: consoleID2,
+		revision:   json.Number("2"),
+		configRev:  json.Number("3"),
+	}
+	mkPlan := func(items []map[string]any) panelNative {
+		doc := map[string]any{
+			"plan_id":           consoleID,
+			"document_id":       consoleID2,
+			"operation":         "trash",
+			"state":             "open",
+			"from_lifecycle":    "active",
+			"to_lifecycle":      "trash",
+			"expected_revision": json.Number("2"),
+			"config_revision":   json.Number("3"),
+			"expires_at":        time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano),
+			"impact":            map[string]any{"reading_position": json.Number("1"), "review": json.Number("1"), "revisit": json.Number("1")},
+			"items":             items,
+			"next_cursor":       nil,
+		}
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parsed map[string]any
+		dec := json.NewDecoder(strings.NewReader(string(raw)))
+		dec.UseNumber()
+		if err := dec.Decode(&parsed); err != nil {
+			t.Fatal(err)
+		}
+		return panelNative{data: parsed, raw: raw}
+	}
+
+	validItems := []map[string]any{
+		{"kind": "annotation", "id": consoleID, "revision": json.Number("1")},
+		{"kind": "annotation_history", "id": consoleID + "/1", "revision": json.Number("1")},
+		{"kind": "reading_position", "id": consoleID + "/" + consoleID2, "revision": json.Number("1")},
+		{"kind": "review", "id": consoleID + "/" + consoleID2, "revision": json.Number("1")},
+		{"kind": "revisit", "id": consoleID + "/" + consoleID2, "revision": json.Number("1")},
+		{"kind": "reader_preference", "id": consoleID + "/" + consoleID2, "revision": json.Number("1")},
+		{"kind": "page_position", "id": consoleID + "/" + consoleID2 + "/index.html", "revision": json.Number("1")},
+		{"kind": "page_position", "id": consoleID + "/" + consoleID2 + "/chapters/intro.html", "revision": json.Number("1")},
+		{"kind": "page_position", "id": consoleID + "/" + consoleID2 + "/part-1/intro.html", "revision": json.Number("1")},
+		{"kind": "incoming", "id": consoleID + "/context-1", "revision": json.Number("1")},
+	}
+	view, _, ok := lifecyclePanelView(mkPlan(validItems), saved)
+	if !ok || len(view["items"].([]map[string]any)) != len(validItems) {
+		t.Fatalf("expected kind-specific lifecycle item IDs to pass, got ok=%v view=%+v", ok, view)
+	}
+
+	for _, tc := range []struct {
+		kind string
+		id   string
+	}{
+		{"reading_position", consoleID + "/../etc/passwd"},
+		{"reading_position", consoleID + "/" + consoleID2 + "/extra"},
+		{"reading_position", consoleID + "/not-a-uuid-or-digits"},
+		{"reading_position", "/Users/private/secret"},
+		{"page_position", consoleID + "/" + consoleID2 + "/../etc/passwd"},
+		{"page_position", consoleID + "/" + consoleID2 + "/chapters//intro.html"},
+		{"page_position", consoleID + "/" + consoleID2 + "/"},
+		{"page_position", consoleID + "/not-a-uuid/index.html"},
+		{"page_position", consoleID + "/" + consoleID2 + "/bad\x00page.html"},
+		{"page_position", consoleID + "/" + consoleID2 + "/a\\b.html"},
+		{"incoming", "not-a-uuid/context-1"},
+		{"incoming", consoleID + "/a/b"},
+		{"incoming", consoleID + "/.."},
+		{"annotation_history", consoleID + "/" + consoleID2},
+		{"annotation_history", consoleID + "/abc"},
+		{"annotation", consoleID + "/1"},
+		{"annotation", consoleID + "/" + consoleID2},
+	} {
+		if _, _, ok := lifecyclePanelView(mkPlan([]map[string]any{
+			{"kind": tc.kind, "id": tc.id, "revision": json.Number("1")},
+		}), saved); ok {
+			t.Fatalf("unsafe lifecycle item (kind=%q id=%q) unexpectedly accepted", tc.kind, tc.id)
+		}
+	}
+}
