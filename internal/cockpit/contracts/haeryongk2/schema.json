@@ -49,7 +49,8 @@
       "topic_assignment",
       "freshness_assessment",
       "new_version_proposal",
-      "new_document_proposal"
+      "new_document_proposal",
+      "lifecycle_proposal"
     ],
     "finding.origin": [
       "deterministic",
@@ -2233,6 +2234,12 @@
         "timezone": {
           "type": "string",
           "minLength": 1
+        },
+        "run_kind": {
+          "enum": [
+            "scan",
+            "manager"
+          ]
         }
       },
       "required": [
@@ -2315,6 +2322,19 @@
                 "propose",
                 "auto"
               ]
+            },
+            "archive_proposal": {
+              "enum": [
+                "disabled",
+                "propose",
+                "auto"
+              ]
+            },
+            "trash_proposal": {
+              "enum": [
+                "disabled",
+                "propose"
+              ]
             }
           },
           "required": [
@@ -2326,6 +2346,13 @@
           "additionalProperties": false
         },
         "content_generation": {
+          "enum": [
+            "disabled",
+            "propose",
+            "draft"
+          ]
+        },
+        "text_correction": {
           "enum": [
             "disabled",
             "propose",
@@ -2397,6 +2424,94 @@
       ],
       "additionalProperties": false
     },
+    "persona_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "persona": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1
+        },
+        "driver": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "web_search": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "instructions"
+      ],
+      "additionalProperties": false
+    },
+    "personas_config": {
+      "type": "object",
+      "properties": {
+        "default_persona_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/persona_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/persona"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "project_settings": {
       "type": "object",
       "properties": {
@@ -2449,6 +2564,22 @@
         },
         "maintenance": {
           "$ref": "#/$defs/maintenance_override"
+        },
+        "persona_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/persona_id"
+          }
+        },
+        "default_persona_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/persona_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [],
@@ -2678,12 +2809,115 @@
           "properties": {
             "enabled": {
               "type": "boolean"
+            },
+            "dolgorae": {
+              "type": "object",
+              "properties": {
+                "binary_path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "providers": {
+              "type": "object",
+              "properties": {
+                "codex": {
+                  "type": "boolean"
+                },
+                "claude": {
+                  "type": "boolean"
+                },
+                "agy": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "defaults": {
+              "type": "object",
+              "properties": {
+                "judgment": {
+                  "enum": [
+                    "codex",
+                    "claude",
+                    "agy"
+                  ]
+                },
+                "manager": {
+                  "enum": [
+                    "codex",
+                    "claude",
+                    "agy"
+                  ]
+                },
+                "workspace_writing": {
+                  "enum": [
+                    "codex",
+                    "claude",
+                    "agy"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "gate_approvals": {
+              "type": "object",
+              "properties": {
+                "codex": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "read_scope",
+                      "web_search_present",
+                      "network_access",
+                      "write_scope",
+                      "tool_surface",
+                      "config_isolation",
+                      "caller_mcp_attach"
+                    ]
+                  }
+                },
+                "claude": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "read_scope",
+                      "web_search_present",
+                      "network_access",
+                      "write_scope",
+                      "tool_surface",
+                      "config_isolation",
+                      "caller_mcp_attach"
+                    ]
+                  }
+                },
+                "agy": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "read_scope",
+                      "web_search_present",
+                      "network_access",
+                      "write_scope",
+                      "tool_surface",
+                      "config_isolation",
+                      "caller_mcp_attach"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
             "enabled"
           ],
           "additionalProperties": false
+        },
+        "personas": {
+          "$ref": "#/$defs/personas_config"
         },
         "projects": {
           "type": "object",
@@ -3115,12 +3349,32 @@
                 "propose",
                 "auto"
               ]
+            },
+            "archive_proposal": {
+              "enum": [
+                "disabled",
+                "propose",
+                "auto"
+              ]
+            },
+            "trash_proposal": {
+              "enum": [
+                "disabled",
+                "propose"
+              ]
             }
           },
           "required": [],
           "additionalProperties": false
         },
         "content_generation": {
+          "enum": [
+            "disabled",
+            "propose",
+            "draft"
+          ]
+        },
+        "text_correction": {
           "enum": [
             "disabled",
             "propose",
@@ -10329,6 +10583,138 @@
         "expected_attempt_generation"
       ]
     },
+    "provider_status": {
+      "type": "object",
+      "required": [
+        "provider_id",
+        "state",
+        "authentication_mode",
+        "ordinary_usage_allowed",
+        "read_only",
+        "lookup_supported",
+        "cancellation_supported",
+        "models",
+        "catalog_proves_access",
+        "input_formats",
+        "native_input_telemetry",
+        "output_format"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "provider_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "transport_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "state": {
+          "enum": [
+            "ready",
+            "auth_required",
+            "quota_unavailable",
+            "quota_exhausted",
+            "unsupported_version",
+            "source_unavailable",
+            "paused",
+            "provider_error"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "authentication_mode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "ordinary_usage_allowed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "lookup_supported": {
+          "type": "boolean"
+        },
+        "cancellation_supported": {
+          "type": "boolean"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "catalog_proves_access": {
+          "type": "boolean"
+        },
+        "input_formats": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "native_input_telemetry": {
+          "type": "boolean"
+        },
+        "output_format": {
+          "type": "string"
+        },
+        "driver_id": {
+          "type": "string"
+        },
+        "minimum_version": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "web_search_present": {
+          "type": "boolean"
+        },
+        "workspace_file_deletion": {
+          "type": "boolean"
+        }
+      }
+    },
+    "provider_status_list": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider_status"
+          }
+        }
+      }
+    },
     "provider_attempt_summary": {
       "type": "object",
       "required": [
@@ -10899,7 +11285,8 @@
             "topic_assignment",
             "freshness_assessment",
             "new_version_proposal",
-            "new_document_proposal"
+            "new_document_proposal",
+            "lifecycle_proposal"
           ]
         },
         "origin": {
@@ -12726,6 +13113,19 @@
             "propose",
             "auto"
           ]
+        },
+        "archive_proposal": {
+          "enum": [
+            "disabled",
+            "propose",
+            "auto"
+          ]
+        },
+        "trash_proposal": {
+          "enum": [
+            "disabled",
+            "propose"
+          ]
         }
       }
     },
@@ -12801,6 +13201,13 @@
             "propose",
             "draft"
           ]
+        },
+        "text_correction": {
+          "enum": [
+            "disabled",
+            "propose",
+            "draft"
+          ]
         }
       }
     },
@@ -12816,6 +13223,13 @@
           "$ref": "#/$defs/scan_auto_apply_policy"
         },
         "content_generation": {
+          "enum": [
+            "disabled",
+            "propose",
+            "draft"
+          ]
+        },
+        "text_correction": {
           "enum": [
             "disabled",
             "propose",
@@ -12853,6 +13267,13 @@
           "$ref": "#/$defs/scan_auto_apply_policy"
         },
         "content_generation": {
+          "enum": [
+            "disabled",
+            "propose",
+            "draft"
+          ]
+        },
+        "text_correction": {
           "enum": [
             "disabled",
             "propose",

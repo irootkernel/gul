@@ -12,8 +12,25 @@ func TestHaeryongK2ContractAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest, err := ReadManifest(HaeryongManifestBytes(), index)
-	if err != nil || len(manifest.Operations) == 0 || len(manifest.Operations) != len(index.Operations) || len(manifest.Errors) == 0 {
-		t.Fatalf("K10 index %d, operations %d, errors %d: %v", len(index.Operations), len(manifest.Operations), len(manifest.Errors), err)
+	if err != nil || len(manifest.Operations) != 223 || len(manifest.Operations) != len(index.Operations) || len(manifest.Errors) != 40 {
+		t.Fatalf("K8 index %d, operations %d, errors %d: %v", len(index.Operations), len(manifest.Operations), len(manifest.Errors), err)
+	}
+	managerCount := 0
+	for _, op := range manifest.Operations {
+		if op.ID == "post-local-v1-manager-mcp-tool" {
+			if op.Class != "local_only" || op.Remote == nil || *op.Remote {
+				t.Fatalf("mcp-tool op must stay local_only and non-remote: %+v", op)
+			}
+			managerCount++
+		} else if len(op.Path) >= len("/api/v1/manager/") && op.Path[:len("/api/v1/manager/")] == "/api/v1/manager/" {
+			if op.Remote == nil || *op.Remote {
+				t.Fatalf("EPIC-012 manager op %s must have remote=false: %+v", op.ID, op)
+			}
+			managerCount++
+		}
+	}
+	if managerCount != 20 {
+		t.Fatalf("expected 20 EPIC-012 manager ops in Gate K8 manifest, got %d", managerCount)
 	}
 	if got := RawDigest(HaeryongSensitivityBytes()); got != HaeryongSensitivityPin {
 		t.Fatalf("sensitivity digest %s, want %s", got, HaeryongSensitivityPin)
@@ -63,15 +80,37 @@ func TestHaeryongK2MalformedErrorIsNeverRetryable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, tc := range []struct {
+		name   string
+		status int
+		native string
+		want   RemoteError
+	}{
+		{"manager 3-field NOT_FOUND", 404, `{"code":"NOT_FOUND","message":"record not found","retryable":false}`,
+			RemoteError{Code: "NOT_FOUND", Class: ActionTargetMissing, Retryable: false}},
+		{"manager 3-field FEATURE_NOT_READY", 503, `{"code":"FEATURE_NOT_READY","message":"feature not ready","retryable":false}`,
+			RemoteError{Code: "FEATURE_NOT_READY", Class: ActionUnavailable, Retryable: false}},
+		{"manager 3-field RATE_LIMITED", 429, `{"code":"RATE_LIMITED","message":"limit","retryable":true}`,
+			RemoteError{Code: "RATE_LIMITED", Class: ActionRetry, Retryable: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"request_id":"k8","error":` + tc.native + `}`)
+			got, ok := ClassifyServiceError(ProfileHaeryong, manifest.Errors, tc.status, raw)
+			if !ok || got != tc.want {
+				t.Fatalf("3-field error: got %+v (%t), want %+v", got, ok, tc.want)
+			}
+		})
+	}
 	for _, tc := range []struct{ name, native string }{
 		{"missing message", `{"code":"RATE_LIMITED","retryable":true,"details":{}}`},
-		{"missing details", `{"code":"RATE_LIMITED","message":"limit","retryable":true}`},
+		{"null details", `{"code":"RATE_LIMITED","message":"limit","retryable":true,"details":null}`},
 		{"missing retryable", `{"code":"RATE_LIMITED","message":"limit","details":{}}`},
 		{"wrong code type", `{"code":7,"message":"limit","retryable":true,"details":{}}`},
 		{"wrong message type", `{"code":"RATE_LIMITED","message":null,"retryable":true,"details":{}}`},
 		{"wrong retryable type", `{"code":"RATE_LIMITED","message":"limit","retryable":"true","details":{}}`},
 		{"wrong details type", `{"code":"RATE_LIMITED","message":"limit","retryable":true,"details":[]}`},
-		{"undeclared field", `{"code":"RATE_LIMITED","message":"limit","retryable":true,"details":{},"extra":1}`},
+		{"undeclared field with details", `{"code":"RATE_LIMITED","message":"limit","retryable":true,"details":{},"extra":1}`},
+		{"undeclared field without details", `{"code":"RATE_LIMITED","message":"limit","retryable":true,"extra":1}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := []byte(`{"request_id":"k2","data":null,"error":` + tc.native + `}`)

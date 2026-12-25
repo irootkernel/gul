@@ -84,7 +84,7 @@ test-e2e:
 
 test-deploy-e2e-system:
 	@bash scripts/with-test-go.sh bash -c 'set -euo pipefail; tmp=$$(mktemp -d /tmp/gul-deploy-sys.XXXXXX); trap "rm -rf \"$$tmp\"" EXIT; make --no-print-directory app APP_OUTPUT="$$tmp/app" APP_CHANNEL=candidate; python3 -B scripts/verify-cli-smoke.py --binary "$$tmp/app/Gul Candidate.app/Contents/MacOS/gul" --manifest "$$tmp/app/package-manifest.json" --verify-release'
-	@if [ -f "../.producer-packets/k10-haeryong-epic018/haeryong" ]; then GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -timeout=15m -tags gul_test_probe -count=1 -run '^TestBranchBWKWebViewLiveHaeryong$$' ./internal/desktop; else echo "SKIP TestBranchBWKWebViewLiveHaeryong (../.producer-packets/k10-haeryong-epic018/haeryong not present)"; fi
+	@if [ -f "../.producer-packets/init08-bins/haeryong-epic012/haeryong" ]; then GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh go test -race -timeout=15m -tags gul_test_probe -count=1 -run '^TestBranchBWKWebViewLiveHaeryong$$' ./internal/desktop; else echo "SKIP TestBranchBWKWebViewLiveHaeryong (../.producer-packets/init08-bins/haeryong-epic012/haeryong not present)"; fi
 
 test-deploy-e2e-ui:
 	@bash scripts/with-test-go.sh bash -c 'set -euo pipefail; test -f internal/delivery/web/dist/bundle-manifest.json || { echo "missing checked frontend bundle; run make generate-frontend" >&2; exit 1; }; bin=$$(mktemp -d /tmp/gul-deploy-e2e-bin.XXXXXX); trap "rm -rf \"$$bin\"" EXIT; go build -o "$$bin/fixture-host" ./test/acceptance/library/cmd/fixture-host; GUL_E2E_BIN_DIR="$$bin" python3 -B frontend/browser/verify-library-shell.py --mode deploy; python3 -B frontend/browser/verify-correlation.py'

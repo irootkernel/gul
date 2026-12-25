@@ -238,6 +238,7 @@ type Router struct {
 	refreshActive        bool
 	lastUsage            usageSnapshot
 	consoleAttempts      map[consoleKey]*consoleAttempt
+	managerAttempts      map[consoleKey]*managerAttempt
 	archivePages         *domain.PageTokens
 	haepariPages         *domain.PageTokens // Separate capacity from the Podway archive store.
 	allowSyntheticSorage bool

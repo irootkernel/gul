@@ -12,6 +12,7 @@ import {LibraryJobs} from "./library/jobs";
 import {LibraryPanels, useLibraryPanel} from "./library/panels";
 import {PublishedReaderView} from "./library/published-reader";
 import {LibrarySearch} from "./library/search";
+import {WikiManagerView} from "./library/wiki-manager";
 import type {LibraryDocument, LibraryFeatures, LibraryProject, LibraryVersion} from "./library/types";
 import {createLibraryTransport, type LibraryRequest} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
@@ -458,11 +459,15 @@ function GulNativeLibrary({request, workspace, locationKey, features, navigate, 
       />
     )}
 
-    {section === "wiki" && (
-      <section className="library-panel" data-library-slot="epic-012-wiki-manager" aria-label="Wiki Manager 슬롯">
-        <h2>Wiki Manager (EPIC-012)</h2>
-        <p role="status">Gul 네이티브 Wiki Manager UI (INIT-08 E32-T1)를 위해 예약된 통합 슬롯입니다.</p>
-      </section>
+    {client && section === "wiki" && (
+      <WikiManagerView
+        request={request}
+        client={client}
+        workspace={workspace}
+        desktop={desktop}
+        stepUp={clients.stepUp}
+        onOpenPath={openPath}
+      />
     )}
 
     {client && (section === "catalog" || section === "trash" || section === "maintenance") && panels.panel && (

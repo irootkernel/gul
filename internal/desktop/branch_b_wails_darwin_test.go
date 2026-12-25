@@ -37,7 +37,7 @@ import (
 	"github.com/rootkernel/gul/internal/storage"
 )
 
-const branchBK10BinaryPin = "sha256:e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209"
+const branchBK8BinaryPin = "sha256:58cac8de865d04c8fbdd7d115b81adf2d0b80e5384e86c7872aa37a8e9e17c05"
 
 // TestBranchBWKWebViewLiveHaeryong exercises Branch B in a real macOS WKWebView
 // against the isolated Gate K10 haeryong binary: same-origin http://127.0.0.1:<port>
@@ -62,16 +62,16 @@ func TestBranchBWKWebViewLiveHaeryong(t *testing.T) {
 		return
 	}
 
-	binPath, err := filepath.Abs(filepath.Join("..", "..", "..", ".producer-packets", "k10-haeryong-epic018", "haeryong"))
+	binPath, err := filepath.Abs(filepath.Join("..", "..", "..", ".producer-packets", "init08-bins", "haeryong-epic012", "haeryong"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	binRaw, err := os.ReadFile(binPath)
 	if err != nil {
-		t.Fatalf("missing K10 haeryong binary at %s: %v", binPath, err)
+		t.Fatalf("missing Gate K8 haeryong binary at %s: %v", binPath, err)
 	}
-	if contracts.RawDigest(binRaw) != branchBK10BinaryPin {
-		t.Fatalf("K10 haeryong binary pin mismatch: %s", contracts.RawDigest(binRaw))
+	if contracts.RawDigest(binRaw) != branchBK8BinaryPin {
+		t.Fatalf("Gate K8 haeryong binary pin mismatch: %s", contracts.RawDigest(binRaw))
 	}
 	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
 	if err != nil {

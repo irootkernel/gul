@@ -1353,7 +1353,10 @@ The browser adapter translates `CURSOR_MISMATCH` and `METADATA_NOT_SUPPLIED`
 into the two compatibility reasons expected by K2.
 
 `ConsoleIdentity` returns domain-separated account and journal identifiers
-bound to the Library and workspace. `ConsoleEvents` uses one subscription
+bound to the Library and workspace, along with `local_ingress` (`true` for
+Mac-local `Desktop` and loopback `Local` ingresses, `false` for `Remote`) so
+Mac-local-only surfaces do not conflate loopback browser access with Tailnet
+remote access. `ConsoleEvents` uses one subscription
 per mount on the shared broker. It discards producer payloads and forwards a
 broker position after the Jobs panel refreshes for resync. An ordinary
 invalidation also waits for pending cancellation outcomes and authoritative
@@ -1386,6 +1389,30 @@ streams relative file paths with offsets and digests. Save walks and
 revalidates the selected parent from its descriptor. A complete stream with
 matching length and validator is published exclusively in that directory.
 The temporary file is removed on failure.
+
+### Library Wiki Manager (Gate K8, EPIC-012)
+
+Gul pins Haeryong's Gate K8 contract (`internal/cockpit/contracts/haeryong_k2.go`:
+`schema.json` `sha256:7ed7e3a1...`, `operation-manifest.json` `sha256:5d165efd...`,
+223 operations and 40 error codes including 20 `remote: false` `EPIC-012`
+operations) and accepts both 4-field error objects and EPIC-012 3-field error
+envelopes (`{code, message, retryable}` without `details`).
+
+`/gul.v2.LibraryManager/` (`internal/delivery/api/library_manager.go` and
+`internal/cockpit/router/library_manager.go`) exposes the 11 HTTP `EPIC-012`
+Wiki Manager operations plus `operation-outcome` reconciliation strictly on
+Mac-local ingresses (`Desktop` and loopback `Local`). `Remote` ingress fails
+closed with HTTP `403` at both the HTTP boundary and the router with zero
+upstream UDS calls (`E32-FB-001`), and `post-local-v1-manager-mcp-tool`
+(`local_only`) is never routed on any ingress. Destructive
+`approve-manager-proposal` (`If-Match` CAS + `Idempotency-Key` + outcome lookup)
+and `delete-manager-notes-id` enforce Gul Step-Up (`hasStepUp()`) and explicit
+confirmation at the UDS handoff boundary; `admit-manager-run` (`cost: "provider"`,
+`requires: "features.ai"`) fails closed with `503 FEATURE_NOT_READY` when
+`features.ai` is absent and requires explicit user confirmation. All responses
+flow through closed server-side projections (`internal/cockpit/contracts/haeryong_manager.go`)
+that strip host binary paths and redact host paths/credentials before reaching
+the Gul-native `/wiki` slot (`frontend/src/library/wiki-manager.tsx`).
 
 ### Library viewer delivery
 

@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	HaeryongSchemaPin      = "sha256:ad0b1d769f2dbaa7bf6cb4ef92101a61f438ae9aef4d634b5ab824c7f9328b91"
-	HaeryongManifestPin    = "sha256:55afde5ab36f3fce476fd06111689a3a90ee921bc9456aaf115bf0857c7bb6ff"
+	HaeryongSchemaPin      = "sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573"
+	HaeryongManifestPin    = "sha256:5d165efd4e0d42688557bfbacdb6a25afd4443282b87c16e44978f2ff91c9c90"
 	HaeryongSensitivityPin = "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288"
 	HaeryongManifestPath   = "/aquarium/v1/operations"
 )
@@ -234,13 +234,24 @@ func haeryongEnvelope(doc object, status int) (data any, rejection object, ok bo
 	return data, nil, hasData && data != nil && status >= 200 && status < 300
 }
 
-// Matches the pinned K2 $defs.error, including additionalProperties:false.
+// Matches the pinned Gate K8 $defs.error (4-field with object details) as well
+// as EPIC-012 manager 3-field error envelopes ({code, message, retryable} without details).
 func validHaeryongError(doc object) bool {
 	code, codeOK := doc["code"].(string)
 	_, messageOK := doc["message"].(string)
 	_, retryOK := doc["retryable"].(bool)
-	_, detailsOK := doc["details"].(object)
-	return len(doc) == 4 && codeOK && code != "" && messageOK && retryOK && detailsOK
+	if !codeOK || code == "" || !messageOK || !retryOK {
+		return false
+	}
+	if len(doc) == 3 {
+		_, hasDetails := doc["details"]
+		return !hasDetails
+	}
+	if len(doc) == 4 {
+		_, detailsOK := doc["details"].(object)
+		return detailsOK
+	}
+	return false
 }
 
 // DecodeHaeryongData decodes the successful JSON shape. Callers bypass this

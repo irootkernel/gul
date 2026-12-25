@@ -150,8 +150,8 @@ three seconds to finish after SIGTERM.
 ## Register the Haeryong K2 profile
 
 In Mac desktop Settings, register the profile name and physical profile
-directory containing `cockpit/api.sock`. The schema pin is
-`sha256:d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f`.
+directory containing `cockpit/api.sock`. The Gate K8 schema pin is
+`sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573`.
 The full physical socket path must fit in 103 bytes. An old E20 pin
 shows as incompatible. Saving the K2 pin and restarting the producer, when
 needed, are owner actions. Gul checks the running socket independently of

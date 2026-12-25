@@ -2,8 +2,11 @@ import {consoleFragment, consolePage, consolePageQuery, type LibraryLocation, ty
 import type {LibraryRequest} from "../platform/library-transport";
 import {extractResponseErrorMetadata, type ObservedErrorMetadata} from "../components/error-card";
 import type {
-  ConsoleCAS, ConsoleJob, ConsolePage, ConsolePosition, LibraryDocument, LibraryDraft, LibraryDraftHistoryItem,
+  ConsoleCAS, ConsoleJob, ConsolePage, ConsolePosition, HostIdentity, LibraryDocument, LibraryDraft, LibraryDraftHistoryItem,
   LibraryFeatures, LibraryFile, LibraryProject, LibraryReferenceItem, LibraryReviewValue, LibraryRevisitValue, LibraryVersion,
+  ManagerAttemptAudit, ManagerNoteDeleteResult, ManagerNoteDetail, ManagerNoteSummaryPage, ManagerOperationOutcome,
+  ManagerPersonasView, ManagerProposalApprovalResult, ManagerProposalPage, ManagerProposalView, ManagerProvidersView,
+  ManagerRunAdmitResult, ManagerRunListPage,
 } from "./types";
 import {scrollPosition, type LibraryViewerChannel, type ScrollPosition} from "../library-viewer";
 
@@ -68,6 +71,7 @@ export function createHaeryongClient(request: LibraryRequest, workspace = "", si
       ...(etag ? {"If-Match":etag} : {})}});
   return {
     read, mutate,
+    identity: () => request("ConsoleIdentity", {workspace}, init).then(res => payload<HostIdentity>(res, "/gul.v2.Library/ConsoleIdentity")).then(r => r.data),
     capabilities: () => read<{library_id: string; runtime_generation?: string; features: LibraryFeatures}>("/capabilities"),
     projects: (cursor?: string | null) => read<ConsolePage<LibraryProject>>("/projects" + (cursor ? "?" + new URLSearchParams({cursor}) : "")),
     documents: (query: Record<string, string>) => {
@@ -389,3 +393,43 @@ export function createLibraryPanelClient(request: LibraryRequest, workspace: str
 }
 
 export type LibraryPanelClient = ReturnType<typeof createLibraryPanelClient>;
+
+type ManagerRequests = {
+  GetProviders: [object, ManagerProvidersView];
+  GetPersonas: [object, ManagerPersonasView];
+  ListRuns: [{cursor?: string; limit?: number}, ManagerRunListPage];
+  GetAttemptAudit: [{attempt_id: string}, ManagerAttemptAudit];
+  ListProposals: [{project_id?: string; kind?: string; status?: string; attempt_id?: string; cursor?: string; limit?: number}, ManagerProposalPage];
+  GetProposal: [{proposal_id: string}, ManagerProposalView];
+  ListNotes: [{scope_kind?: string; project_id?: string; topic?: string; include_expired?: boolean; cursor?: string; limit?: number}, ManagerNoteSummaryPage];
+  GetNote: [{note_id: string}, ManagerNoteDetail];
+  AdmitRun: [{project_ids?: string[]; include_library?: boolean; persona_id?: string; web_search?: boolean; key: string; confirmed: true}, ManagerRunAdmitResult];
+  ApproveProposal: [{proposal_id: string; if_match: string; expected_revision?: number; impact_digest?: string; key: string; confirmed: true}, ManagerProposalApprovalResult];
+  DeleteNote: [{note_id: string; confirmed: true}, ManagerNoteDeleteResult];
+  GetOperationOutcome: [{operation_id: string}, ManagerOperationOutcome];
+};
+
+export function createLibraryManagerClient(request: LibraryRequest, workspace: string, signal: AbortSignal) {
+  return {
+    async call<M extends keyof ManagerRequests>(method: M, input: ManagerRequests[M][0], scope?: AbortSignal): Promise<{data: ManagerRequests[M][1]; status: number}> {
+      const response = await request(
+        `Manager${method}`,
+        {workspace, ...input},
+        {signal: scope ? AbortSignal.any([signal, scope]) : signal},
+      );
+      if (!response.ok) {
+        const error = await response.json().catch(() => undefined);
+        throw new LibraryReadError(
+          response.status === 429 ? "busy" : "unavailable",
+          typeof error?.code === "string" ? error.code : "",
+          response.status,
+          extractResponseErrorMetadata(response, `/gul.v2.LibraryManager/${method}`, error),
+        );
+      }
+      const data = await response.json() as ManagerRequests[M][1];
+      return {data, status: response.status};
+    },
+  };
+}
+
+export type LibraryManagerClient = ReturnType<typeof createLibraryManagerClient>;

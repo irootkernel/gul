@@ -261,9 +261,88 @@
     border-radius: 8px;
     border: 1px solid var(--read-accent, #5eead4);
   }
+  .wiki-manager {
+    display: grid;
+    gap: 0.9rem;
+  }
+  .wiki-manager__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .wiki-manager__summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .wiki-manager__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 0.75rem;
+  }
+  .wiki-manager__card {
+    display: grid;
+    gap: 0.45rem;
+    padding: 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--read-line, #343943);
+    min-width: 0;
+  }
+  .wiki-manager__mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.84rem;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+  .wiki-manager__pre {
+    margin: 0;
+    padding: 0.65rem;
+    border-radius: 6px;
+    border: 1px solid var(--read-line, #343943);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .wiki-manager__confirm {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.85rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    scroll-margin-bottom: 5rem;
+  }
+  .wiki-manager__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .wiki-manager__audit-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-block: 0.5rem;
+  }
+  .wiki-manager__audit-table :is(th, td) {
+    text-align: left;
+    padding: 0.45rem 0.6rem;
+    border-bottom: 1px solid var(--read-line, #343943);
+    overflow-wrap: anywhere;
+  }
+  .wiki-manager__audit-cards {
+    display: none;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
+  }
   @media (max-width: 767px) {
     .library-catalog-table { display: none; }
     .library-catalog-cards { display: grid; }
+    .wiki-manager__grid { grid-template-columns: minmax(0, 1fr); }
+    .wiki-manager__audit-table { display: none; }
+    .wiki-manager__audit-cards { display: grid; }
   }
 
   .gul-error-card {

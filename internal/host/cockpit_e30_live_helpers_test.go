@@ -67,8 +67,8 @@ const (
 	e30HaepariRel = "init05-bins/haepari-v0.1.2/haepari"
 	e30HaepariSHA = "cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5"
 
-	e30HaeryongRel = "k10-haeryong-epic018/haeryong"
-	e30HaeryongSHA = "e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209"
+	e30HaeryongRel = "init08-bins/haeryong-epic012/haeryong"
+	e30HaeryongSHA = "58cac8de865d04c8fbdd7d115b81adf2d0b80e5384e86c7872aa37a8e9e17c05"
 )
 
 type e30PacketPins struct {

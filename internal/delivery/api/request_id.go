@@ -462,6 +462,13 @@ func knownRoutePattern(path string) string {
 		}
 		return LibraryPanelPrefix + "*"
 	}
+	if strings.HasPrefix(path, LibraryManagerPrefix) {
+		method := strings.TrimPrefix(path, LibraryManagerPrefix)
+		if _, ok := libraryManagerRoutes[method]; ok {
+			return LibraryManagerPrefix + method
+		}
+		return LibraryManagerPrefix + "*"
+	}
 	if strings.HasPrefix(path, contracts.LibraryLogicalPrefix) {
 		return contracts.LibraryLogicalPrefix + "*"
 	}

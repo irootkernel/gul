@@ -3050,3 +3050,23 @@ and Sanho overall cap `2` / per-worktree `1` through real `clirunner.Runner`),
 plus all INIT-07 Scenarios 1–7, §5.3 I1 creation checks, §5.4 all-8-tool
 removal/incompatibility & bidirectional D50 isolation, `0/0/0` cleanup, and
 untouched protected host trees.
+
+### E32-T1 Gate K8 Haeryong Wiki Manager Live Integration
+
+`TestHaeryongK8WikiManagerLive` (`internal/host/haeryong_k8_manager_live_test.go`)
+is opt-in (`GUL_E32_LIVE_HAERYONG=1`, optional `GUL_E32_HAERYONG_BIN` defaulting
+to `../.producer-packets/init08-bins/haeryong-epic012/haeryong`) so default
+`make test` and `make test-int` remain 100% hermetic. It boots the pinned Gate
+K8 `haeryong-epic012` binary (`sha256:58cac8de...`) in a private `/tmp` profile,
+verifies the UDS handshake against `HaeryongSchemaPin` (`7ed7e3a1...`) and
+`HaeryongManifestPin` (`5d165efd...`), checks `ConsoleIdentity.local_ingress`,
+exercises Mac-local (`Local` and `Desktop`) Wiki Manager reads, 3-field
+`NOT_FOUND` classification, AI-disabled `503 FEATURE_NOT_READY`, and fail-closed
+`Remote` HTTP `403` denial, while confirming real user Haeryong `origin-state`
+stays untouched.
+
+```sh
+GUL_E32_LIVE_HAERYONG=1 \
+  bash scripts/with-test-go.sh go test -race -count=1 -v \
+  -run '^TestHaeryongK8WikiManagerLive$' ./internal/host
+```

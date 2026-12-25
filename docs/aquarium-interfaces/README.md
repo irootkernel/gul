@@ -1445,11 +1445,11 @@ Haeryong (amended by D55):
 | Scope | Operations |
 | --- | --- |
 | Remote allowed | Reads (including Draft list/detail/files/history/linked-job reads projected through §11 field allowlists), Review, Revisit, Notes, reading positions, Published render sessions (`/r/`), Published file attachment downloads (`library-file`), Draft candidate file attachment downloads (`get-drafts-id-file`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, zero inline HTML), Draft render sessions (`/rd/`, open/renew/close), `POST /api/v1/drafts/{id}/publish`, `POST /api/v1/drafts/{id}/reject` (`If-Match` + `Idempotency-Key`, closed `{}` body), job cancel |
-| Later | Finding decisions (and `EPIC-012` Wiki Manager operations once delivered and admitted) |
+| Later | Finding decisions, and future remote admission of Haeryong `EPIC-012` Wiki Manager operations (currently Mac-local only in `E32-T1`, failing closed `403` remotely; deferred under `E32-FB-001`) |
 | Conditional | AI-spending operations, only when `ai.enabled` is true and Master allows it (Mac-local remote-AI toggle defaulting `false`) |
-| Step-up in Gul | Trash, purge, note delete |
-| Mac-local only (`remote: false`) | Candidate replace (`PATCH /api/v1/drafts/{id}`), `uploads*`, `imports`, all `admin_config` (`configuration/plans`, `/commit`, `shell_origins`), `providers`, `session revoke` |
-| `local_only` | Everything under `/local/v1`, and commands that take a host path |
+| Step-up in Gul | Trash, purge, note delete, `EPIC-012` proposal approve (`approve-manager-proposal`), `EPIC-012` manager note delete (`delete-manager-notes-id`) |
+| Mac-local only (`remote: false`) | Candidate replace (`PATCH /api/v1/drafts/{id}`), `uploads*`, `imports`, all `admin_config` (`configuration/plans`, `/commit`, `shell_origins`), `providers`, `session revoke`, and all 19 `/api/v1/manager/*` `EPIC-012` Wiki Manager operations (11 HTTP operations routed on `Desktop`/`Local` only, failing closed `403` remotely under `E32-T1` / `E32-FB-001`) |
+| `local_only` | Everything under `/local/v1` (including `post-local-v1-manager-mcp-tool`, never routed on any ingress), and commands that take a host path |
 
 ## 11. Sensitivity
 

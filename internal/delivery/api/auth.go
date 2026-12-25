@@ -204,7 +204,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			if r.URL.Path == libraryOpenPath && connect.CodeOf(err) == connect.CodePermissionDenied {
 				w.Header().Set(libraryOpenDispatchedHeader, "false")
 			}
-			if strings.HasPrefix(r.URL.Path, LibraryPanelPrefix) {
+			if strings.HasPrefix(r.URL.Path, LibraryPanelPrefix) || strings.HasPrefix(r.URL.Path, LibraryManagerPrefix) {
 				denyPanelAuth(w, err)
 				return
 			}

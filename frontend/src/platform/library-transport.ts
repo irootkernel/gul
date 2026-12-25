@@ -197,7 +197,10 @@ export async function* readCockpitLines(body: ReadableStream<Uint8Array>, signal
 export type LibraryPanelMethod = "GetBootstrap" | "GetTrash" | "LifecyclePlan" | "GetLifecycleImpactPage" | "LifecycleCommit" |
   "NoteDeletePreview" | "DeleteNote" | "GetMutationOutcome" | "GetConfiguration" | "ConfigurationPlan" | "ConfigurationCommit" |
   "GetConfigurationOutcome" | "NativeImport" | "NativeReplaceDraft" | "NativeSave" | "CancelNativeTransfer";
-type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "ReadBootstrap" | "ReadPagePosition" | "SavePagePosition" | "Download" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage" | `Panel${LibraryPanelMethod}`;
+export type LibraryManagerMethod = "GetProviders" | "GetPersonas" | "ListRuns" | "GetAttemptAudit" |
+  "ListProposals" | "GetProposal" | "ListNotes" | "GetNote" | "AdmitRun" | "ApproveProposal" |
+  "DeleteNote" | "GetOperationOutcome";
+type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "ReadBootstrap" | "ReadPagePosition" | "SavePagePosition" | "Download" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage" | `Panel${LibraryPanelMethod}` | `Manager${LibraryManagerMethod}`;
 type LibraryInit = Pick<RequestInit, "signal" | "keepalive"> & {body?: Blob};
 export type LibraryRequest = (operation: LibraryOperation, input: object, init?: LibraryInit) => Promise<Response>;
 
@@ -205,6 +208,7 @@ export function requestLibrary(operation: LibraryOperation, input: object, heade
   const {body, ...options} = init ?? {};
   const stage = operation === "ContextStage";
   const path = operation.startsWith("Panel") ? "/gul.v2.LibraryPanel/" + operation.slice(5) :
+    operation.startsWith("Manager") ? "/gul.v2.LibraryManager/" + operation.slice(7) :
     operation === "Download" ? "/gul.v2.Cockpit/Download" : "/gul.v2.Library/" + operation;
   return fetch(path, {
     method: "POST", mode: "same-origin", credentials, cache: "no-store", redirect: "error",

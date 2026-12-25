@@ -943,7 +943,8 @@ type ConsoleIdentity struct {
 	Scope     struct {
 		Kind string `json:"kind"`
 	} `json:"scope"`
-	Journal string `json:"journalScopeId"`
+	Journal      string `json:"journalScopeId"`
+	LocalIngress bool   `json:"local_ingress"`
 }
 
 func (r *Router) ConsoleIdentity(ctx context.Context, access Access, workspace string) (ConsoleIdentity, *Failure) {
@@ -970,5 +971,6 @@ func (r *Router) ConsoleIdentity(ctx context.Context, access Access, workspace s
 	principal := sha256.Sum256([]byte("gul-library-account\x00" + identity.SubjectID))
 	journal := sha256.Sum256([]byte("gul-library-journal\x00" + identity.SubjectID + "\x00" + out.Library + "\x00" + workspace + "\x00owner"))
 	out.Principal, out.Journal = hex.EncodeToString(principal[:]), hex.EncodeToString(journal[:])
+	out.LocalIngress = access.Ingress == Desktop || access.Ingress == Local
 	return out, nil
 }

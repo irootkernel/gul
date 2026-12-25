@@ -54,6 +54,9 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	for method, route := range libraryPanelRoutes {
 		mux.Handle(LibraryPanelPrefix+method, boundary.libraryPanel(method, route, features.Cockpit, native))
 	}
+	for method, route := range libraryManagerRoutes {
+		mux.Handle(LibraryManagerPrefix+method, boundary.libraryManager(method, route, features.Cockpit))
+	}
 	mux.Handle(LibraryPrefix, boundary.LibraryRoutes(features.Library))
 	mux.Handle(cockpitInvokePath, boundary.cockpit(features.Cockpit, false))
 	mux.Handle(cockpitDownloadPath, boundary.cockpit(features.Cockpit, true))
