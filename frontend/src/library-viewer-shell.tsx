@@ -718,8 +718,9 @@ export function LibraryViewerShell({request, signOut, embedded, onBootstrap, onL
           sessionToken,
           generation: run,
           document: isDraft ? (pick.document || bootstrap?.document_id || expectedTargetId) : pick.document!,
-          version: expectedTargetId,
+          version: isDraft ? (opened.version_id || expectedTargetId) : expectedTargetId,
           draft: isDraft,
+          draftId: isDraft ? (opened.draft_id || expectedTargetId) : undefined,
           firstPage: pick.page,
           logicalRoute: isDraft
             ? location.origin + libraryConsoleBase(pick.workspace) + "/drafts/" + expectedTargetId

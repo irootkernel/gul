@@ -177,6 +177,72 @@ test("LibraryViewerChannel in draft mode accepts draft_id/opaque binding with or
   })).toBe(true);
 });
 
+test("LibraryViewerChannel in draft mode accepts opaque DraftChannel version_id distinct from draft_id and existing document_id", async () => {
+  let connectMsg: Record<string, unknown> | undefined;
+  let transferredPort: MessagePort | undefined;
+  const frame = {
+    postMessage(data: Record<string, unknown>, _origin: string, transfer?: Transferable[]) {
+      connectMsg = data;
+      transferredPort = transfer?.[0] as MessagePort | undefined;
+    },
+  } as unknown as Window;
+  const proof = "c".repeat(64);
+  const opaqueDraftChannel = "f1f6681a-0000-4000-8000-000000000099";
+  let isReady = false;
+  const channel = new LibraryViewerChannel({
+    frame,
+    parentOrigin: "https://gul.test",
+    sessionId: "s-draft-opaque",
+    sessionProof: proof,
+    sessionToken: "tok456",
+    generation: 2,
+    document: docId,
+    version: opaqueDraftChannel,
+    draft: true,
+    draftId,
+    firstPage: "index.html",
+    logicalRoute: "https://gul.test/cockpit/library/drafts/" + draftId,
+    location: () => {},
+    ready: r => {isReady = r;},
+    display: () => {},
+  });
+  const renderInstanceId = crypto.randomUUID();
+  expect(channel.accept({
+    source: frame,
+    origin: "null",
+    data: {
+      type: "viewer.loaded",
+      announcement_id: crypto.randomUUID(),
+      render_instance_id: renderInstanceId,
+      document_id: draftId,
+      version_id: opaqueDraftChannel,
+      session_id: "s-draft-opaque",
+      session_proof: proof,
+      page_path: "index.html",
+      location: {page_path: "index.html", page_query: "", page_fragment: ""},
+    },
+  })).toBe(true);
+  const binding = connectMsg?.binding as Record<string, unknown> | undefined;
+  expect(binding?.document_id).toBe(draftId);
+  expect(binding?.version_id).toBe(opaqueDraftChannel);
+  expect(transferredPort).toBeDefined();
+  transferredPort!.postMessage({
+    protocol_version: "1.0",
+    document_id: draftId,
+    version_id: opaqueDraftChannel,
+    page_path: "index.html",
+    render_instance_id: renderInstanceId,
+    session_id: "s-draft-opaque",
+    sequence: 1,
+    type: "viewer.ready",
+    payload: {profile: "html_js_v1"},
+  });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  expect(isReady).toBe(true);
+  channel.dispose();
+  transferredPort!.close();
+});
+
 test("findActiveDraftForDocument follows next_cursor past page 1", async () => {
   const otherDraft: LibraryDraft = {
     draft_id: "10000000-0000-0000-0000-000000000088",

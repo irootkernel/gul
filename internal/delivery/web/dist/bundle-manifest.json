@@ -14,13 +14,13 @@
     },
     {
       "path": "assets/gul.js",
-      "sha256": "dd7e1b4f3f0c36116b1f9cb77780ab0c193c78fbb4060b56b8c0799a628b9659",
-      "size": 1432050
+      "sha256": "2fa314b184361ce52729d83082a42bc54eb1be83cc34ef1ff67d64622203603e",
+      "size": 1432233
     },
     {
       "path": "assets/gul.js.gz",
-      "sha256": "e6d56edb0a96fe413ce9f0dd506d478172305f409fe9f1c9062774bfc74ce734",
-      "size": 411855
+      "sha256": "b041512cd049b9add113f7b9a17f9584a6f62721a1eaf5dc6ce180865c68c861",
+      "size": 411901
     },
     {
       "path": "assets/push-worker.js",
