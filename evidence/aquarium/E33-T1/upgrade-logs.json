@@ -1,0 +1,50 @@
+{
+  "haeryong_upgrade": {
+    "doctor_control_ready": true,
+    "from_binary": "k10-haeryong-epic018",
+    "from_binary_sha256": "sha256:e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209",
+    "from_schema_sha256": "sha256:ad0b1d769f2dbaa7bf6cb4ef92101a61f438ae9aef4d634b5ab824c7f9328b91",
+    "from_sqlite_revision": 31,
+    "post_upgrade_gul_health": "compatible",
+    "pre_upgrade_gul_health": "incompatible",
+    "seeded_records_survived": true,
+    "status_control_ready": true,
+    "surviving_record_summary": {
+      "note": true,
+      "published_doc": true,
+      "reading_position": true,
+      "ready_drafts": 2,
+      "review": true,
+      "revisit": true,
+      "shell_origins": 2
+    },
+    "to_binary": "haeryong-epic015",
+    "to_binary_sha256": "sha256:d3fa9887ba419d8ba49bfc9bb07d060e7526e65c6a3f21a80bb2dc5902ad0adf",
+    "to_manifest_sha256": "sha256:5d165efd4e0d42688557bfbacdb6a25afd4443282b87c16e44978f2ff91c9c90",
+    "to_schema_sha256": "sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573",
+    "to_sensitivity_sha256": "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288",
+    "to_sqlite_revision": 36
+  },
+  "schema": "gul.e33-t1-upgrade-logs/v1",
+  "sorage_upgrade": {
+    "from_binary": "sorage-epic028",
+    "from_binary_sha256": "sha256:285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4",
+    "from_openapi_sha256": "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c",
+    "from_operation_count": 74,
+    "post_upgrade_gul_health": "compatible",
+    "pre_upgrade_gul_health": "incompatible",
+    "seeded_records_survived": true,
+    "state_api_token_mode": "0000",
+    "surviving_record_summary": {
+      "channels": 2,
+      "handoffs": 3,
+      "memos": 2,
+      "projects": 2
+    },
+    "to_binary": "sorage-epic027",
+    "to_binary_sha256": "sha256:5fed19c57521981c99f76af827336b91c1b01647ed4445dc51512804378e711e",
+    "to_manifest_sha256": "sha256:5644910baa010837319ebb32a2a210182fa54da79a061eba766bc9e99dbe7d27",
+    "to_openapi_sha256": "sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a",
+    "to_operation_count": 71
+  }
+}

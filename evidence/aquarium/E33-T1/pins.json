@@ -1,0 +1,93 @@
+{
+  "binary_version_note": "Both sorage-epic028 (INIT-07 / v0.1.7 baseline) and sorage-epic027 (INIT-08 / intended v0.2.0 retired-UI build) report pre-tag runtime string 'sorage v0.1.6' because official release tagging is deferred separately; they are cryptographically distinguished by signed binary SHA-256 (285f951c... vs 5fed19c5...) and contract/manifest digests (74 -\u003e 71 ops).",
+  "candidate_file_digests": {
+    "frontend/browser/verify-e33-init08.py": "sha256:3827a04464d5596d2ddcd666ab103addc72ad64be21b8e191a6929ecf5f13d44",
+    "internal/delivery/web/dist/bundle-manifest.json": "sha256:d906a4bf2aec4741e8d65bb649e70161d27cf14bf67850dac4e5438dc2904433",
+    "internal/desktop/init08_wails_darwin_test.go": "sha256:8af1f33218665a3fdcb043609e37d8504565d01d3390a068cc3ae4ba9dea3a1b",
+    "internal/host/cockpit_e33_acceptance_helpers_test.go": "sha256:610eeceb8faaf7dbcaa0a5a84e32ad66b0b1f5d75e334cf045220ec4f587cea3",
+    "internal/host/cockpit_e33_acceptance_test.go": "sha256:8c6c1ca14fe196e70dfa5e613b256a5b27ededcd8e7373102c379f479bd59e43"
+  },
+  "contract_pins": {
+    "haeryong_epic015_manifest": "sha256:5d165efd4e0d42688557bfbacdb6a25afd4443282b87c16e44978f2ff91c9c90",
+    "haeryong_epic015_schema": "sha256:7ed7e3a166e51951c48f0f2fc1baad0cf1d136a6343cb3525cfdf14df13cd573",
+    "haeryong_epic015_sensitivity": "sha256:0925edb704cc6ae680b008ddf93ba22c900173c50bfd1976194215d173abe288",
+    "haeryong_loader_v3_sha256": "sha256:d310fd58b634eb69cff6bde91f21d364b18e3c0cd6932a8f304c9e0b2bc7f955",
+    "sorage_epic027_errors": 76,
+    "sorage_epic027_manifest": "sha256:5644910baa010837319ebb32a2a210182fa54da79a061eba766bc9e99dbe7d27",
+    "sorage_epic027_openapi": "sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a",
+    "sorage_epic027_operations": 71,
+    "sorage_epic027_remote_ops": 39
+  },
+  "git": {
+    "subject_commit": "259a78eaed67ecc26dfc7f809cabdc078276ff14",
+    "working_tree_dirty": true,
+    "staged_changes_present": false
+  },
+  "gul_e32_release": {
+    "app_sha256": "sha256:c32a0c7a23b9386f3629fb960082cdc106345b2da7aaf02dacaef7a54ba3d610",
+    "commit": "5624be704d4825805fc2e13de70053041b1e7a0c",
+    "package_manifest_sha256": "sha256:4545849511a5d1f39b6e27642d6fb713d8c4d0c78eb341f0c9de1b7a6d9f0092"
+  },
+  "gul_e33_candidate": {
+    "executable_rel": "Gul Candidate.app/Contents/MacOS/gul",
+    "executable_sha256": "sha256:78e8d090ae8c8c266daf23958bad09985bd7ad7b5d1a14b57385aac1f9ea1b3a",
+    "package_manifest_sha256": "sha256:8d7bc1bebe053a06550b3f58ec68c8ea8aa149ee186065b7e44cf1e68ac96461",
+    "source_dirty": true
+  },
+  "parity_preflight_citations": {
+    "e29_t3_manifest": {
+      "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json",
+      "sha256": "sha256:f47973639be6370dcacf8eb43c0e7b079bc37907cec8581a8fd25f757f8eef54"
+    },
+    "e29_t3_parity_record": {
+      "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.json",
+      "sha256": "sha256:b1dd036343020cd9bcf7810ce8d379148fa007042517bfe6a30ef088ffcf5768"
+    },
+    "e32_t2_haeryong_preflight": {
+      "path": "evidence/aquarium/E32-T2/haeryong-parity-preflight.json",
+      "sha256": "sha256:06720e0b46f3b20e78a75820e8f7f6ccce2393bca8647ca975817559aa09a3d6"
+    },
+    "e32_t2_manifest": {
+      "path": "evidence/aquarium/E32-T2/manifest.json",
+      "sha256": "sha256:86006787d6bf5d209b4df1e913068aa9d502a9637964e4c2f3796c0f61f78880"
+    },
+    "e32_t2_sorage_preflight": {
+      "path": "evidence/aquarium/E32-T2/sorage-parity-preflight.json",
+      "sha256": "sha256:71c8e2022c338d81f63848b234e4b4ebc702c6ffba474806e2017f06f36fdfb0"
+    }
+  },
+  "producer_binaries": [
+    {
+      "label": "sorage-epic027",
+      "sha256": "sha256:5fed19c57521981c99f76af827336b91c1b01647ed4445dc51512804378e711e",
+      "tool": "sorage",
+      "version": "v0.1.6 (EPIC-027 commit 62c7f270 / closeout b5da769a)"
+    },
+    {
+      "label": "sorage-epic028",
+      "sha256": "sha256:285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4",
+      "tool": "sorage",
+      "version": "v0.1.6 (EPIC-028 commit e7be1108, pre-upgrade baseline)"
+    },
+    {
+      "label": "sorage-v0.1.6",
+      "sha256": "sha256:31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228",
+      "tool": "sorage",
+      "version": "v0.1.6 (pre-UDS baseline)"
+    },
+    {
+      "label": "haeryong-epic015",
+      "sha256": "sha256:d3fa9887ba419d8ba49bfc9bb07d060e7526e65c6a3f21a80bb2dc5902ad0adf",
+      "tool": "haeryong",
+      "version": "0.2.0-epic015 (commit 07772043, SQLite rev 36, headless)"
+    },
+    {
+      "label": "k10-haeryong-epic018",
+      "sha256": "sha256:e4033111ca409d13f8b9d29336ba590a24a3dc4e7393ac1b105b4d1175111209",
+      "tool": "haeryong",
+      "version": "0.1.1-epic018 (commit 330c696c, SQLite rev 31, pre-upgrade baseline)"
+    }
+  ],
+  "schema": "gul.e33-t1-pins/v1",
+  "work_unit": "E33-T1"
+}

@@ -5,7 +5,7 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {FirstRunSetupResponseSchema, AuthServiceGetSessionResponseSchema, LoginRequestSchema, LoginResponseSchema, LogoutResponseSchema, StepUpRequestSchema, StepUpResponseSchema, SessionService, ListSessionsResponseSchema, EventsService, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {createBrowserAuth, AuthFailure} from "./auth-client";
+import {createBrowserAuth, createLibraryAuth, AuthFailure} from "./auth-client";
 import {LocalSetupFailure} from "./first-run-setup";
 import {LibraryFrame} from "./library-frame";
 import {createHaeryongClient} from "./library/client";
@@ -46,7 +46,7 @@ describe("same-origin browser authentication transport", () => {
       expect(headers.get("X-Gul-Request")).toBe("1");
       expect(headers.get("X-Gul-CSRF")).toBe(csrf);
       expect(headers.get("X-Gul-Desktop")).toBe(desktop);
-      expect(options).toMatchObject({method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error"});
+      expect(options).toMatchObject({method: "POST", mode: "cors", credentials: "same-origin", cache: "no-store", redirect: "error"});
       calls.push([path, JSON.parse(String(options?.body))]);
       if (path.endsWith("/ListWorktrees")) return Response.json({workspace: "work", current_worktree_ref: ref, local_ingress: true,
         worktrees: [{worktree_ref: ref}]});
@@ -585,5 +585,44 @@ describe("same-origin browser authentication transport", () => {
     expect(resA.ok).toBe(true);
     expect(resB.ok).toBe(true);
     expect(events).toEqual(["fetch:ws-a", "fetch:ws-b"]);
+  });
+
+  test("both session library/cockpit POSTs and createLibraryAuth grant POSTs use mode:cors so WebKit sends Origin under Referrer-Policy:no-referrer", async () => {
+    Object.defineProperty(globalThis, "location", {configurable: true, value: {protocol: "https:", origin: "https://127.0.0.1:17423", hostname: "127.0.0.1"}});
+    const seen: Array<{url: string; init?: RequestInit | undefined}> = [];
+    globalThis.fetch = (async (url, init) => {
+      const path = String(url);
+      if (path.endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      seen.push({url: path, init});
+      return Response.json({ok: true});
+    }) as typeof globalThis.fetch;
+
+    const auth = createBrowserAuth(undefined, "d".repeat(43));
+    await auth.login("webkit referrer-policy password");
+    const sessionRes = await auth.library("PanelGetBootstrap", {workspace: ""});
+    expect(sessionRes.ok).toBe(true);
+
+    const grant = "g".repeat(43);
+    const grantReq = createLibraryAuth(grant);
+    const grantRes = await grantReq("ReadBootstrap", {workspace: "", document_id: "d", version_id: "v"});
+    expect(grantRes.ok).toBe(true);
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.url).toBe("/gul.v2.LibraryPanel/GetBootstrap");
+    expect(seen[0]?.init).toMatchObject({
+      method: "POST",
+      mode: "cors",
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+    });
+    expect(seen[1]?.url).toBe("/gul.v2.Library/ReadBootstrap");
+    expect(seen[1]?.init).toMatchObject({
+      method: "POST",
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+    });
   });
 });

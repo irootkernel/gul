@@ -72,9 +72,9 @@ never connect to, query, or mutate the system Haepari installation.
 
 In Mac Settings (**설정 → 도구 등록 및 상태**), register Sorage by its explicit
 absolute state root (`<SORAGE_HOME>`, for example the physical path of
-`~/.sorage`) and the pinned Gate K7 (`Sorage EPIC-028`, `SVC-007`) OpenAPI 3.1
-contract digest
-(`sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c`,
+`~/.sorage`) and the pinned Gate K9 (`Sorage EPIC-027`, Web UI retirement)
+OpenAPI 3.1 contract digest
+(`sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a`,
 pre-filled by Mac Settings). Gul resolves the root with `EvalSymlinks`, persists
 the physical path, and requires `<physical>/run/daemon.sock` to fit within
 macOS's 103-byte Unix socket limit both at save (`SaveTool`) and at connect. If
@@ -87,16 +87,17 @@ Darwin `LOCAL_PEERCRED`, and `daemon.json` `installationId == describe.instance_
 reads zero bearer token files, and never opens `<SORAGE_HOME>/state/api-token`.
 Pre-EPIC-026 `sorage v0.1.6` daemons (which lack `run/daemon.sock`,
 `daemon.json` `socketPath`, and `/aquarium/v1/describe`) fail closed as
-`unavailable` with zero loopback or CLI fallback. Existing Gate K6 (`EPIC-026`)
-Sorage registrations whose saved OpenAPI digest is still
-`sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e` report
-`incompatible` until the operator updates the saved digest in Mac Settings
-(**설정 → 도구 등록 및 상태**) to the Gate K7 `EPIC-028` digest
-(`sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c`) after
+`unavailable` with zero loopback or CLI fallback. Existing Gate K6 (`EPIC-026`, `sha256:3e2aa9ae...`) or Gate K7 (`EPIC-028`,
+`sha256:5db6253e...`) Sorage registrations report `incompatible` until the
+operator runs a post-`E33` Gul candidate/release build (pre-repin `E32-T3`
+`v0.1.1` remains pinned to `EPIC-028` and predates the WebKit `/cockpit/library`
+`Referrer-Policy: no-referrer` transport fix) and updates the saved digest in
+Mac Settings (**설정 → 도구 등록 및 상태**) to the Gate K9 `EPIC-027` digest
+(`sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a`) after
 upgrading Sorage. Gul never starts or stops the
 Sorage daemon (D33); start or restart Sorage outside Gul, and Gul reconnects
 automatically when `run/daemon.json` and `run/daemon.sock` are live. All
-automated E29/E31 runs use isolated temporary `SORAGE_HOME` directories under
+automated E29/E31/E33 runs use isolated temporary `SORAGE_HOME` directories under
 `/private/tmp` and never touch `~/.sorage`.
 
 ### Register Sanho for Docs sync

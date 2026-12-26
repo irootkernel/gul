@@ -21,8 +21,8 @@ const binaryTools: Record<string, {pin: string; mode: string; flag?: string}> = 
   gaebokchi: {pin: "schema-range", mode: "none"},
 };
 
-// Gate K7 / Sorage EPIC-028 SVC-007 OpenAPI 3.1 contract digest.
-const sorageContractPin = "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c";
+// Gate K9 / Sorage EPIC-027 OpenAPI 3.1 contract digest.
+const sorageContractPin = "sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a";
 
 export function newToolRegistration(toolId: string): ToolRegistration {
   const cli = binaryTools[toolId];

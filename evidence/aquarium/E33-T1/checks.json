@@ -1,0 +1,17 @@
+{
+  "duration_seconds": 46.766308084,
+  "failed_subtests": 0,
+  "passed_subtests": 7,
+  "schema": "gul.e33-t1-checks/v1",
+  "skipped_subtests": 0,
+  "subtests": {
+    "Scenario1_Upgrades": "pass (4.25s)",
+    "Scenario2_SorageOnlyThroughGul": "pass (1.88s)",
+    "Scenario3_HaeryongOverhaulAndWikiManager": "pass (19.78s)",
+    "Scenario4_PackagedAppAndWailsIntakeWithoutCompanion": "pass (15.23s)",
+    "Scenario5_RemovedSurfacesStayRemoved": "pass (0.09s)",
+    "Section54_RemoteBoundaryAndSecurityHygiene": "pass (1.98s)",
+    "Section55_AbsenceIncompatibilityAndIsolation": "pass (2.65s)"
+  },
+  "work_unit": "E33-T1"
+}

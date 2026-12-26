@@ -77,7 +77,7 @@ test("tool registration defaults reflect I4 declarations and preserve environmen
   expect(newToolRegistration("haepari").pin?.kind).toBe("protocol-range");
   const sorageDefault = newToolRegistration("sorage");
   expect(sorageDefault.pin?.kind).toBe("digest");
-  expect(sorageDefault.pin?.value).toBe("sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c");
+  expect(sorageDefault.pin?.value).toBe("sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a");
   expect(parseToolEnvironment("PATH\nSANHO_HOME=/tmp/sanho=fixture\nGIT_OPTIONAL_LOCKS=0")).toEqual({
     PATH: "", SANHO_HOME: "/tmp/sanho=fixture", GIT_OPTIONAL_LOCKS: "0",
   });

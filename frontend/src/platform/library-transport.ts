@@ -137,8 +137,11 @@ export type CockpitInputs = {
 export type CockpitRequest = <K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], signal: AbortSignal) => Promise<Response>;
 
 export function requestCockpit<K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], headers: Record<string, string>, signal: AbortSignal) {
+  // Full-page /cockpit/library* loads carry Referrer-Policy: no-referrer, under which
+  // WebKit omits/nulls Origin for mode:"same-origin" POSTs. Using mode:"cors" on relative
+  // same-origin paths keeps WebKit sending Origin + Sec-Fetch-Mode: cors (admitted by api/auth.go).
   return fetch("/gul.v2.Cockpit/" + operation, {
-    method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
+    method: "POST", mode: "cors", credentials: "same-origin", cache: "no-store", redirect: "error",
     headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(input), signal,
   });
 }
@@ -210,8 +213,12 @@ export function requestLibrary(operation: LibraryOperation, input: object, heade
   const path = operation.startsWith("Panel") ? "/gul.v2.LibraryPanel/" + operation.slice(5) :
     operation.startsWith("Manager") ? "/gul.v2.LibraryManager/" + operation.slice(7) :
     operation === "Download" ? "/gul.v2.Cockpit/Download" : "/gul.v2.Library/" + operation;
+  // Full-page /cockpit/library* loads (and the loopback http:// Library origin) set
+  // Referrer-Policy: no-referrer, under which WebKit drops/nulls Origin on mode:"same-origin"
+  // POSTs and triggers 403 in api/auth.go. Using mode:"cors" on relative same-origin paths
+  // keeps WebKit sending Origin + Sec-Fetch-Mode: cors for both session and grant requests.
   return fetch(path, {
-    method: "POST", mode: "same-origin", credentials, cache: "no-store", redirect: "error",
+    method: "POST", mode: "cors", credentials, cache: "no-store", redirect: "error",
     headers: {"Content-Type": "application/json", ...headers,
       ...(stage ? {"X-Gul-Library-Context": encodeURIComponent(JSON.stringify(input))} : {})},
     ...(stage ? {body: body ?? null} : {body: JSON.stringify(input)}), ...options,

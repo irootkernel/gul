@@ -37,10 +37,12 @@ import (
 )
 
 const (
-	e31GaoriBinEnv  = "GUL_E31_GAORI_BIN"
-	e31GaoriSHA     = "45a8ab7770d0b371ef14d4831b273ab0d67d836cd4cdc606fba999f7a5099d63"
-	e31SorageBinEnv = "GUL_E31_SORAGE_BIN"
-	e31SorageSHA    = "285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4"
+	e31GaoriBinEnv                 = "GUL_E31_GAORI_BIN"
+	e31GaoriSHA                    = "45a8ab7770d0b371ef14d4831b273ab0d67d836cd4cdc606fba999f7a5099d63"
+	e31SorageBinEnv                = "GUL_E31_SORAGE_BIN"
+	e31SorageSHA                   = "285f951cc7518d8f1f98a668c5658d78b8e061ec739c0353ea8cc6ef7e1b87d4"
+	e31SorageEPIC028OpenAPIDigest  = "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c"
+	e31SorageEPIC028ManifestDigest = "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922"
 )
 
 var e31GaoriPin = checks.BinaryPin{Env: e31GaoriBinEnv, SHA256: e31GaoriSHA}
@@ -787,8 +789,8 @@ func TestCockpitE31SorageEPIC028(t *testing.T) {
 	if !slices.Contains(descDoc.Capabilities, "context_refs") || !slices.Contains(descDoc.Capabilities, "channels.read") {
 		t.Fatalf("describe.capabilities=%v missing context_refs/channels.read", descDoc.Capabilities)
 	}
-	if len(descDoc.API) == 0 || descDoc.API[0].Digest != contracts.SorageContractPin {
-		t.Fatalf("describe api digest=%+v want %s", descDoc.API, contracts.SorageContractPin)
+	if len(descDoc.API) == 0 || descDoc.API[0].Digest != e31SorageEPIC028OpenAPIDigest {
+		t.Fatalf("describe api digest=%+v want %s", descDoc.API, e31SorageEPIC028OpenAPIDigest)
 	}
 	opsResp, err := udsClient.Get("http://localhost" + contracts.SorageManifestPath)
 	if err != nil {
@@ -796,8 +798,8 @@ func TestCockpitE31SorageEPIC028(t *testing.T) {
 	}
 	opsRaw, _ := io.ReadAll(opsResp.Body)
 	_ = opsResp.Body.Close()
-	if opsResp.StatusCode != http.StatusOK || contracts.RawDigest(opsRaw) != contracts.SorageManifestPin {
-		t.Fatalf("operations digest=%s want %s (status=%d)", contracts.RawDigest(opsRaw), contracts.SorageManifestPin, opsResp.StatusCode)
+	if opsResp.StatusCode != http.StatusOK || contracts.RawDigest(opsRaw) != e31SorageEPIC028ManifestDigest {
+		t.Fatalf("operations digest=%s want %s (status=%d)", contracts.RawDigest(opsRaw), e31SorageEPIC028ManifestDigest, opsResp.StatusCode)
 	}
 
 	// 2. Direct producer HTTP verification of R1-28/SVC-009:
@@ -1088,6 +1090,15 @@ func TestCockpitE31SorageEPIC028(t *testing.T) {
 		c.CockpitServices = nil
 	})
 	f.desktop.save(t, sorageRegistrationPB(sorageHome))
+	// After E33-T1 re-pins Gul to Sorage EPIC-027 (1ff2e45e..., 71 ops), live
+	// sorage-epic028 (5db6253e..., 74 ops) must fail closed as ToolIncompatible / HTTP 409.
+	if contracts.SorageContractPin != e31SorageEPIC028OpenAPIDigest {
+		platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolIncompatible)
+		f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusConflict)
+		f.desktop.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "runtime.identity"}, http.StatusConflict)
+		f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "handoff.list"}, http.StatusConflict)
+		return
+	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 
 	// 3. Verify Gul browser DTOs (local AND remote) expose public context_refs on
@@ -1842,6 +1853,13 @@ commands:
 	// Start Sorage daemon and register it in Gul.
 	runIsolatedSorage(t, sorageBin, workRoot, sorageEnv, "daemon", "start", "--json")
 	f.desktop.save(t, sorageRegistrationPB(sorageHome))
+	if contracts.SorageContractPin != e31SorageEPIC028OpenAPIDigest {
+		// Post-E33 EPIC-027 (71-op) contract re-pin: historical EPIC-028 (74-op) fails closed cleanly.
+		platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolIncompatible)
+		f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "channel.list"}, http.StatusConflict)
+		t.Skipf("post-E33 Sorage EPIC-027 (71-op) pin %s superseded historical EPIC-028 (74-op) cross-link pin %s; verified fail-closed ToolIncompatible / HTTP 409",
+			contracts.SorageContractPin, e31SorageEPIC028OpenAPIDigest)
+	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 
 	// Passively index Channels via channel.list so target-only channelRef resolves.

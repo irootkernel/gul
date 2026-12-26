@@ -64,6 +64,10 @@ func TestCockpitE31LiveAcceptance(t *testing.T) {
 	if os.Getenv(e31LiveAcceptanceEnv) != "1" {
 		t.Skipf("set %s=1 to run assembled E31-T2 8-producer INIT-07 acceptance", e31LiveAcceptanceEnv)
 	}
+	if contracts.SorageContractPin != e31SorageEPIC028OpenAPIDigest {
+		t.Skipf("historical E31-T2 8-producer suite targets superseded Sorage EPIC-028 (%s) from %s; post-E33 Gul pins EPIC-027 (%s) — see TestCockpitE31SorageEPIC028 for fail-closed check and TestCockpitE33INIT08Acceptance for live EPIC-027 acceptance",
+			e31SorageEPIC028OpenAPIDigest, e31PacketsDirEnv, contracts.SorageContractPin)
+	}
 	if os.Getenv("GUL_TEST_HEADED") == "1" {
 		t.Fatal("GUL_TEST_HEADED=1 is forbidden during headless E31-T2 live acceptance")
 	}

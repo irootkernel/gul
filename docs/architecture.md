@@ -2217,20 +2217,24 @@ Mulgae `EPIC-021`/`EPIC-022` contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
   absent) are cut over to the delivered `EPIC-021`/`EPIC-022` contract.
   Live isolated-project qualification runs in E27-T4 and E27-T5.
 
-### 15.2.5 Handoffs and Memos (Sorage Gate K6 UDS contract)
+### 15.2.5 Handoffs and Memos (Sorage Gate K6/K7/K9 UDS contract)
 
 E29-T1 switches Gul's Sorage adapter (`internal/cockpit/contracts/sorage/`,
 `internal/cockpit/contracts/sorage.go`, `sorage_projection.go`,
 `internal/cockpit/serviceclient/sorage.go`, `internal/cockpit/router/sorage.go`,
 `internal/host/cockpit_sorage.go`) from the retired E28 loopback interim client
 to the delivered Gate K6 (`Sorage EPIC-026`) Unix domain socket service profile
-with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
+with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery,
+re-pinned in Gate K7 (`E31-T1`, `Sorage EPIC-028`) and Gate K9 (`E33-T1`,
+`Sorage EPIC-027` Web UI retirement).
 
 - **Discovery, liveness, and binding (`D33`).** Sorage is registered by its
   explicit `<SORAGE_HOME>` root (`LocatorRoot`) and pinned OpenAPI 3.1
-  `PinDigest` (`contracts.SorageContractPin`, re-pinned in Gate K7 / `E31-T1`
-  under `SVC-007` to Sorage `EPIC-028`
-  `sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c`).
+  `PinDigest` (`contracts.SorageContractPin`, re-pinned in Gate K9 / `E33-T1`
+  to Sorage `EPIC-027`
+  `sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a`,
+  with `contracts.SorageManifestPin`
+  `sha256:5644910baa010837319ebb32a2a210182fa54da79a061eba766bc9e99dbe7d27`).
   `SaveTool` (`internal/settings/tool_registry.go`) and
   `serviceclient.SorageSocketPath` resolve the physical root with `EvalSymlinks`
   and enforce `<physical>/run/daemon.sock <= 103` bytes (macOS `sun_path`
@@ -2242,7 +2246,7 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
   live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery over UDS
   (`Host: localhost`, resolving API-relative manifest paths against base
   `/api/v1`). Discovery verifies `daemon.json` `installationId ==
-  describe.instance_id` and exact embedded OpenAPI 3.1 + 74-op manifest SHA-256
+  describe.instance_id` and exact embedded OpenAPI 3.1 + 71-op manifest SHA-256
   pins without hardcoding `tool_version`. Both the UDS socket binding
   (`bindSocket`) and `daemon.json`/permission binding (`bindSorageDaemonFile`)
   are checked in `VerifyBinding()`, and `host/cockpit.go` runs fresh UDS
@@ -2256,9 +2260,11 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
   same-UID UDS `client` context with zero `Authorization` headers and zero
   reads of `<SORAGE_HOME>/state/api-token` (§11).
 - **Operation set, disjoint shapes, closed DTOs, and pagination (`R3-09`,
-  `R1-41`).** The embedded Gate K7 / `EPIC-028` `openapi-v1.json` and unchanged
+  `R1-41`).** The embedded Gate K9 / `EPIC-027` `openapi-v1.json` and
   `aquarium-operations.json`
-  declare 74 operations (39 `remote: true`, 76 static error codes) validated
+  declare 71 operations (39 `remote: true`, 76 static error codes; Sorage
+  `EPIC-027` removed `session.exchange`, `handoff.upload`, and
+  `handoff.revise.upload` under Sorage ADR-0043 / Item 14 Option A) validated
   against OpenAPI 3.1 mutual-exclusion constraints (`not.required` /
   `not.anyOf` in `contracts/manifest.go` covering `handoff.revise.path` vs
   `handoff.revise.no_change`). Gul enforces the D16 remote ceiling independent

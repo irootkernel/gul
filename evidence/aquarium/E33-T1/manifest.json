@@ -1,0 +1,77 @@
+{
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E33-T1/checks.json",
+      "sha256": "sha256:bc0fb1608bc6a1379798cf9eb7e625e0f35a143606a96f8a93d713de52c4c8ab"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E33-T1/draft-reader-390x844-remote.png",
+      "sha256": "sha256:36ab5a2254ab2c3d82735b62666ef76a2a861e8d0480d39b8ed75eec0e7a28f9"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E33-T1/library-reader-1440x900-local.png",
+      "sha256": "sha256:fca86d879f8c1f016c29a910fda51ddfc30c5a5044c0e7b5caba4746f2684f33"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E33-T1/pins.json",
+      "sha256": "sha256:596e9762acea95dccc657da148c16acc40eda74515cf2b646d7fa04a7bbf49ed"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E33-T1/redacted-logs.txt",
+      "sha256": "sha256:52be7ed39100bd1e31cf028da37e7c0516d57a8d5308f30b601ffd0caca401ff"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E33-T1/scenarios.json",
+      "sha256": "sha256:cad9da44891d16739969d1285a07905b32fb6d1af666e181d54cfb402a5cee9b"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E33-T1/sorage-1440x900-local.png",
+      "sha256": "sha256:e7aebc36da09584e54309a91df3ca5f79039a40617dddfb59ba093c9987ae037"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E33-T1/sorage-390x844-remote.png",
+      "sha256": "sha256:0098296c27a738617f97d9a4bab32286a7a8eb67b55ab47af24f5cfe1d796743"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E33-T1/upgrade-logs.json",
+      "sha256": "sha256:4ce3fbe226613fc8bd7bde07a6bc3a1f58a00283f42f71c3e7817ac60f8329b5"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E33-T1/wiki-manager-1440x900-local.png",
+      "sha256": "sha256:f029f608c1cb2d7aed30eed27d7e44ab512d83ee0511367b9e78f727b6c449fe"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E33-T1/wiki-manager-390x844-remote.png",
+      "sha256": "sha256:f0cc96e07ab39e4e5be6d84f2ad004ad3b706a3d90a3cc2e1518326357f4e9c7"
+    }
+  ],
+  "purpose": "initiative-acceptance",
+  "schema": "aquarium.promoted-evidence/v1",
+  "source": {
+    "tool": "gul-e33-t1-init08-acceptance"
+  },
+  "target": {
+    "capture_kind": "isolated-init08-web-ui-retirement-acceptance",
+    "content_sha256": "sha256:4f2fb178057eba7cce8ff513601eb25ab73b3c5aae61d2f18b39733d83dda6a8",
+    "content_sha256_scope": "sorted_payload_manifest_digest",
+    "git_head": "259a78eaed67ecc26dfc7f809cabdc078276ff14",
+    "staged_changes_present": false,
+    "subject_commit": "259a78eaed67ecc26dfc7f809cabdc078276ff14",
+    "working_tree_dirty": true
+  },
+  "work_unit": {
+    "id": "E33-T1",
+    "kind": "task"
+  }
+}

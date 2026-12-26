@@ -1468,6 +1468,7 @@ func TestSorageForbiddenOperationDeniedBeforeResolve(t *testing.T) {
 	for _, op := range []string{
 		"",
 		"diagnostics.get",
+		"session.exchange",
 		"handoff.upload",
 		"handoff.import_path",
 		"handoff.revise.upload",

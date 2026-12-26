@@ -44,6 +44,7 @@ const (
 	e32SorageBinEnv         = "GUL_E32_SORAGE_BIN"
 	e32EvidenceOutEnv       = "GUL_E32_EVIDENCE_OUT"
 	e32SorageBinaryPin      = "sha256:" + e31SorageSHA
+	e32SorageOpenAPIDigest  = "sha256:5db6253e93072bdc52ac40e9aabd0b8311b8a02a40d36a52bb792a1670ef940c"
 	e32SorageManifestDigest = "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922"
 )
 
@@ -389,8 +390,12 @@ func TestCockpitE32ParityPreflight(t *testing.T) {
 	if len(hrCats) != 7 || hrCounts["Pass"] != 1 || hrCounts["Fail"] != 5 || hrCounts["Indeterminate"] != 1 {
 		t.Fatalf("Haeryong EPIC-015 computed verdicts = %+v, want 1 Pass / 5 Fail (D16/CLI-retained absent sub-items pending owner disposition) / 1 Indeterminate (AI-populated manager records)", hrCounts)
 	}
-	if len(srJourneys) != 5 || srCounts["Pass"] != 5 || srCounts["Fail"] != 0 || srCounts["Indeterminate"] != 0 {
-		t.Fatalf("Sorage EPIC-027 computed verdicts = %+v, want 5 Pass / 0 Fail / 0 Indeterminate", srCounts)
+	if contracts.SorageContractPin == e32SorageOpenAPIDigest {
+		if len(srJourneys) != 5 || srCounts["Pass"] != 5 || srCounts["Fail"] != 0 || srCounts["Indeterminate"] != 0 {
+			t.Fatalf("Sorage EPIC-027 computed verdicts = %+v, want 5 Pass / 0 Fail / 0 Indeterminate", srCounts)
+		}
+	} else if len(srJourneys) != 1 || srCounts["Pass"] != 1 || srCounts["Fail"] != 0 {
+		t.Fatalf("post-E33 Sorage EPIC-028 fail-closed verdict = %+v, want 1 Pass / 0 Fail", srCounts)
 	}
 
 	hrReport := e32HaeryongPreflightReport{
@@ -425,6 +430,11 @@ func TestCockpitE32ParityPreflight(t *testing.T) {
 		ReadinessStatement:      "E32-T2 delivers this factual Haeryong EPIC-015 parity record against isolated Gate K8 haeryong-epic012 through Gul's real Host/BrowserBoundary/Router stack with zero real user-state mutation and measured 0/0/0 cleanup residue. Every exercised Gul surface passed live (unexercised: Context/ContextStage, local Draft replacement, live-LLM EPIC-012 runs; 1 Pass / 5 Fail / 1 Indeterminate across the 7 EPIC-015 categories). Per haeryong/docs/epics/EPIC-015.md, TASK-015-01 entry requires Master's explicit owner disposition on the listed D16/CLI-retained absent sub-items (source_evidence, complete_directory_download, question, generation, sessions/sources/backup_status/ai_switch, restore/archive) and unverified AI-populated Wiki Manager records before removing Haeryong's trusted UI. Handoff to Haeryong EPIC-015 occurs at Epic start after E32-T3 per INIT-08 §8 (handoff_status: pending_e32_t3_release).",
 	}
 
+	srReadiness := "All 5 INIT-06 Sorage parity journeys passed (5/5 Pass, 0 Fail, 0 Indeterminate) against isolated sorage-epic028 over same-UID bearer-free UDS through Gul's real Host/BrowserBoundary/Router stack with zero real user-state mutation and measured 0/0/0 cleanup residue. Handoff to Sorage EPIC-027 occurs at Epic start after E32-T3 per INIT-08 §8 (handoff_status: pending_e32_t3_release)."
+	if contracts.SorageContractPin != e32SorageOpenAPIDigest {
+		srReadiness = "Post-E33 fail-closed pin mismatch verified: historical sorage-epic028 (74-op) cleanly reports ToolIncompatible / HTTP 409 under the post-E33 Sorage EPIC-027 (71-op) contract pin with zero real user-state mutation and measured 0/0/0 cleanup residue."
+	}
+
 	srReport := e32SoragePreflightReport{
 		Schema:        "gul.sorage-parity-preflight/v1",
 		WorkUnit:      "E32-T2",
@@ -436,7 +446,7 @@ func TestCockpitE32ParityPreflight(t *testing.T) {
 			"commit":                    "e7be1108e4bf4db96a87cc35f1584646a2562099",
 			"runtime_version":           "0.1.6",
 			"binary_sha256":             e32SorageBinaryPin,
-			"openapi_sha256":            contracts.SorageContractPin,
+			"openapi_sha256":            e32SorageOpenAPIDigest,
 			"operation_manifest_sha256": e32SorageManifestDigest,
 			"operation_count":           74,
 			"error_count":               76,
@@ -450,7 +460,7 @@ func TestCockpitE32ParityPreflight(t *testing.T) {
 		},
 		Cleanup:                 srCleanup,
 		ProtectedTreesUntouched: protectedClean,
-		ReadinessStatement:      "All 5 INIT-06 Sorage parity journeys passed (5/5 Pass, 0 Fail, 0 Indeterminate) against isolated sorage-epic028 over same-UID bearer-free UDS through Gul's real Host/BrowserBoundary/Router stack with zero real user-state mutation and measured 0/0/0 cleanup residue. Handoff to Sorage EPIC-027 occurs at Epic start after E32-T3 per INIT-08 §8 (handoff_status: pending_e32_t3_release).",
+		ReadinessStatement:      srReadiness,
 	}
 
 	if outDir := os.Getenv(e32EvidenceOutEnv); outDir != "" {
@@ -1783,6 +1793,31 @@ func runE32SoragePreflight(t *testing.T, binSrc, realHome string, logLine func(s
 		c.CockpitServices = nil
 	})
 	f.desktop.save(t, sorageRegistrationPB(proxyRoot))
+	if contracts.SorageContractPin != e32SorageOpenAPIDigest {
+		platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolIncompatible)
+		f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusConflict)
+		f.desktop.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "runtime.identity"}, http.StatusConflict)
+		journeys = []e32CategoryResult{
+			e32MakeCategory("post_e33_pin_mismatch_fail_closed", "Post-E33 Sorage EPIC-028 Fail-Closed Guard", []e32SubItemResult{
+				{ID: "pin_mismatch_incompatible", Status: "Pass", Evidence: "sorage-epic028 (5db6253e..., 74 ops) failed closed as ToolIncompatible / HTTP 409 against re-pinned EPIC-027 contract (1ff2e45e..., 71 ops)"},
+			}),
+		}
+		audit = map[string]any{
+			"total_audited_uds_calls":  proxy.count(),
+			"superseded_openapi":       e32SorageOpenAPIDigest,
+			"current_contract_pin":     contracts.SorageContractPin,
+			"fail_closed_incompatible": true,
+		}
+		stopAll = func() {
+			proxy.stop()
+			stopDaemon()
+		}
+		measureCleanup = func() map[string]any {
+			return e32MeasureCleanup(daemonPID, []string{realSock, proxySock}, workRoot)
+		}
+		logLine("[sorage] post-E33 pin mismatch guard verified: sorage-epic028 failed closed ToolIncompatible / HTTP 409")
+		return journeys, audit, workRoot, stopAll, measureCleanup
+	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 	logLine("[sorage] registered isolated sorage-epic028 through Gul Host (ToolCompatible, state/api-token chmod 0000)")
 
@@ -2354,7 +2389,7 @@ func renderSoragePreflightMD(r e32SoragePreflightReport) string {
 	fmt.Fprintf(&b, "| Computed Verdict Summary | `%d` Pass / `%d` Fail / `%d` Indeterminate |\n\n",
 		r.VerdictCounts["Pass"], r.VerdictCounts["Fail"], r.VerdictCounts["Indeterminate"])
 
-	b.WriteString("## 2. INIT-06 Sorage Journey Parity Matrix (5/5 Pass)\n\n")
+	fmt.Fprintf(&b, "## 2. INIT-06 Sorage Journey Parity Matrix (%d/%d Pass)\n\n", r.VerdictCounts["Pass"], len(r.Journeys))
 	b.WriteString("| Journey ID | Surface | Verdict | Sub-Item Evidence |\n| --- | --- | --- | --- |\n")
 	for _, j := range r.Journeys {
 		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s |\n", j.ID, j.Title, j.Verdict, strings.Join(j.Checks, "; "))

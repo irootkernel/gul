@@ -7364,3 +7364,34 @@ protected user dirs). A subsequent live check showed zero stray `gul`/`haeryong`
 `fixture-host` processes and zero `/private/tmp/*.sock` files; `~/.sorage`,
 `~/.haepari`, and sibling repos were not pre-snapshotted during this run and
 remain outside that automated snapshot diff.
+
+### E33-T1 INIT-08 Web UI retirement acceptance summary (2026-12-26)
+
+`E33-T1` adopted the Gate K9 `Sorage EPIC-027` (`b5da769a`, `sorage-epic027`
+`5fed19c5...`) contract re-pin (`openapi-v1.json` `sha256:1ff2e45e...`,
+`aquarium-operations.json` `sha256:5644910b...`, `71` ops [`39` `remote: true`,
+`76` static error codes]; `session.exchange`, `handoff.upload`, and
+`handoff.revise.upload` retired under Sorage ADR-0043 / Item 14 Option A) across
+`internal/cockpit/contracts/sorage/`, `frontend/src/tool-registry.tsx`,
+`internal/archtest/sorage_policy_test.go`, `internal/cockpit/router/router_test.go`,
+`internal/host/cockpit_*_test.go`, and `scripts/run-hermetic-go-test.sh`, and
+fixed a real macOS 27.0 WebKit defect in `frontend/src/platform/library-transport.ts`
+(using `mode: "cors"` on relative same-origin Cockpit & Library POSTs so WebKit
+retains `Origin` under `Referrer-Policy: no-referrer` on `/cockpit/library*`
+full-page loads and the loopback Library origin, with rebuilt reproducible bundle).
+
+The isolated `INIT-08` acceptance harness (`internal/host/cockpit_e33_acceptance_test.go`,
+`internal/host/cockpit_e33_acceptance_helpers_test.go`, `frontend/browser/verify-e33-init08.py`,
+and real macOS Wails WKWebView real-React-UI `internal/desktop/init08_wails_darwin_test.go`)
+verified all 7 scenario groups against pinned Gate K9 `sorage-epic027`
+(`5fed19c5...`) and headless `haeryong-epic015` (`d3fa9887...`, SQLite rev 36)
+alongside pre-upgrade `sorage-epic028` (`285f951c...`), `sorage-v0.1.6`
+(`31e2a3ec...`), and `k10-haeryong-epic018` (`e4033111...`, SQLite rev 31):
+- Scenario 1: live upgrades (`sorage-epic028 -> sorage-epic027` & `k10-haeryong-epic018` rev 31 -> `haeryong-epic015` rev 36) preserving all seeded records and `shell_origins` into Scenarios 2–5.
+- Scenario 2: `INIT-06` Sorage checks (live `handoff`/`memo`/`channel` paging, `review_note.remove`, `deletion_reject`, Memo `409`/`reopen`/`dismiss`, `replay-only`, `runtime.reload`, disconnect/reconnect, `Aquarium-Actor: user`/`Aquarium-Actor-Via: gul` on `/api/v1/` UDS calls, Mac-local `1440x900` + simulated `390x844` remote Chrome, `state/api-token` `0000`, `0` Authorization headers, `sorage web` exit 2; mid-stream TCP/UDS drop disclosed covered by `E29-T3`).
+- Scenario 3: non-superseded `INIT-02` Library (incl. S10 logout `principal-end` invalidation, S11 AI-disabled `503 FEATURE_NOT_READY` vs non-AI Library [AI-enabled live runs covered by Haeryong `EPIC-012` exit gate `d480e563`], S12 D50 Dolgorae-disabled [uninstalled/live-toggle disclosed unexercised in E33], `get-drafts-id-file` attachment download) + Overhaul §3.2 S1 (3 `diagnose` samples)/S2/S4/S5 (S3 completed in `E34-T3`/`E34-T5`) (`<ErrorCard>` 1:1 `http.rejected`, lease recovery & multi-page sync, Desktop Library Published Reader `1440x900` & Remote Published/Draft Readers `390x844` with exact `/__haeryong/loader.js` SHA-256 `d310fd58...`) + 20-op Mac-local `EPIC-012` Wiki Manager (`remote: false` per `E32-FB-001`).
+- Scenario 4: packaged `-tags release` `Gul Candidate.app` desktop `WailsLibraryPicker` bootstrap (`true/true/true` desktop vs `403` non-desktop local & `false/false/false` remote/serve) + real macOS Wails WKWebView real Gul React UI full-page `/cockpit/library` load, `NativeImport`/`NativeSave` (injected picker) & Branch B `/r/`·`/rd/` against live headless `haeryong-epic015` without Companion (`appkit_modal_click: unverified`).
+- Scenario 5: removed Sorage TCP+UDS+multipart-revise (`422 CONFIG_INVALID` JSON, 0 HTML) and Haeryong web/pairing/Companion routes verified absent and `0` Gul UDS calls to removed routes.
+- §5.4–§5.5: Overhaul §3.3 render-proxy header-stripping & upstream-`Access-Control-*` hygiene audit (`/r/`, `/rd/`, `loader.js`), active K10 legacy owner bearer rejection (`401`/`404`), stopped daemons, pre-upgrade pins on upgraded homes, pre-upgrade binaries (`sorage-v0.1.6` `502` `unavailable`, `sorage-epic028` & `k10-haeryong-epic018` `409` `incompatible`), busy `429` recovery, D50 isolation, symmetric protected-tree audit, pre-teardown socket & real-PID `0/0/0` cleanup, and `physical_handset: unverified` disclosure.
+
+Bounded redacted evidence is promoted at [evidence/aquarium/E33-T1/manifest.json](../evidence/aquarium/E33-T1/manifest.json). `E33` remains `In Progress` pending Whole-Epic Validation & closeout.

@@ -192,8 +192,23 @@ func TestSoragePoliciesAndEvents(t *testing.T) {
 			t.Errorf("admin_config policy %s must not declare RemoteClass", id)
 		}
 	}
+	// Retired EPIC-027 Sorage ADR-0043 Path A operations must be absent from the 71-op
+	// manifest, unbound in SoragePolicies, and excluded from SorageAdmittedOperation.
+	for _, retired := range []string{
+		"session.exchange", "handoff.upload", "handoff.revise.upload",
+	} {
+		if op, ok := ops[retired]; ok {
+			t.Errorf("retired EPIC-027 operation %s must be absent from 71-op manifest, got %+v", retired, op)
+		}
+		if _, bound := policies[retired]; bound {
+			t.Errorf("retired operation %s must not be bound in SoragePolicies", retired)
+		}
+		if contracts.SorageAdmittedOperation(retired) {
+			t.Errorf("retired operation %s must not be admitted in SorageAdmittedOperation", retired)
+		}
+	}
 	for _, forbidden := range []string{
-		"handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path",
+		"handoff.import_path", "handoff.revise.path",
 		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
 		"diagnostics.get",
 	} {

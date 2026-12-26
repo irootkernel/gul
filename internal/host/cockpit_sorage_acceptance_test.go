@@ -796,7 +796,7 @@ func TestCockpitSorageAdminConfigAndLocalOnlyRefusal(t *testing.T) {
 	// Option A & Channel write/ack ops) must be refused with ZERO upstream calls.
 	fx.ResetCalls()
 	for _, op := range []string{
-		"handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
+		"session.exchange", "handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
 		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
 		"diagnostics.get", "channel.create", "channel.add", "channel.remove", "channel.post", "channel.ack", "channel.close", "unknown.sorage.op",
 	} {
@@ -816,6 +816,7 @@ func TestCockpitSorageForbiddenOpsZeroCallsColdAndPostRestart(t *testing.T) {
 
 	forbiddenOps := []string{
 		"diagnostics.get",
+		"session.exchange",
 		"handoff.upload",
 		"handoff.import_path",
 		"handoff.revise.upload",

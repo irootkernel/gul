@@ -7,7 +7,7 @@
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2, D53–D56); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md); [Overhaul](../todo/GUL-OVERHAUL.md) (standalone `E34`); [Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md) (standalone `E35`) |
-| Active Initiative | `INIT-08` (Activated on 2026-12-25 under Master authorization; Option B local release packaging for `E32-T3`, Mac-local-only `EPIC-012` Wiki Manager in `E32-T1` with remote exposure deferred to `deferred-feedback`; Gate K8 satisfied; coordinated over Sorage Channel `init-08-co`, `40214ef3-25f7-4a9e-8f12-2566739fed11`) |
+| Active Initiative | `INIT-08` (Activated on 2026-12-25 under Master authorization; Option B local release packaging for `E32-T3`, Mac-local-only `EPIC-012` Wiki Manager in `E32-T1` with remote exposure deferred to `deferred-feedback`; Gate K8 & Gate K9 satisfied; `E32` Completed, `E33-T1` Completed with Sorage `EPIC-027` 71-op contract re-pin & [E33-T1 evidence](../../evidence/aquarium/E33-T1/manifest.json), `E33` In Progress pending Whole-Epic Validation & closeout; coordinated over Sorage Channel `init-08-co`, `40214ef3-25f7-4a9e-8f12-2566739fed11`) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of

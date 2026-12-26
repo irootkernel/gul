@@ -2956,27 +2956,14 @@ GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-
   with caller refs and omitted `run_ref`, unreferenced runs (0 links, 0 errors),
   `aq:haepari:lock-request:*` handle stripping on local & remote DTOs, and
   fail-closed `>16` explicit refs before domain record creation.
-- `TestCockpitE31SorageEPIC028` verifies live `sorage-epic028` UDS discovery
-  (`describe.capabilities` includes `"context_refs"`, `5db6253e...` OpenAPI,
-  `81cd77c5...` manifest, zero `Authorization`, `Aquarium-Actor: user`,
-  `Aquarium-Actor-Via: gul`, `Aquarium-Client` non-empty across discovery,
-  Invoke, Channels, Download, and Watch), full Handoffs/Memos/Channels
-  (including `handoff.artifact`, `handoff.events`, `pin`/`unpin`/`accept`,
-  omitted `expectedRowVersion` `400`, all 5 Memo mutations, `channel.get`,
-  `channel.messages` filters, `wait=true` `400`, `channel.post` `403`, and
-  string + explicit `null` `nextCursor` across `handoff.list`/`memo.list`/`channel.list`),
-  Watch/Download/`admin_config`/stop-restart checks, `R1-28`/`SVC-009` explicit
-  JSON & multipart request-field persistence on both Handoffs and Memos with
-  audit-only `Aquarium-Context`, `>16` explicit ref `422` refusal, D11 Memo
-  `key-replay-only` invariance with altered refs (verifying preserved original
-  `context_refs`), `R3-09` verbatim producer return on list+detail DTOs, and Gul
-  `PublicContextRefs` handle stripping on both local and remote browser DTOs.
-- `TestCockpitE31CrossToolLiveLinks` wires live `gaori-ctxrf` and
-  `sorage-epic028` into one Gul host (building on `E30-T4`'s live 6-binary
-  baseline; `E31-T2` owns the assembled 8-producer live campaign) and verifies
-  live cross-links across Handoff, Memo, target-only `aq:sorage:channel:<uuid>`,
-  Task anchors, and live Gaori runs across both local and remote ingresses with
-  zero handle leakage.
+- `TestCockpitE31SorageEPIC028` (historical `E31-T1` 74-op `sorage-epic028`
+  suite; after the Gate K9 `E33-T1` 71-op `sorage-epic027` contract re-pin,
+  `sorage-epic028` fails closed as `incompatible` / HTTP `409` while live
+  Gate K9 Sorage UDS verification runs in `TestCockpitE33INIT08Acceptance`).
+- `TestCockpitE31CrossToolLiveLinks` (historical `E31-T1` cross-link suite;
+  after the Gate K9 `E33-T1` contract re-pin, verifies fail-closed
+  `ToolIncompatible` / HTTP `409` on `sorage-epic028` and skips the superseded
+  74-op cross-link assertions cleanly).
 - `TestSorageEPIC026PreEPIC028PinMismatchFailClosed` and
   `TestSorageV016RealFailClosed` verify pre-`EPIC-028` (`409` / `incompatible`)
   and pre-service-profile (`502` / `unavailable`) fail-closed refusals.
@@ -3108,3 +3095,67 @@ mutation across protected host trees (`~/.dolgorae`, `~/.sorage`,
 `~/Library/Application Support/Gul`, `~/Library/Application Support/Haeryong/{origin-state,clients}`)
 and `0/0/0` scratch cleanup, and promotes redacted evidence to
 [evidence/aquarium/E32-T2/manifest.json](evidence/aquarium/E32-T2/manifest.json).
+
+### E33-T1 INIT-08 Web UI Retirement Acceptance & Sorage EPIC-027 Re-Pin
+
+`E33-T1` re-pins `internal/cockpit/contracts/sorage/` (`openapi-v1.json`
+`sha256:1ff2e45e...`, `aquarium-operations.json` `sha256:5644910b...`, `71`
+operations [`39` `remote: true`, `76` static error codes]; `session.exchange`,
+`handoff.upload`, and `handoff.revise.upload` removed under Sorage `EPIC-027` /
+Sorage ADR-0043) and adds two opt-in isolated acceptance suites (`GUL_E33_*`
+vars are scrubbed by `scripts/run-hermetic-go-test.sh` for unit/int tiers, and
+`TestInit08WKWebViewLiveHaeryongEPIC015` additionally requires BOTH
+`GUL_E33_WAILS_ACCEPTANCE=1` AND `GUL_RUN_NATIVE_WAILS_TEST=1` so
+`make test-e2e-system` — which invokes `go test` directly rather than
+`run-hermetic-go-test.sh` — skips it cleanly):
+
+1. `TestCockpitE33INIT08Acceptance` (`internal/host/cockpit_e33_acceptance_test.go`,
+   opt-in via `GUL_E33_INIT08_ACCEPTANCE=1`): boots isolated `sorage-epic028` ->
+   `sorage-epic027` (`5fed19c5...`) and `k10-haeryong-epic018` rev 31 ->
+   `haeryong-epic015` rev 36 (`d3fa9887...`) upgrades, exercises Scenarios 1–5
+   and §5.4–§5.5 (including headless Chrome `frontend/browser/verify-e33-init08.py`
+   on `1440x900` Mac-local Desktop Library Published Reader & `390x844`
+   simulated Tailnet remote Published/Draft Readers with exact `loader.js`
+   SHA-256 verification and zero browser `pageerror`/`console.error` outside
+   the intentional `<ErrorCard>` 404 probe, `get-drafts-id-file` attachment-only
+   download, packaged `-tags release` `Gul Candidate.app` desktop
+   `WailsLibraryPicker` bootstrap + `gul diagnose --json`, real macOS Wails
+   WKWebView real Gul React UI full-page `/cockpit/library` load,
+   `NativeImport`/`NativeSave` with injected picker & Branch B `/r/`·`/rd/`
+   without Companion, Overhaul §3.3 render-proxy header-stripping &
+   upstream-`Access-Control-*` hygiene audit, INIT-02 S10 logout `principal-end`
+   invalidation, INIT-02 S11 AI-disabled `503 FEATURE_NOT_READY` vs non-AI
+   Library, INIT-02 S12 D50 Dolgorae-disabled, active K10 legacy owner bearer
+   rejection, Sorage TCP+UDS+multipart-revise `422 CONFIG_INVALID` JSON probes,
+   pre-upgrade pins/binaries [`sorage-v0.1.6` `502` `unavailable`,
+   `sorage-epic028` & `k10-haeryong-epic018` `409` `incompatible`], busy `429`,
+   and D50 isolation), verifies symmetric protected host trees & pre-teardown
+   socket + real-PID `0/0/0` cleanup, discloses unverified items honestly
+   (`physical_handset`, `appkit_modal_click`, `init06_mid_stream_tcp_uds_drop`,
+   `init02_s12_dolgorae_uninstalled_and_live_toggle`), and emits bounded
+   redacted evidence to `GUL_E33_EVIDENCE_OUT`.
+2. `TestInit08WKWebViewLiveHaeryongEPIC015` (`internal/desktop/init08_wails_darwin_test.go`,
+   opt-in via BOTH `GUL_E33_WAILS_ACCEPTANCE=1` AND `GUL_RUN_NATIVE_WAILS_TEST=1`
+   with `-tags gul_test_probe`): standalone real macOS Wails WKWebView
+   verification loading Gul's real React frontend bundle for full-page
+   `/cockpit/library` load under `Referrer-Policy: no-referrer`, live
+   `LibraryPanel/GetBootstrap`, `NativeImport` & `NativeSave` (injected picker),
+   and first-open Branch B `/r/` & `/rd/` against live headless
+   `haeryong-epic015` without Companion (`appkit_modal_click: unverified`).
+
+Optional binary overrides: `GUL_E33_SORAGE_BIN`, `GUL_E33_SORAGE_PREV_BIN`,
+`GUL_E33_SORAGE_V016_BIN`, `GUL_E33_HAERYONG_BIN`, `GUL_E33_HAERYONG_K10_BIN`,
+`GUL_E33_EVIDENCE_OUT`.
+
+```sh
+GUL_E33_INIT08_ACCEPTANCE=1 \
+  GUL_E33_EVIDENCE_OUT="$PWD/evidence/aquarium/E33-T1" \
+  bash scripts/with-test-go.sh go test -race -count=1 -v -timeout=15m \
+  -run '^TestCockpitE33INIT08Acceptance$' ./internal/host
+
+GUL_E33_WAILS_ACCEPTANCE=1 GUL_RUN_NATIVE_WAILS_TEST=1 \
+  bash scripts/with-test-go.sh go test -race -tags gul_test_probe -count=1 -v \
+  -timeout=5m -run '^TestInit08WKWebViewLiveHaeryongEPIC015$' ./internal/desktop
+```
+
+Promoted redacted evidence: [evidence/aquarium/E33-T1/manifest.json](evidence/aquarium/E33-T1/manifest.json).

@@ -1339,8 +1339,8 @@ func e31WriteEvidenceBundle(
 		},
 		"contract_pins": map[string]string{
 			"podway_v0220_manifest":    contracts.PodwayV0220Digest,
-			"sorage_epic028_openapi":   contracts.SorageContractPin,
-			"sorage_epic028_manifest":  contracts.SorageManifestPin,
+			"sorage_epic028_openapi":   e31SorageEPIC028OpenAPIDigest,
+			"sorage_epic028_manifest":  e31SorageEPIC028ManifestDigest,
 			"haeryong_k10_schema":      contracts.HaeryongSchemaPin,
 			"haeryong_k10_manifest":    contracts.HaeryongManifestPin,
 			"haeryong_k10_sensitivity": contracts.HaeryongSensitivityPin,

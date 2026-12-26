@@ -1,9 +1,9 @@
 # Handoffs & Memos Sorage Fixture
 
-Status: **Non-normative Sorage Gate K6 (`EPIC-026`) UDS contract fixture** for
-Gul INIT-06 Phase 2 (`E29-T1`/`E29-T2`), matching the OpenAPI 3.1 contract and
-74-op manifest pinned in `internal/cockpit/contracts/sorage/` and described in
-[architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-gate-k6-uds-contract).
+Status: **Non-normative Sorage Gate K6/K7/K9 UDS contract fixture** for
+Gul INIT-06/07/08 (`E29`..`E33`), matching the OpenAPI 3.1 contract and
+71-op manifest pinned in `internal/cockpit/contracts/sorage/` and described in
+[architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-gate-k6k7k9-uds-contract).
 
 `handoffs.Serve(handoffs.Options{})` starts an in-process HTTP/1.1 Unix domain
 socket server at `<Root>/run/daemon.sock` (directory mode `0700`, socket mode
@@ -24,7 +24,7 @@ The fixture mirrors real `sorage-epic026` Gate K6 UDS `/aquarium/v1/*` and
 
 - Serves live `/aquarium/v1/describe` (`aquarium.describe/v1`,
   `peer_check: "path-permissions"`, OpenAPI 3.1 digest
-  `contracts.SorageContractPin`) and `/aquarium/v1/operations` (74 operations,
+  `contracts.SorageContractPin`) and `/aquarium/v1/operations` (71 operations,
   digest `contracts.SorageManifestPin`) without requiring any `Authorization`
   header.
 - Enforces portless `Host: localhost` on UDS requests (matching I1 §3.1),
@@ -95,4 +95,4 @@ Prepared during Gul `E30-T2` (`Options{EnableEPIC028: true}`, `epic028.go`, `epi
 - Gul's `router.SoragePolicies()["memo.add"]` remains strictly 3-field (D56; Gul does not send `context_refs` on `memo.add` until Phase 2).
 - `aq:sorage:channel:<uuid>` resolves target-only via passive indexing without cold `channel.get` calls (`docs/architecture.md` §15.3).
 
-In `E31-T1`, live `Sorage EPIC-028` UDS verification (`TestCockpitE31SorageEPIC028`, `GUL_E31_SORAGE_BIN`) and the Gate K7 `SVC-007` OpenAPI re-pin (`sha256:5db6253e...`) were completed; these deterministic `EPIC-026` and `EPIC-028` fixture tests remain for fast hermetic CI regression coverage.
+In `E31-T1`, live `Sorage EPIC-028` UDS verification (`TestCockpitE31SorageEPIC028`, `GUL_E31_SORAGE_BIN`) and the Gate K7 `SVC-007` OpenAPI re-pin (`sha256:5db6253e...`) were completed. In `E33-T1`, the Gate K9 `Sorage EPIC-027` 71-op contract re-pin (`openapi-v1.json` `sha256:1ff2e45e...`, `aquarium-operations.json` `sha256:5644910b...`; `session.exchange`, `handoff.upload`, and `handoff.revise.upload` removed under Sorage ADR-0043) and live `INIT-08` acceptance (`TestCockpitE33INIT08Acceptance`, `GUL_E33_INIT08_ACCEPTANCE=1`) were completed; these deterministic fixture tests remain for fast hermetic CI regression coverage.

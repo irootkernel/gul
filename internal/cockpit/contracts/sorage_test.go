@@ -34,8 +34,8 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SorageManifest: %v", err)
 	}
-	if len(manifest.Operations) != 74 || len(manifest.Errors) != 76 {
-		t.Fatalf("operations=%d errors=%d, want 74 and 76", len(manifest.Operations), len(manifest.Errors))
+	if len(manifest.Operations) != 71 || len(manifest.Errors) != 76 {
+		t.Fatalf("operations=%d errors=%d, want 71 and 76", len(manifest.Operations), len(manifest.Errors))
 	}
 	if _, err := ReadManifest(SorageManifestBytes(), contract); err != nil {
 		t.Fatalf("ReadManifest: %v", err)
@@ -51,20 +51,19 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 	if remoteCount != 39 {
 		t.Fatalf("remote operations = %d, want 39", remoteCount)
 	}
-	// Verify per-shape matching on POST /handoffs/{id}/revise (all 3 K6 shapes).
-	reviseUpload, ok := ops["handoff.revise.upload"]
-	if !ok || reviseUpload.Class != "local_only" || *reviseUpload.Remote {
-		t.Fatalf("handoff.revise.upload = %+v", reviseUpload)
+	// Verify EPIC-027 Sorage ADR-0043 Path A retired operations are absent from the 71-op manifest.
+	for _, retired := range []string{"session.exchange", "handoff.upload", "handoff.revise.upload"} {
+		if op, exists := ops[retired]; exists {
+			t.Fatalf("retired EPIC-027 operation %q unexpectedly present in manifest: %+v", retired, op)
+		}
 	}
-	if !MatchRequestShape(contract, reviseUpload, "multipart/form-data; boundary=abc", nil) ||
-		MatchRequestShape(contract, reviseUpload, "application/json", []byte(`{"path":"/tmp/x"}`)) {
-		t.Fatal("handoff.revise.upload shape match mismatch")
-	}
+	// Verify per-shape matching on POST /handoffs/{id}/revise (remaining 2 EPIC-027 shapes).
 	revisePath, ok := ops["handoff.revise.path"]
 	if !ok || revisePath.Class != "local_only" || *revisePath.Remote {
 		t.Fatalf("handoff.revise.path = %+v", revisePath)
 	}
 	if !MatchRequestShape(contract, revisePath, "application/json", []byte(`{"path":"/tmp/x"}`)) ||
+		MatchRequestShape(contract, revisePath, "multipart/form-data; boundary=abc", nil) ||
 		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"noChange":true,"reason":"ok"}`)) ||
 		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"path":"/tmp/x","noChange":true}`)) ||
 		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"path":"/tmp/x","reason":"conflict"}`)) {
@@ -75,15 +74,16 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 		t.Fatalf("handoff.revise.no_change = %+v", reviseNoChange)
 	}
 	if !MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"already current"}`)) ||
+		MatchRequestShape(contract, reviseNoChange, "multipart/form-data; boundary=abc", nil) ||
 		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":false,"reason":"bad"}`)) ||
 		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"bad","path":"/tmp/x"}`)) ||
 		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"bad","allowExternalSource":true}`)) {
 		t.Fatal("handoff.revise.no_change shape match mismatch")
 	}
-	// Verify EPIC-028 OpenAPI schemas explicitly declare context_refs (L1):
+	// Verify EPIC-027 OpenAPI schemas explicitly declare context_refs (L1):
 	// required on response DTOs (HandoffView, MemoSummary, MemoDetail) and optional on
-	// creation requests (HandoffImportPathRequest, HandoffUploadRequest, MemoAddJson),
-	// absent on MemoUpdate.
+	// creation requests (HandoffImportPathRequest, MemoAddJson), while retired
+	// HandoffUploadRequest is absent.
 	var oaDoc struct {
 		Components struct {
 			Schemas map[string]struct {
@@ -95,13 +95,16 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 	if err := json.Unmarshal(contract.Document, &oaDoc); err != nil {
 		t.Fatalf("unmarshal Sorage OpenAPI document: %v", err)
 	}
+	if _, exists := oaDoc.Components.Schemas["HandoffUploadRequest"]; exists {
+		t.Fatal("retired OpenAPI schema HandoffUploadRequest must be absent in EPIC-027")
+	}
 	for _, name := range []string{"HandoffView", "MemoSummary", "MemoDetail"} {
 		s, ok := oaDoc.Components.Schemas[name]
 		if !ok || s.Properties["context_refs"] == nil || !slices.Contains(s.Required, "context_refs") {
 			t.Fatalf("OpenAPI schema %s must require context_refs", name)
 		}
 	}
-	for _, name := range []string{"HandoffImportPathRequest", "HandoffUploadRequest", "MemoAddJson"} {
+	for _, name := range []string{"HandoffImportPathRequest", "MemoAddJson"} {
 		s, ok := oaDoc.Components.Schemas[name]
 		if !ok || s.Properties["context_refs"] == nil {
 			t.Fatalf("OpenAPI schema %s must declare optional context_refs", name)
@@ -366,7 +369,7 @@ func TestSorageAdmittedOperationAllowlist(t *testing.T) {
 		}
 	}
 	for _, denied := range []string{
-		"", "unknown.op", "diagnostics.get", "handoff.upload", "handoff.import_path",
+		"", "unknown.op", "diagnostics.get", "session.exchange", "handoff.upload", "handoff.import_path",
 		"handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
 		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
 		"channel.create", "channel.add", "channel.remove", "channel.post", "channel.ack", "channel.close",
