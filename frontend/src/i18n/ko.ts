@@ -493,7 +493,7 @@ export const libraryConsoleCopy = {
 };
 
 export const wikiManagerCopy = {
-  title: "Wiki Manager (EPIC-012)",
+  title: "Wiki Manager",
   subtitle: "Mac 로컬 전용 Haeryong Wiki Manager 운영 콘솔",
   checkingAccess: "Wiki Manager 로컬 접근 권한을 확인하는 중입니다.",
   accessCheckFailed: "로컬 접근 권한을 확인하지 못했습니다. 다시 시도해 주세요.",

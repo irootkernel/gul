@@ -142,13 +142,88 @@
   .read-list .read-form-card > button { margin-block: 0.25rem; margin-inline-end: 0.5rem; }
   .read-list .read-form-card input { min-width: 0; }
 
+  body:has(.library-viewer) {
+    background: var(--read-bg, #f6f7f9);
+    color: var(--read-ink, #111317);
+  }
+
+  .library-viewer {
+    color: var(--read-ink, #111317);
+    background: var(--read-surface, #ffffff);
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    min-height: 100vh;
+    align-content: start;
+  }
+  .library-viewer > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--read-line, #d0d7de);
+  }
+  .library-viewer > header h1 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 650;
+    color: var(--read-ink, #111317);
+  }
+  .library-viewer > header nav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--read-muted, #4b5563);
+  }
+  .library-viewer a {
+    color: var(--read-accent, #0f766e);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .library-viewer a:hover {
+    text-decoration: underline;
+  }
+  .library-viewer button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 36px;
+    padding: 0.35rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--read-line, #cbd5e1);
+    background: var(--read-surface, #ffffff);
+    color: var(--read-ink, #111317);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .library-viewer button:hover:not(:disabled) {
+    border-color: var(--read-accent, #0f766e);
+  }
+  .library-viewer [role="status"] {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--read-muted, #4b5563);
+  }
+
   .library-viewer-frame {
     display: block;
     width: 100%;
     min-height: 65vh;
-    border: 1px solid currentColor;
+    border: 1px solid var(--read-line, #cbd5e1);
+    border-radius: 8px;
   }
 
+  .read-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    font-size: 0.875rem;
+  }
   .library-console .library-panel {
     margin-block: 1rem;
     padding-block: 0.75rem;
@@ -163,6 +238,35 @@
   .library-console .library-panel label {
     display: inline-grid;
     gap: 0.25rem;
+  }
+  .library-console .library-panel label.read-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .library-console :is(input:not([type="checkbox"]), select) {
+    min-height: 36px;
+    padding: 0.35rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid var(--read-line, #cbd5e1);
+    background: var(--read-surface, #ffffff);
+    color: var(--read-ink, #111317);
+    font: inherit;
+    font-size: 0.875rem;
+  }
+  .library-console ul {
+    list-style: none;
+    padding-inline-start: 0;
+    margin: 0.5rem 0;
+    display: grid;
+    gap: 0.45rem;
+  }
+  .library-console .library-toolbar label {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.875rem;
   }
   .library-console .library-note-text {
     white-space: pre-wrap;
@@ -186,6 +290,19 @@
     align-items: center;
     gap: 0.5rem;
     margin-block-end: 0.75rem;
+  }
+  .library-nav a {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--read-line, #d0d7de);
+    color: var(--read-ink, inherit);
+    text-decoration: none;
+    font-size: 0.9rem;
+  }
+  .library-nav a:hover {
+    border-color: var(--read-accent, #0f766e);
   }
   .library-nav a[aria-current="page"],
   .library-segment button[aria-pressed="true"] {
@@ -340,6 +457,9 @@
   @media (max-width: 767px) {
     .library-catalog-table { display: none; }
     .library-catalog-cards { display: grid; }
+    .library-console .library-toolbar { gap: 0.5rem; }
+    .library-console .library-toolbar label { width: 100%; justify-content: space-between; }
+    .library-console .library-toolbar select { min-width: 0; max-width: 100%; }
     .wiki-manager__grid { grid-template-columns: minmax(0, 1fr); }
     .wiki-manager__audit-table { display: none; }
     .wiki-manager__audit-cards { display: grid; }

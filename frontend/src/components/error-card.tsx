@@ -204,6 +204,7 @@ export function ErrorCard({
   >
     <p className="gul-error-card__message">{message ?? ""}</p>
     {safe?.source === "iframe" && <p className="gul-error-card__source">뷰어 프레임/핸드셰이크 오류 (서버 API 오류가 아닙니다)</p>}
+    {safe?.reason === "library_ingress_denied" && <p className="gul-error-card__source">로컬 브라우저 직접 접속에서는 라이브러리 뷰어가 차단됩니다. Mac의 Gul 데스크톱 앱(Gul.app) 또는 Tailscale 원격 주소에서 열어 주세요.</p>}
     {hasFields && safe && <dl className="gul-error-card__meta">
       {safe.operation && <><dt>작업</dt><dd><code>{safe.operation}</code></dd></>}
       {safe.status !== undefined && <><dt>상태</dt><dd><code>{safe.status}</code></dd></>}
