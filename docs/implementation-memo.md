@@ -7395,3 +7395,27 @@ alongside pre-upgrade `sorage-epic028` (`285f951c...`), `sorage-v0.1.6`
 - §5.4–§5.5: Overhaul §3.3 render-proxy header-stripping & upstream-`Access-Control-*` hygiene audit (`/r/`, `/rd/`, `loader.js`), active K10 legacy owner bearer rejection (`401`/`404`), stopped daemons, pre-upgrade pins on upgraded homes, pre-upgrade binaries (`sorage-v0.1.6` `502` `unavailable`, `sorage-epic028` & `k10-haeryong-epic018` `409` `incompatible`), busy `429` recovery, D50 isolation, symmetric protected-tree audit, pre-teardown socket & real-PID `0/0/0` cleanup, and `physical_handset: unverified` disclosure.
 
 Bounded redacted evidence is promoted at [evidence/aquarium/E33-T1/manifest.json](../evidence/aquarium/E33-T1/manifest.json). `E33` remains `In Progress` pending Whole-Epic Validation & closeout.
+
+### E33 Epic closeout (2026-12-26)
+
+Whole-Epic Validation of `E33` (`E33-T1` `ae704801a67a18258a1ddff9e40beb65789ab6ec`,
+`tree c35d3aee1aefb11f9f53b88a14d0da39a3538146`) passed (`ee-e33` `11/11` criteria,
+0 open findings) with zero code changes, reusing exact-tree `make test` (`486.5s`,
+exit 0), `make test-deploy` (`183.5s`, exit 0), `TestCockpitE33INIT08Acceptance`
+(`7/7` `-race`, `48.2s`, incl. real Gul React UI macOS Wails WKWebView
+`TestInit08WKWebViewLiveHaeryongEPIC015` `15.2s`), and `make test-sot` PASS,
+plus post-commit clean-tree `Gul Candidate.app` verification (`source.dirty: false`,
+executable `sha256:ebf6fbcbc181b8a387310e9a7081b5c76e02ce806f3cf171a83177b8e653e619`,
+`package-manifest.json` `sha256:53eebff3af168dc93eebe48df9f535afd775bf12d35f2c8497df0ae47435c005d`,
+`verify-cli-smoke --verify-release` PASS) and promoted
+[evidence/aquarium/E33-T1/manifest.json](../evidence/aquarium/E33-T1/manifest.json)
+(`sha256:e7fb7d3f9b3c9a53f05fc98b5d686217015f0d3e63befe063ccd30d7b86155df`).
+
+Initiative CO approved `E33` closeout (`init-08-co` seq 26) along with
+dispositions `DISP-01` (`physical_handset: unverified`), `DISP-02`
+(`appkit_modal_click: unverified`), `DISP-03` (`init06_mid_stream_tcp_uds_drop`
+& `init02_s12_dolgorae_uninstalled_and_live_toggle`), and `DISP-04` (recording
+non-blocking `E33-FB-001` in [deferred-feedback.md](deferred-feedback.md)).
+`E33` is marked `Completed` under Option B local boundaries (zero push, tag,
+hosted Release, or global install); `docs/initiatives/INIT-08-web-ui-retirement.md`
+remains `Status: Active` for Initiative CO final archival.
