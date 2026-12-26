@@ -114,7 +114,7 @@ tool gate) stay outside every Initiative while `Active Initiative: None`:
 | [INIT-05 Resources and Reviews](initiatives/README.md#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021, EPIC-022 | E27 | E27-T5 |
 | [INIT-06 Handoffs and Memos](initiatives/README.md#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 |
 | [INIT-07 Cross-tool correlation](initiatives/README.md#107-init-07-cross-tool-correlation) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 |
-| [INIT-08 Web UI retirement](initiatives/INIT-08-web-ui-retirement.md) | E32 | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 |
+| [INIT-08 Web UI retirement](initiatives/README.md#108-init-08-web-ui-retirement) | E32 | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 |
 
 Gates name whole Epics only (D46): a Gul integration Epic (or gated standalone
 Task `E34-T4`) enters when the whole tool Epics it depends on are Completed in
@@ -313,7 +313,7 @@ of its EPIC-015 (TASK-015-05, D39). It runs inside EPIC-015 against the Gul
 release that E32-T3 produces and no longer pairs with a Gul Task (D45).
 Haeryong's roadmap still records the D39 pairing with a Gul Library Task of
 the first draft; Gul does not change tool repositories (D41), and Haeryong
-corrects its own plan ([INIT-08](initiatives/INIT-08-web-ui-retirement.md)).
+corrects its own plan ([INIT-08](initiatives/README.md#108-init-08-web-ui-retirement)).
 
 ## 3. Epic summary in execution order
 
@@ -355,8 +355,8 @@ the roadmap owns membership, order and status.
 | E30 | Completed | [INIT-07](initiatives/README.md#107-init-07-cross-tool-correlation) Preparation (`E30-T1`..`E30-T4`): isolated packets, 1-hop correlation graph with bounded selection-time reverse lookup over 5 delivered ref producers + Sanho commit joins + Gaori/Sorage fixtures, unified cross-link views, and live E30 qualification (D56) | [Cockpit](todo/GUL-COCKPIT.md) |
 | E31 | Completed | [INIT-07](initiatives/README.md#107-init-07-cross-tool-correlation) Integration: delivered Gaori `CTXRF` and Sorage `EPIC-028` (conditional `SVC-007` re-pin) across all participating areas; assembled cockpit and INIT-07 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E35 | Completed | Standalone test suite & production testability optimization (outside Initiatives, D45): failure-only diagnostic artifact retention (`0/0/0` on pass), narrow zero/nil-default production seams (`host.Config.BoundaryClock` separate from `SessionClock` fixing `E26-FB-010` & replacing real `600ms` mutation sleeps, SQLite `version == 0` backup skip, `cmd/gul`·`dolgoraev2`·`anchors`·`contracts`·`files`·`auth` seams), cycle-free `internal/testutil` + `internal/testutil/hostseed` `sync.OnceValues` snapshots, prose/recipe/source-regex test removal with 1:1 behavioral/AST conversion, exclusive 33-package 4-tier Go partition with zero external network/system access in `unit` & `int` + in-process Bun DOM suite, `e2e` (`system`/`ui`) split retiring synthetic TSX scripts, and per-Task co-wired zero-duplication two-cadence `Makefile` (`make test` for routine Tasks vs. self-contained disjoint `make test-deploy` [`unit -> int -> e2e`] for Epic/Initiative closeout & Version Release) + `.gaori/tester.yaml` alignment (zero quantitative time gates) | [Test Optimization](todo/GUL-TEST-OPTIMIZATION.md) |
-| E32 | Completed | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Preparation: Gul-native `EPIC-012` Wiki Manager UI (D53), parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
-| E33 | Completed | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Integration: INIT-08 acceptance of Gul-only use after the Sorage and Haeryong web UIs retire | [Cockpit](todo/GUL-COCKPIT.md) |
+| E32 | Completed | [INIT-08](initiatives/README.md#108-init-08-web-ui-retirement) Preparation: Gul-native `EPIC-012` Wiki Manager UI (D53), parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
+| E33 | Completed | [INIT-08](initiatives/README.md#108-init-08-web-ui-retirement) Integration: INIT-08 acceptance of Gul-only use after the Sorage and Haeryong web UIs retire | [Cockpit](todo/GUL-COCKPIT.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |
 
@@ -1073,8 +1073,8 @@ rather than online/offline (`make test` = `test-prepare -> test-unit -> test-int
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.9 (consumable
 screen-package refresh and `R2-05`/`R3-05` handover clauses superseded by D53
-and [INIT-08](initiatives/INIT-08-web-ui-retirement.md)). Initiative:
-[INIT-08 Web UI retirement](initiatives/INIT-08-web-ui-retirement.md),
+and [INIT-08](initiatives/README.md#108-init-08-web-ui-retirement)). Initiative:
+[INIT-08 Web UI retirement](initiatives/README.md#108-init-08-web-ui-retirement),
 preparation Epic. Entry: E35 Completed (following INIT-07 E31) and gate K8 (Haeryong EPIC-012
 backend API/CLI/schema/manifest complete, D53). Completion: Gul's native
 `EPIC-012` Wiki Manager UI, Gul's parity preflights for Sorage and Haeryong,
@@ -1091,8 +1091,8 @@ Haeryong EPIC-015 and Sorage EPIC-027 run against.
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.9 (delivery/rendering
 and screen-handover clauses superseded by D53–D55 and
-[INIT-08](initiatives/INIT-08-web-ui-retirement.md)). Initiative:
-[INIT-08](initiatives/INIT-08-web-ui-retirement.md), integration and
+[INIT-08](initiatives/README.md#108-init-08-web-ui-retirement)). Initiative:
+[INIT-08](initiatives/README.md#108-init-08-web-ui-retirement), integration and
 verification Epic. Entry: E32 Completed and gate K9 (Haeryong EPIC-015 and
 Sorage EPIC-027 complete). Completion: Sorage and Haeryong are used only
 through Gul, local and remote, and E33-T1 passes. Gul gains no new tool

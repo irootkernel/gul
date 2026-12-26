@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Role | Index, model, rules and registry of the cockpit Initiatives (D40) |
-| Status | Registered on 2026-11-29 under D40–D46; amended on 2026-12-18 under D53–D55 to register standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10) between INIT-06 and INIT-07 outside Initiatives and amend INIT-08 for Gul Single-UI Ownership; amended on 2026-12-22 under D45 to register standalone Gul Epic `E35` (`E35-T1`..`E35-T5`, [Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md)) outside Initiatives between Completed INIT-07 and Planned INIT-08. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Completed on 2026-12-04 after E21-T5 acceptance on K2 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 Completed on 2026-12-08 after E23-T4 acceptance on K3 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 Completed on 2026-12-08 after E25-T2 acceptance on K4 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 Completed on 2026-12-16 after E27-T5 acceptance on K5 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 Completed on 2026-12-17 after E29-T3 acceptance on K6 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)); standalone Gul Epic `E34` Completed on 2026-12-21 after E34-T5 acceptance on Gate K10 ([E34-T5 evidence](../../evidence/aquarium/E34-T5/manifest.json)), Whole-Epic Validation (`c4a3de20`), unified `make test` (`5e61321`), and Master Tailscale acceptance; INIT-07 Completed on 2026-12-22 after E31-T2 acceptance on Gate K7 (`e0de99b` / `e6ca5bc`, [E31-T2 evidence](../../evidence/aquarium/E31-T2/manifest.json)), live 8-producer interactive manual E2E QA, post-acceptance UI polish (`5013cb2`), and Master sign-off; standalone Gul Epic `E35` Completed on 2026-12-23 (`6acad8a..be603b4`, Master accepted) ahead of INIT-08 |
+| Status | Registered on 2026-11-29 under D40–D46; amended on 2026-12-18 under D53–D55 to register standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10) between INIT-06 and INIT-07 outside Initiatives and amend INIT-08 for Gul Single-UI Ownership; amended on 2026-12-22 under D45 to register standalone Gul Epic `E35` (`E35-T1`..`E35-T5`, [Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md)) outside Initiatives between Completed INIT-07 and Planned INIT-08. All eight cockpit Initiatives (`INIT-01`..`INIT-08`) and both standalone Gul Epics (`E34`, `E35`) are Completed: INIT-01 on 2026-12-02 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 on 2026-12-04 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 on 2026-12-08 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 on 2026-12-08 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 on 2026-12-16 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 on 2026-12-17 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)); standalone Gul Epic `E34` on 2026-12-21 ([E34-T5 evidence](../../evidence/aquarium/E34-T5/manifest.json), `c4a3de20` / `5e61321`); INIT-07 on 2026-12-22 (`e0de99b` / `e6ca5bc` / `5013cb2`, [E31-T2 evidence](../../evidence/aquarium/E31-T2/manifest.json)); standalone Gul Epic `E35` on 2026-12-23 (`6acad8a..be603b4`); and INIT-08 on 2026-12-26 after E33-T1 acceptance on Gate K9 (`ae704801` / `001d2ba7`, [E33-T1 evidence](../../evidence/aquarium/E33-T1/manifest.json), local Option B boundaries) |
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.7.0, I6 v2, D53–D56); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md); [Overhaul](../todo/GUL-OVERHAUL.md) (standalone `E34`); [Test Optimization](../todo/GUL-TEST-OPTIMIZATION.md) (standalone `E35`) |
-| Active Initiative | `INIT-08` (Activated on 2026-12-25 under Master authorization; Option B local release packaging for `E32-T3`, Mac-local-only `EPIC-012` Wiki Manager in `E32-T1` with remote exposure deferred to `deferred-feedback`; Gate K8 & Gate K9 satisfied; `E32` Completed, `E33-T1` Completed with Sorage `EPIC-027` 71-op contract re-pin & [E33-T1 evidence](../../evidence/aquarium/E33-T1/manifest.json), `E33` In Progress pending Whole-Epic Validation & closeout; coordinated over Sorage Channel `init-08-co`, `40214ef3-25f7-4a9e-8f12-2566739fed11`) |
+| Active Initiative | None (all 8 cockpit Initiatives `INIT-01`..`INIT-08` Completed; `INIT-08` archived in §10.8 on 2026-12-26 under Option B local boundaries) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -111,7 +111,7 @@ they keep their own Epics, Tasks and gates (D41).
 | 5 | [INIT-05 Resources and Reviews](#105-init-05-resources-and-reviews) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Completed |
 | 6 | [INIT-06 Handoffs and Memos](#106-init-06-handoffs-and-memos) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Completed |
 | 7 | [INIT-07 Cross-tool correlation](#107-init-07-cross-tool-correlation) | E30 | Podway XREFS (Completed `v0.2.20`); Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 | Completed |
-| 8 | [INIT-08 Web UI retirement](INIT-08-web-ui-retirement.md) | E32 (ends with the Gul release) | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 | Active |
+| 8 | [INIT-08 Web UI retirement](#108-init-08-web-ui-retirement) | E32 (ends with the Gul release) | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 | Completed |
 
 A semicolon separates tool Epics that may overlap if Master chooses; an
 arrow is a whole-Epic dependency. Initiative status values are `Planned`,
@@ -501,3 +501,73 @@ commit `5013cb2` for `INIT-07`, e.g.
   polish (`5013cb2`, 552/552 Bun tests + `make frontend-check` + Go `web`/
   `archtest` PASS). Promoted manifest:
   [E31-T2 evidence manifest](../../evidence/aquarium/E31-T2/manifest.json).
+
+### 10.8 INIT-08: Web UI retirement
+
+- **Members & registration:** [Non-member predecessor: Haeryong `EPIC-012`
+  Completed (`0b7a39f`, remediation `090b78e686329cbbeddf3a43e8ac0a5f5dc546ec`;
+  Gate K8 isolated clean-archive binary
+  `init08-bins/haeryong-epic012/haeryong` `0.1.1-epic012`, SQLite rev `35`,
+  SHA-256
+  `58cac8de865d04c8fbdd7d115b81adf2d0b80e5384e86c7872aa37a8e9e17c05`,
+  `schema.json` `sha256:7ed7e3a1...`, `operation-manifest.json`
+  `sha256:5d165efd...` [`223` ops = `+20` `EPIC-012` ops all `remote: false`],
+  `response-sensitivity.json` `sha256:0925edb7...`)] → Gul `E32` (`E32-T1`
+  `efee198e`, `E32-T2` `6ec333cc` [E32-T2 preflight
+  manifest](../../evidence/aquarium/E32-T2/manifest.json), `E32-T3` Option B
+  local `v0.1.1` release `4294d861`, Closeout `6126ea19`, post-E32 real
+  Haeryong `/rd/` `DraftChannel` handshake fix `5624be70`, pinned
+  `init08-bins/gul-e32-release/Gul.app` exe SHA-256 `c32a0c7a...`,
+  `package-manifest.json` SHA-256 `45458495...`, `source.dirty: false`) →
+  Sorage `EPIC-027` (`TASK-184` `4e83398a` .. `TASK-188` `62c7f270`, Closeout
+  `b5da769ab465322d44456c3324269f368de57907`, Sorage Handoff
+  `4c6e6b41-661e-4110-bcf5-a6a108458bab` `completed`; isolated signed binary
+  `init08-bins/sorage-epic027/sorage` `62c7f270` SHA-256 `5fed19c5...`,
+  `codesign --verify --strict` OK, `sorage web`/static/`POST /api/v1/session`/upload
+  routes removed, `315/315` test files / `3,363/3,363` tests PASS, updated
+  `openapi-v1.json` `sha256:1ff2e45e...` & `/aquarium/v1/operations`
+  `sha256:5644910b...` [`71` ops, `39` `remote: true`, `76` `errors[]`]);
+  Haeryong `EPIC-015` (`TASK-015-05` `777ff850` on `5624be70`, `TASK-015-01`
+  `894529a1`, `TASK-015-02` `30c3f669`, `TASK-015-03` `2ccda545`,
+  `TASK-015-04` `07772043`, Closeout
+  `c70eec6d1e716e7ada4a202eb64f091534a5dc3b`, Sorage Handoff
+  `45b59a17-7bb3-4593-bbde-10813d1d7f03` `completed`; isolated clean-archive
+  headless binary `init08-bins/haeryong-epic015/haeryong` `0.2.0-epic015` /
+  `07772043`, SQLite rev `36`, `ZERO_WAILS_DESKTOP_DEPS`, SHA-256
+  `d3fa9887...`, trusted UI/Browser Connect pairing/Companion `desktop/`/web
+  screens retired under D53 with `haeryong-loader-v3` `d310fd58...` retained
+  and Option A frozen contracts byte-identical to K8, full Node-free
+  `make test` `17m56s` + `make test-deploy` `52m29s` `0 DATA RACE` PASS) →
+  Gul `E33` (Gate K9 pin `259a78ea`, `E33-T1` `ae704801`, Closeout `001d2ba7`).
+  Coordinated over Sorage Channel `init-08-co`
+  (`40214ef3-25f7-4a9e-8f12-2566739fed11`, closed with `27/27` acked,
+  `unhandledCount: 0`).
+- **Settled decisions & Option B boundaries (`2026-12-25` / `2026-12-26`):**
+  Master authorized Option B local settlement across all three repositories
+  (local commits and isolated packaged artifacts only; `git push`, Git tags,
+  hosted GitHub Releases, and global `/Applications/Gul.app` or tool binary
+  installations deferred to separate post-`INIT-08` Master authorization);
+  `EPIC-012` Wiki Manager implemented Mac-local only (`remote: false` on all
+  20 ops, remote calls fail closed `403`, future Tailscale remote access
+  tracked as `E32-FB-001` in [deferred feedback](../deferred-feedback.md));
+  Master's 2026-12-26 Owner Disposition retained 6 D16/CLI/MCP-only Haeryong
+  sub-items (plus 3 closeout-confirmed CLI/API-only surfaces) outside Gul and
+  accepted Haeryong `EPIC-012` exit gate `d480e563` for live LLM runs;
+  `E33` closeout recorded `E33-FB-001` (pre-existing Branch B desktop Library
+  viewer header contrast) and accepted `DISP-01` (`physical_handset:
+  unverified`), `DISP-02` (`appkit_modal_click: unverified`), and `DISP-03`.
+- **Acceptance & promoted evidence (`2026-12-26`):** `E33-T1`
+  (`ae704801a67a18258a1ddff9e40beb65789ab6ec`, `tree c35d3aee...`) re-pinned
+  Gul's Sorage contract to `EPIC-027` (`71` ops), fixed a real macOS 27.0
+  WebKit `Referrer-Policy: no-referrer` same-origin `Origin` stripping bug in
+  `frontend/src/platform/library-transport.ts`, and passed the isolated
+  cross-component `INIT-08` acceptance campaign
+  (`TestCockpitE33INIT08Acceptance` `7/7` `-race` `48.2s`, incl. real Gul React
+  UI macOS Wails WKWebView `TestInit08WKWebViewLiveHaeryongEPIC015` `15.2s`
+  against upgraded headless `haeryong-epic015` without Companion), full
+  `make test` (`486.5s`, exit 0), full `make test-deploy` (`183.5s`, exit 0),
+  clean-tree post-commit `Gul Candidate.app` (`source.dirty: false`, exe
+  SHA-256 `ebf6fbcb...`, `verify-cli-smoke --verify-release` PASS), and
+  Whole-Epic Validation (`ee-e33` `11/11`, 0 open findings). Promoted manifest:
+  [E33-T1 evidence manifest](../../evidence/aquarium/E33-T1/manifest.json)
+  (`sha256:e7fb7d3f9b3c9a53f05fc98b5d686217015f0d3e63befe063ccd30d7b86155df`).
