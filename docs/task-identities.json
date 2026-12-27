@@ -176,6 +176,7 @@
     { "id": "E35-T2", "roadmapPresence": "required" },
     { "id": "E35-T3", "roadmapPresence": "required" },
     { "id": "E35-T4", "roadmapPresence": "required" },
-    { "id": "E35-T5", "roadmapPresence": "required" }
+    { "id": "E35-T5", "roadmapPresence": "required" },
+    { "id": "E36-T1", "roadmapPresence": "required" }
   ]
 }

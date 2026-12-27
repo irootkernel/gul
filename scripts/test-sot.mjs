@@ -278,7 +278,7 @@ for (const epic of ['E18', 'E19', 'E26', 'E33']) {
 // mapping must not claim it, and it still needs a dossier link while pending.
 function laterEpicFixture(root, dossier) {
   writeChanged(root, 'docs/roadmap.md', text => text
-    .replace(/^\| Next \| None[^\n]*$/m, '| Next | E99-T1 |')
+    .replace(/^\| Next \|[^\n]+$/m, '| Next | E99-T1 |')
     .replace(/^(\| E33 \|[^\n]+\n)/m, `$1| E99 | Planned | Synthetic later Epic | ${dossier} |\n`)
     .replace(/^(\| E33-T1 \|[^\n]+\n)/m, '$1| E99-T1 | Post-release | Planned | E33-T1 | Synthetic later Task |\n'));
   const target = path.join(root, 'docs', 'task-identities.json');

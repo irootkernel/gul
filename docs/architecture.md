@@ -2226,7 +2226,11 @@ E29-T1 switches Gul's Sorage adapter (`internal/cockpit/contracts/sorage/`,
 to the delivered Gate K6 (`Sorage EPIC-026`) Unix domain socket service profile
 with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery,
 re-pinned in Gate K7 (`E31-T1`, `Sorage EPIC-028`) and Gate K9 (`E33-T1`,
-`Sorage EPIC-027` Web UI retirement).
+`Sorage EPIC-027` Web UI retirement; Planned standalone `E36` / `E36-T1`,
+[Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md), targets re-pinning
+`SVC-007` to official `sorage v0.2.0` `070db9e4` — `openapi-v1.json`
+`sha256:ffa79fec...` and 71-op / 74-error `aquarium-operations.json`
+`sha256:38292a68...` — ahead of official Gul `v0.1.1`).
 
 - **Discovery, liveness, and binding (`D33`).** Sorage is registered by its
   explicit `<SORAGE_HOME>` root (`LocatorRoot`) and pinned OpenAPI 3.1

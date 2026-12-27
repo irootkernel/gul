@@ -636,7 +636,11 @@ Gul's own, and commits only the plan the user saw.
 
 ## 6. I4 — CLI observation profile
 
-For snapshot readers without a service.
+For snapshot readers without a service. Cross-reference: future cross-tool CLI
+observation and `--contract` discovery standardization is tracked in `TIDE`
+(`irootkernel/tide`, `candidates/first-impact/tide-agent-cli-protocol-concept.md`);
+this v1 interface set retains exact I4 manifest pinning below until Gul's
+post-`v0.1.1` `TIDE-1` migration.
 
 ### 6.1 Invocation
 

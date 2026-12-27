@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-26 Completed `E33` (`INIT-08` Web UI retirement acceptance: `E33-T1` `ae70480`, promoted `evidence/aquarium/E33-T1/manifest.json` `sha256:e7fb7d3f...`, `make test` `486.5s` + `make test-deploy` `183.5s` PASS on committed tree `c35d3aee...`, clean-tree `Gul Candidate.app` `source.dirty: false` `ebf6fbcb...`, Whole-Epic Validation PASS, Initiative CO closeout approved with `DISP-01..04` & `E33-FB-001`; Option B local closeout only, `INIT-08` remains `Active` pending Initiative CO archival). Earlier 2026-12-26 Completed `E33-T1` (`INIT-08` Web UI retirement acceptance against Gate K9 `sorage-epic027` `5fed19c5...` & headless `haeryong-epic015` `d3fa9887...`; Sorage `EPIC-027` 71-op contract re-pin `openapi-v1.json` `1ff2e45e...` & `aquarium-operations.json` `5644910b...`; isolated Scenarios 1–5 + §5.4–§5.5 + packaged `-tags release` `Gul Candidate.app` + live WKWebView Branch B & `NativeImport`/`NativeSave` without Companion; promoted `evidence/aquarium/E33-T1/manifest.json`). Earlier 2026-12-23 Completed standalone Gul Epic `E35` (`E35-T1`..`E35-T5`: `6acad8a`, `1e9113d`, `698c3ee`, `ea0e61a`, `1dfb6ac`; Whole-Epic Validation remediation `be603b4`; `make test` `549s` & `make test-deploy` `226s` informational; Opus 5.6 `herdr-review` + `EE.E35.continuous` `pass`; Master accepted). 2026-12-22 Registered standalone Gul Epic `E35` (`E35-T1`..`E35-T5`, [Test Optimization](todo/GUL-TEST-OPTIMIZATION.md)) outside Initiatives under D45 ahead of `INIT-08` (`E32`) following `INIT-07` (`E30`/`E31`) completion (`e0de99b`/`e6ca5bc`/`5013cb2`, promoted `evidence/aquarium/E31-T2/`, archived in `docs/initiatives/README.md` §10.7): failure-only diagnostic artifact retention (`0/0/0` on pass), narrow zero/nil-default production testability seams (`host.Config.BoundaryClock` separate from `SessionClock` fixing `E26-FB-010` & replacing real `600ms` mutation-budget sleeps, SQLite `version == 0` migration backup skip, `cmd/gul`/`dolgoraev2`/`anchors`/`contracts`/`files`/`auth` seams), cycle-free `internal/testutil` + `internal/testutil/hostseed` `sync.OnceValues` seeded v24/TLS/fixture snapshots, prose/recipe/source-regex test removal with 1:1 behavioral/AST conversion, exclusive 33-package 4-tier Go partition with zero external network/system access in `unit` & `int` + in-process Bun DOM suite, `e2e` (`system`/`ui`) split retiring synthetic TSX scripts, and incremental per-Task co-wired zero-duplication two-cadence `Makefile` (`make test` for routine development & Tasks vs. self-contained disjoint `make test-deploy` [`unit -> int -> e2e`] for Epic/Initiative closeout & Version Release, keeping manual `GUL_E*_*`/`GUL_LIVE_*`/`GUL_INIT0*_*` external-binary opt-ins untouched) + `.gaori/tester.yaml` alignment (zero quantitative time gates). Earlier 2026-12-21: Revised `INIT-07` (`E30`/`E31`, Gate K7) pre-execution under D56 (Interface Set Rev 1.7.0: split `E30` into `E30-T1`..`E30-T4`; accepted delivered `Podway v0.2.20` `XREFS` `session.context` into `E30` live intake alongside isolated packets for Dolgorae `2e5235a3`, Mulgae `EPIC-022`, Haeryong K10, Haepari `v0.1.2`, and Sanho `d3dca298` `application_commit` joins; defined 9-area 1-hop correlation rules, bounded selection-time reverse by-ref lookups, and §6.8 `context show` cadence; closed §12 item 16 `R5-11`; pre-decided Gaori `R4-21`/`R1-27` outcomes for `ADR-0026` and locked Sorage `R1-28`/`R3-09`/list-DTO/conditional-`SVC-007` Phase 2 Handoff rules; archived and retired completed `INIT-01`..`INIT-06` standalone plan files into `docs/initiatives/README.md` §10); Completed `E34` (Master accepted Whole-Epic Validation through `c4a3de20` [`P1-01`..`P1-04` resolved, Codex r4 `APPROVE`, Cold `Epic Evaluator` `PASS`], unified headless `make test` `5e61321`, and live Tailscale verification). 2026-12-20 Completed `E34-T5` (`evidence/aquarium/E34-T5/`). 2026-12-18 Completed `E34-T4` (Gate K10 Branch B) and registered D53–D55 / `E34`. Earlier: 2026-12-02 D50/E20-T0 (`6c33308`); 2026-11-29 E18..E33 under D31..D46 |
+| Revision | 2026-12-28 Registered standalone Gul Epic `E36` (`E36-T1`, [Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md)) outside Initiatives under D45 after `INIT-08` (`E33`) completion (promoting First Impact `UDT-002` against official `sorage v0.2.0` `070db9e4`: re-pin `SVC-007` `openapi-v1.json` `sha256:ffa79fec...` & 71-op / 74-error `aquarium-operations.json` `sha256:38292a68...` retiring `ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE`, plus 1-line `TIDE` cross-reference in `docs/aquarium-interfaces/README.md` §6 ahead of official `Gul v0.1.1`). Earlier 2026-12-26 Completed `E33` (`INIT-08` Web UI retirement acceptance: `E33-T1` `ae70480`, promoted `evidence/aquarium/E33-T1/manifest.json` `sha256:e7fb7d3f...`, `make test` `486.5s` + `make test-deploy` `183.5s` PASS on committed tree `c35d3aee...`, clean-tree `Gul Candidate.app` `source.dirty: false` `ebf6fbcb...`, Whole-Epic Validation PASS, Initiative CO closeout approved with `DISP-01..04` & `E33-FB-001`; Option B local closeout only, `INIT-08` archived in `docs/initiatives/README.md` §10.8). Earlier 2026-12-26 Completed `E33-T1` (`INIT-08` Web UI retirement acceptance against Gate K9 `sorage-epic027` `5fed19c5...` & headless `haeryong-epic015` `d3fa9887...`; Sorage `EPIC-027` 71-op contract re-pin `openapi-v1.json` `1ff2e45e...` & `aquarium-operations.json` `5644910b...`; isolated Scenarios 1–5 + §5.4–§5.5 + packaged `-tags release` `Gul Candidate.app` + live WKWebView Branch B & `NativeImport`/`NativeSave` without Companion; promoted `evidence/aquarium/E33-T1/manifest.json`). Earlier 2026-12-23 Completed standalone Gul Epic `E35` (`E35-T1`..`E35-T5`: `6acad8a`, `1e9113d`, `698c3ee`, `ea0e61a`, `1dfb6ac`; Whole-Epic Validation remediation `be603b4`; `make test` `549s` & `make test-deploy` `226s` informational; Opus 5.6 `herdr-review` + `EE.E35.continuous` `pass`; Master accepted). 2026-12-22 Registered standalone Gul Epic `E35` (`E35-T1`..`E35-T5`, [Test Optimization](todo/GUL-TEST-OPTIMIZATION.md)) outside Initiatives under D45 ahead of `INIT-08` (`E32`) following `INIT-07` (`E30`/`E31`) completion (`e0de99b`/`e6ca5bc`/`5013cb2`, promoted `evidence/aquarium/E31-T2/`, archived in `docs/initiatives/README.md` §10.7): failure-only diagnostic artifact retention (`0/0/0` on pass), narrow zero/nil-default production testability seams (`host.Config.BoundaryClock` separate from `SessionClock` fixing `E26-FB-010` & replacing real `600ms` mutation-budget sleeps, SQLite `version == 0` migration backup skip, `cmd/gul`/`dolgoraev2`/`anchors`/`contracts`/`files`/`auth` seams), cycle-free `internal/testutil` + `internal/testutil/hostseed` `sync.OnceValues` seeded v24/TLS/fixture snapshots, prose/recipe/source-regex test removal with 1:1 behavioral/AST conversion, exclusive 33-package 4-tier Go partition with zero external network/system access in `unit` & `int` + in-process Bun DOM suite, `e2e` (`system`/`ui`) split retiring synthetic TSX scripts, and incremental per-Task co-wired zero-duplication two-cadence `Makefile` (`make test` for routine development & Tasks vs. self-contained disjoint `make test-deploy` [`unit -> int -> e2e`] for Epic/Initiative closeout & Version Release, keeping manual `GUL_E*_*`/`GUL_LIVE_*`/`GUL_INIT0*_*` external-binary opt-ins untouched) + `.gaori/tester.yaml` alignment (zero quantitative time gates). Earlier 2026-12-21: Revised `INIT-07` (`E30`/`E31`, Gate K7) pre-execution under D56 (Interface Set Rev 1.7.0: split `E30` into `E30-T1`..`E30-T4`; accepted delivered `Podway v0.2.20` `XREFS` `session.context` into `E30` live intake alongside isolated packets for Dolgorae `2e5235a3`, Mulgae `EPIC-022`, Haeryong K10, Haepari `v0.1.2`, and Sanho `d3dca298` `application_commit` joins; defined 9-area 1-hop correlation rules, bounded selection-time reverse by-ref lookups, and §6.8 `context show` cadence; closed §12 item 16 `R5-11`; pre-decided Gaori `R4-21`/`R1-27` outcomes for `ADR-0026` and locked Sorage `R1-28`/`R3-09`/list-DTO/conditional-`SVC-007` Phase 2 Handoff rules; archived and retired completed `INIT-01`..`INIT-06` standalone plan files into `docs/initiatives/README.md` §10); Completed `E34` (Master accepted Whole-Epic Validation through `c4a3de20` [`P1-01`..`P1-04` resolved, Codex r4 `APPROVE`, Cold `Epic Evaluator` `PASS`], unified headless `make test` `5e61321`, and live Tailscale verification). 2026-12-20 Completed `E34-T5` (`evidence/aquarium/E34-T5/`). 2026-12-18 Completed `E34-T4` (Gate K10 Branch B) and registered D53–D55 / `E34`. Earlier: 2026-12-02 D50/E20-T0 (`6c33308`); 2026-11-29 E18..E33 under D31..D46 |
 | Active Task | None |
-| Next | None |
+| Next | E36-T1 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -78,7 +78,7 @@ and assembled actual-provider acceptance; earlier Tasks must not defer correctne
 
 Execute one complete Epic at a time in Section 3 order. The required sequence is:
 
-`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E17 -> E16 -> E18 -> E19 -> E20 -> E21 -> E22 -> E23 -> E24 -> E25 -> E26 -> E27 -> E28 -> E29 -> E34 -> E30 -> E31 -> E35 -> E32 -> E33`
+`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E17 -> E16 -> E18 -> E19 -> E20 -> E21 -> E22 -> E23 -> E24 -> E25 -> E26 -> E27 -> E28 -> E29 -> E34 -> E30 -> E31 -> E35 -> E32 -> E33 -> E36`
 
 Epic numbers are permanent identities, not priority numbers. Section 4 groups
 all first-release member Tasks by Epic in that same order. Within an Epic, use
@@ -100,10 +100,13 @@ and a closing Gul integration and verification Epic whose last Task is the
 Initiative acceptance (D42). One Initiative is active at a time, and Initiatives
 run in order (D44). Standalone Gul Epics `E34` (`E34-T1`..`E34-T5`,
 [Overhaul](todo/GUL-OVERHAUL.md), D45/D53, executed between `INIT-06` [`E29`]
-and `INIT-07` [`E30`]) and `E35` (`E35-T1`..`E35-T5`,
-[Test Optimization](todo/GUL-TEST-OPTIMIZATION.md), D45, executing between
-Completed `INIT-07` [`E31`] and Planned `INIT-08` [`E32`] with zero external
-tool gate) stay outside every Initiative while `Active Initiative: None`:
+and `INIT-07` [`E30`]), `E35` (`E35-T1`..`E35-T5`,
+[Test Optimization](todo/GUL-TEST-OPTIMIZATION.md), D45, executed between
+Completed `INIT-07` [`E31`] and `INIT-08` [`E32`] with zero external
+tool gate), and `E36` (`E36-T1`,
+[Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md), D45, executing after
+Completed `INIT-08` [`E33`] against released `sorage v0.2.0`)
+stay outside every Initiative while `Active Initiative: None`:
 
 | Initiative | Gul preparation Epic | Tool Epics between them | Gul integration and verification Epic | Acceptance Task |
 | --- | --- | --- | --- | --- |
@@ -269,7 +272,7 @@ Phases:
 - Post-release: E2, E15, E17 and E16 retain this label relative to released v0.1.3.
   The rebuild uses unpublished v0.1.4/Gul candidates through Gates A..D;
   the label neither requires v0.1.4 publication first nor grants live approval.
-  The cockpit and standalone Epics E18..E35 also use this label; they follow released Gul v0.1.0.
+  The cockpit and standalone Epics E18..E36 also use this label; they follow released Gul v0.1.0.
 - Deferred: write continuation and separate Gorae integration. Read-only Podway
   observation belongs to E22.
 
@@ -357,6 +360,7 @@ the roadmap owns membership, order and status.
 | E35 | Completed | Standalone test suite & production testability optimization (outside Initiatives, D45): failure-only diagnostic artifact retention (`0/0/0` on pass), narrow zero/nil-default production seams (`host.Config.BoundaryClock` separate from `SessionClock` fixing `E26-FB-010` & replacing real `600ms` mutation sleeps, SQLite `version == 0` backup skip, `cmd/gul`·`dolgoraev2`·`anchors`·`contracts`·`files`·`auth` seams), cycle-free `internal/testutil` + `internal/testutil/hostseed` `sync.OnceValues` snapshots, prose/recipe/source-regex test removal with 1:1 behavioral/AST conversion, exclusive 33-package 4-tier Go partition with zero external network/system access in `unit` & `int` + in-process Bun DOM suite, `e2e` (`system`/`ui`) split retiring synthetic TSX scripts, and per-Task co-wired zero-duplication two-cadence `Makefile` (`make test` for routine Tasks vs. self-contained disjoint `make test-deploy` [`unit -> int -> e2e`] for Epic/Initiative closeout & Version Release) + `.gaori/tester.yaml` alignment (zero quantitative time gates) | [Test Optimization](todo/GUL-TEST-OPTIMIZATION.md) |
 | E32 | Completed | [INIT-08](initiatives/README.md#108-init-08-web-ui-retirement) Preparation: Gul-native `EPIC-012` Wiki Manager UI (D53), parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
 | E33 | Completed | [INIT-08](initiatives/README.md#108-init-08-web-ui-retirement) Integration: INIT-08 acceptance of Gul-only use after the Sorage and Haeryong web UIs retire | [Cockpit](todo/GUL-COCKPIT.md) |
+| E36 | Planned | Standalone Sorage `v0.2.0` contract re-pin and `TIDE` cross-reference (outside Initiatives, D45): re-pin embedded Sorage OpenAPI 3.1 (`sha256:ffa79fec...`) and 71-op / 74-error manifest (`sha256:38292a68...`) to official `sorage v0.2.0` (`070db9e4`), retiring `ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE`, and cross-reference `TIDE` in [Aquarium interface set v1](aquarium-interfaces/README.md) ahead of official Gul `v0.1.1` release | [Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |
 
@@ -719,13 +723,14 @@ negative aggregate. This sequencing exception supplied no completion by itself.
 | E16-T15 | Post-release | Completed | E16-T14 | Inherit E9-T2 on v2: credential/path/secret/diagnostic/multi-client checks; safe activity, protected answers, Push/storage/carrier canaries and exact candidate admission (M7.5 security) |
 | E16-T16 | Post-release | Completed | E16-T15 | Final amended S1..S10 and macOS Wails/headless qualification, injected-time regression, 30-minute actual-runtime three-client fault campaign, final-pair v12/v13 restore, bounded real-account work and Close, and [Phase 4 member evidence](../evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/manifest.json) (M7.5). The approved amendment defines the exercised scope. |
 
-### Cockpit and standalone Epics E18..E35
+### Cockpit and standalone Epics E18..E36
 
 Each cockpit Initiative (covering E18..E33) is one package of whole Epics (D46).
 Standalone Gul Epic `E34` ran outside Initiatives under D45 and D53 between
-Completed `INIT-06` (`E29`) and `INIT-07` (`E30`), and standalone Gul Epic `E35`
-runs outside Initiatives under D45 between Completed `INIT-07` (`E31`) and
-Planned `INIT-08` (`E32`) while `Active Initiative: None`. Each Initiative may start
+Completed `INIT-06` (`E29`) and `INIT-07` (`E30`), standalone Gul Epic `E35`
+ran outside Initiatives under D45 between Completed `INIT-07` (`E31`) and
+`INIT-08` (`E32`), and standalone Gul Epic `E36` runs outside Initiatives under
+D45 after Completed `INIT-08` (`E33`) while `Active Initiative: None`. Each Initiative may start
 with a Gul preparation Epic, runs the tool Epics it names, and always ends
 with a Gul integration and verification Epic whose last Task is the
 Initiative acceptance (D42). Every cockpit Initiative here has a preparation
@@ -1101,6 +1106,24 @@ authority.
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E33-T1 | Post-release | Completed | E32-T3; K9: Retired web UIs | INIT-08 acceptance (D42): a Gul-only walkthrough of Sorage journeys, non-superseded INIT-02 Library journeys, [Overhaul](todo/GUL-OVERHAUL.md) §3 single-gateway opaque-sandbox & Local/Remote Draft Reader journeys (superseding INIT-02 S2–S4 and separate-origin checks under D54/D55), and `EPIC-012` Wiki Manager journeys (all 20 ops `remote: false`, Mac-local only per Master 2026-12-25 & `E32-FB-001`) on Sorage `EPIC-027` (`sorage-epic027`) and headless Haeryong `EPIC-015` without its web UI or Companion, including upgrades from `sorage-epic028` / Gate K10 (`EPIC-018`) in isolated homes and profiles; the removed web routes stay absent and no journey needs them; evidence retained in Gul ([evidence/aquarium/E33-T1/manifest.json](../evidence/aquarium/E33-T1/manifest.json), with `physical_handset: unverified` and `appkit_modal_click: unverified` explicitly disclosed pending Master closeout disposition) |
+
+### E36: Re-pin Sorage v0.2.0 contract and cross-reference TIDE (standalone, D45)
+
+Detailed SOT: [Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md). Initiative:
+None (standalone Gul Epic outside Initiatives under D45 while `Active Initiative:
+None`, executing First Impact Stage 1 `M-04` Step 3 / promoted `UDT-002` ahead of
+official Gul `v0.1.1`). Entry: `E33` Completed and official `sorage v0.2.0`
+(`070db9e40acc5546cb3871f2e20d577dd578fee1`) released. Completion: embedded
+Sorage `SVC-007` OpenAPI 3.1 (`sha256:ffa79fec...`) and 71-operation / 74-error
+manifest (`sha256:38292a68...`, retiring `ARTIFACT_TOO_LARGE` and
+`CHN_TOO_LARGE`), frontend `tool-registry.tsx` + generated web bundle, historical
+`E33` `EPIC-027` fail-closed constants, Current-State docs, and hermetic +
+opt-in live `sorage v0.2.0` UDS verification all pass cleanly (`make test`,
+`make test-deploy`, `check-sot.sh`).
+
+| Task | Phase | Status | Predecessors | Owned result and verification |
+| --- | --- | --- | --- | --- |
+| E36-T1 | Post-release | Planned | E33-T1 | Re-pin Gul `SVC-007` embedded Sorage OpenAPI 3.1 (`internal/cockpit/contracts/sorage/openapi-v1.json`, `242,018`B, `sha256:ffa79fec279c332984ed80ca3f408ecabccfe9f0bee5067725ec970b1c4a5a6a`) and operation manifest (`internal/cockpit/contracts/sorage/aquarium-operations.json`, `32,462`B, `sha256:38292a68da635cafb1afef1d2f94f41726ad598b9e4962012638ac7abc59dae4`, `71` ops, `39` `remote: true`, `74` static error codes with `ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE` retired) in `internal/cockpit/contracts/sorage.go` (`len(manifest.Errors) != 74`), `sorage_test.go`, `frontend/src/tool-registry.tsx` + `make generate-frontend` bundle, and `frontend/src/settings.test.tsx`; split historical `EPIC-027` digests (`1ff2e45e...` / `5644910b...`) in `internal/host/cockpit_e33_acceptance_test.go` so pre-`v0.2.0` `sorage-epic027` fails closed (`ToolIncompatible` / HTTP `409`) and add opt-in isolated live `sorage v0.2.0` UDS compatibility verification (`GUL_E36_SORAGE_BIN`); retain the 1-line `TIDE` cross-reference in [Aquarium interface set v1](aquarium-interfaces/README.md) §6 and align Current-State docs ([Operations](operations.md), [Required Specifications](required-specs.md) §5.17, [Architecture](architecture.md) §15.2.5, [Implementation Memo](implementation-memo.md), `TESTING.md`). |
 
 ## 5. Task acceptance details
 

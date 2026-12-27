@@ -816,7 +816,15 @@ operations [`session.exchange`, `handoff.upload`, and `handoff.revise.upload`
 removed under Sorage ADR-0043 / Item 14 Option A], 76 static error codes) with live
 `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery, bearer-free
 same-UID UDS transport, `runtime.changes` Watch polling, and read-only Channels
-(`E29-T2`, `REQ-SORAGE-008`).
+(`E29-T2`, `REQ-SORAGE-008`). Target State (`Planned` standalone `E36` /
+`E36-T1`, [Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md)): re-pins
+`SVC-007` ahead of official Gul `v0.1.1` to released `sorage v0.2.0` (`070db9e4`,
+`openapi-v1.json`
+`sha256:ffa79fec279c332984ed80ca3f408ecabccfe9f0bee5067725ec970b1c4a5a6a`,
+`aquarium-operations.json`
+`sha256:38292a68da635cafb1afef1d2f94f41726ad598b9e4962012638ac7abc59dae4`, 71
+operations, 39 `remote: true`, 74 static error codes retiring
+`ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE`).
 
 | ID | Requirement | Acceptance | Owner |
 |---|---|---|---|
