@@ -1345,7 +1345,7 @@ WriteContinuation retains E4-T4 and cannot silently become a release prerequisit
 
 ## 8. Release qualification
 
-Release scope: E0..E31, E34, E35
+Release scope: E0..E36
 
 The range selects registered Epics between its inclusive endpoints. Release
 readiness requires all non-Deferred, non-Retired Tasks in the range and
