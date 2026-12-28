@@ -12,12 +12,12 @@ import (
 )
 
 // The Sorage contract pins the embedded OpenAPI 3.1 contract and operation
-// manifest (re-pinned in Gate K9 / E33-T1 to Sorage EPIC-027 commit 62c7f270,
-// retiring session.exchange, handoff.upload, and handoff.revise.upload under
-// Sorage ADR-0043 Path A; 71 operations, 39 remote:true, 76 errors).
+// manifest (re-pinned in E36-T1 to official sorage v0.2.0 commit 070db9e4,
+// 71 operations, 39 remote:true, 74 static error codes with ARTIFACT_TOO_LARGE
+// and CHN_TOO_LARGE retired).
 const (
-	SorageContractPin  = "sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a"
-	SorageManifestPin  = "sha256:5644910baa010837319ebb32a2a210182fa54da79a061eba766bc9e99dbe7d27"
+	SorageContractPin  = "sha256:ffa79fec279c332984ed80ca3f408ecabccfe9f0bee5067725ec970b1c4a5a6a"
+	SorageManifestPin  = "sha256:38292a68da635cafb1afef1d2f94f41726ad598b9e4962012638ac7abc59dae4"
 	SorageBase         = "/api/v1"
 	SorageKind         = "openapi-3.1"
 	SorageManifestPath = "/aquarium/v1/operations"
@@ -194,7 +194,7 @@ var loadSorageContract = sync.OnceValues(func() (ManifestContract, error) {
 	if err != nil {
 		return ManifestContract{}, err
 	}
-	if len(manifest.Operations) != 71 || len(manifest.Errors) != 76 {
+	if len(manifest.Operations) != 71 || len(manifest.Errors) != 74 {
 		return ManifestContract{}, fmt.Errorf("%w: unexpected Sorage manifest size", ErrIncompatible)
 	}
 	var doc openAPIDocument

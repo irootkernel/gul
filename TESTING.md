@@ -2957,9 +2957,10 @@ GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-
   `aq:haepari:lock-request:*` handle stripping on local & remote DTOs, and
   fail-closed `>16` explicit refs before domain record creation.
 - `TestCockpitE31SorageEPIC028` (historical `E31-T1` 74-op `sorage-epic028`
-  suite; after the Gate K9 `E33-T1` 71-op `sorage-epic027` contract re-pin,
-  `sorage-epic028` fails closed as `incompatible` / HTTP `409` while live
-  Gate K9 Sorage UDS verification runs in `TestCockpitE33INIT08Acceptance`).
+  suite; after the Gate K9 `E33-T1` and `E36-T1` `sorage v0.2.0` contract
+  re-pins, `sorage-epic028` fails closed as `incompatible` / HTTP `409` while
+  current live `sorage v0.2.0` UDS verification runs in
+  `TestCockpitE36SorageV020LiveUDS`).
 - `TestCockpitE31CrossToolLiveLinks` (historical `E31-T1` cross-link suite;
   after the Gate K9 `E33-T1` contract re-pin, verifies fail-closed
   `ToolIncompatible` / HTTP `409` on `sorage-epic028` and skips the superseded
@@ -3098,6 +3099,14 @@ and `0/0/0` scratch cleanup, and promotes redacted evidence to
 
 ### E33-T1 INIT-08 Web UI Retirement Acceptance & Sorage EPIC-027 Re-Pin
 
+> **Post-`E36-T1` note:** After `E36-T1` re-pinned `contracts.SorageContractPin`
+> to official `sorage v0.2.0` (`sha256:ffa79fec...`),
+> `TestCockpitE33INIT08Acceptance` verifies fail-closed `ToolIncompatible` /
+> HTTP `409` on historical Gate K9 `sorage-epic027` and exits cleanly via
+> `t.Skipf` before Scenarios 1B/2–7 and evidence output. Current live
+> `sorage v0.2.0` UDS verification runs in `TestCockpitE36SorageV020LiveUDS`
+> below.
+
 `E33-T1` re-pins `internal/cockpit/contracts/sorage/` (`openapi-v1.json`
 `sha256:1ff2e45e...`, `aquarium-operations.json` `sha256:5644910b...`, `71`
 operations [`39` `remote: true`, `76` static error codes]; `session.exchange`,
@@ -3159,3 +3168,40 @@ GUL_E33_WAILS_ACCEPTANCE=1 GUL_RUN_NATIVE_WAILS_TEST=1 \
 ```
 
 Promoted redacted evidence: [evidence/aquarium/E33-T1/manifest.json](evidence/aquarium/E33-T1/manifest.json).
+
+### E36-T1 Sorage v0.2.0 contract re-pin
+
+`E36-T1` re-pins Gul's embedded `SVC-007` Sorage contract (`internal/cockpit/contracts/sorage/`)
+to official `sorage v0.2.0` (`070db9e4`: `openapi-v1.json` `242,018` bytes,
+`sha256:ffa79fec279c332984ed80ca3f408ecabccfe9f0bee5067725ec970b1c4a5a6a`;
+`aquarium-operations.json` `32,462` bytes,
+`sha256:38292a68da635cafb1afef1d2f94f41726ad598b9e4962012638ac7abc59dae4`,
+`71` ops, `39` `remote: true`, `74` static error codes with `ARTIFACT_TOO_LARGE`
+and `CHN_TOO_LARGE` retired). `GUL_E36_SORAGE_BIN` is explicitly scrubbed by
+`scripts/run-hermetic-go-test.sh`.
+
+1. `TestCockpitE36SorageV020ContractAdmissionAndPreV020FailClosed`
+   (`internal/host/cockpit_e36_sorage_v020_test.go`, hermetic, runs inside
+   `make test-int`): verifies `v0.2.0` admission (`ToolCompatible` / `200`) and
+   fail-closed `ToolIncompatible` / HTTP `409` rejection for Gate K7 `EPIC-028`,
+   Gate K9 `EPIC-027`, OpenAPI-only mismatch, and manifest-only mismatch.
+2. `TestCockpitE36SorageV020LiveUDS`
+   (`internal/host/cockpit_e36_sorage_v020_test.go`, opt-in via
+   `GUL_E36_SORAGE_BIN`, expected SHA-256
+   `613ec442042baae5345d7363f4306e643be551b2d021f1cfd8f93446e4b7059a`): starts an
+   isolated `sorage v0.2.0` daemon under `/private/tmp/e36-*`, locks
+   `state/api-token` to `0000`, verifies live `/aquarium/v1/describe` and
+   `/aquarium/v1/operations`, exercises `runtime.changes`, `handoff.list` /
+   `memo.list` / `channel.list` cursor pagination (`limit=1` -> `null`),
+   `handoff.events`, `channel.messages`, and `memo.add` `replay-only`, audits
+   `0` `Authorization` headers + `Aquarium-Actor: user` /
+   `Aquarium-Actor-Via: gul` on `/api/v1/` UDS calls, sweeps local/remote DTOs
+   for `bodyPath` and host-path leaks, and verifies zero mutations to
+   protected host trees (`~/.sorage`, `~/.dolgorae`,
+   `~/Library/Application Support/Gul`).
+
+```sh
+GUL_E36_SORAGE_BIN=/abs/path/to/sorage-v0.2.0 \
+  bash scripts/with-test-go.sh go test -race -count=1 -v \
+  -run '^TestCockpitE36SorageV020LiveUDS$' ./internal/host
+```

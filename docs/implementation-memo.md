@@ -7419,3 +7419,53 @@ non-blocking `E33-FB-001` in [deferred-feedback.md](deferred-feedback.md)).
 `E33` is marked `Completed` under Option B local boundaries (zero push, tag,
 hosted Release, or global install); `docs/initiatives/INIT-08-web-ui-retirement.md`
 remains `Status: Active` for Initiative CO final archival.
+
+## E36-T1 Sorage v0.2.0 contract re-pin, 2026-12-28
+
+`E36-T1` (Stage 1 `M-04` Step 3, standalone `E36` outside Initiatives under
+D45) re-pinned Gul's embedded `SVC-007` Sorage contract to official
+`sorage v0.2.0` (annotated tag `ef989753`, commit `070db9e4`):
+
+- **Embedded contracts & pins:** exported exact `v0.2.0` bytes to
+  `internal/cockpit/contracts/sorage/openapi-v1.json` (`242,018`B,
+  `sha256:ffa79fec279c332984ed80ca3f408ecabccfe9f0bee5067725ec970b1c4a5a6a`)
+  and `internal/cockpit/contracts/sorage/aquarium-operations.json` (`32,462`B,
+  `sha256:38292a68da635cafb1afef1d2f94f41726ad598b9e4962012638ac7abc59dae4`,
+  `71` ops, `39` `remote: true`, `74` static error codes with
+  `ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE` retired); updated
+  `internal/cockpit/contracts/sorage.go` (`len(manifest.Errors) != 74`),
+  `internal/cockpit/contracts/sorage_test.go` (retired-code absence +
+  `UNKNOWN_TOOL_ERROR` / `ActionOperatorRepair` fail-closed checks),
+  `frontend/src/tool-registry.tsx`, `frontend/src/settings.test.tsx`, and
+  regenerated `internal/delivery/web/dist/{assets/gul.js,assets/gul.js.gz,bundle-manifest.json}`
+  via `make generate-frontend`. `internal/cockpit/router/sorage.go`,
+  `internal/cockpit/contracts/sorage_projection.go`,
+  `frontend/src/platform/library-transport.ts`, and
+  `test/acceptance/handoffs/fixture.go` required zero changes.
+- **Historical decoupling & new `E36` tests:** added
+  `e33SorageEPIC027OpenAPIDigest` / `e33SorageEPIC027ManifestDigest` in
+  `internal/host/cockpit_e33_acceptance_helpers_test.go` and rebound
+  `internal/host/cockpit_e33_acceptance_test.go` so superseded `sorage-epic027`
+  fails closed (`ToolIncompatible` / HTTP `409`) and short-circuits cleanly
+  before Scenarios 2–7; added `internal/host/cockpit_e36_sorage_v020_test.go`
+  with hermetic `TestCockpitE36SorageV020ContractAdmissionAndPreV020FailClosed`
+  and opt-in `TestCockpitE36SorageV020LiveUDS` (`GUL_E36_SORAGE_BIN`, scrubbed
+  explicitly in `scripts/run-hermetic-go-test.sh` and
+  `scripts/test-run-hermetic-go-test.sh`).
+- **Docs:** updated `docs/roadmap.md` (`E36` `In Progress`, `E36-T1`
+  `Completed`, `Active Task: None`, `Next: None`; §8 `Release scope:`
+  untouched), `docs/operations.md`, `docs/required-specs.md` §5.17,
+  `docs/architecture.md` §15.2.5, `test/acceptance/handoffs/README.md`,
+  `TESTING.md`, and `docs/todo/GUL-SORAGE-V020-REPIN.md` §5.
+- **Verification (all PASS):** `make test` (`511.1s`, `0` failures);
+  opt-in live `TestCockpitE36SorageV020LiveUDS` (`3.90s`, `0/0/0` scratch
+  cleanup, `0` protected-tree mutations); focused checks
+  `go test -race -count=1 ./internal/cockpit/contracts` (`2.502s`),
+  `./internal/cockpit/serviceclient` (`2.861s`),
+  `./internal/cockpit/router` (`12.449s`), `./internal/archtest` (`44.754s`),
+  `./test/acceptance/handoffs/...` (`1.660s`),
+  `go test -race -count=1 ./internal/host -run 'TestCockpitE36|TestCockpitSorage'`
+  (`13.784s`), `bun run typecheck && bun test frontend/src/settings.test.tsx && make frontend-check`
+  (`16 pass, 0 fail`, bundle reproducible), and
+  `bash scripts/test-run-hermetic-go-test.sh && make test-sot && git --no-pager diff --check`
+  (all PASS). `make test-deploy` remains pending `E36` Whole-Epic Validation.

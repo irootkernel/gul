@@ -2217,7 +2217,7 @@ Mulgae `EPIC-021`/`EPIC-022` contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
   absent) are cut over to the delivered `EPIC-021`/`EPIC-022` contract.
   Live isolated-project qualification runs in E27-T4 and E27-T5.
 
-### 15.2.5 Handoffs and Memos (Sorage Gate K6/K7/K9 UDS contract)
+### 15.2.5 Handoffs and Memos (Sorage Gate K6/K7/K9 + E36-T1 `sorage v0.2.0` UDS contract)
 
 E29-T1 switches Gul's Sorage adapter (`internal/cockpit/contracts/sorage/`,
 `internal/cockpit/contracts/sorage.go`, `sorage_projection.go`,
@@ -2225,20 +2225,20 @@ E29-T1 switches Gul's Sorage adapter (`internal/cockpit/contracts/sorage/`,
 `internal/host/cockpit_sorage.go`) from the retired E28 loopback interim client
 to the delivered Gate K6 (`Sorage EPIC-026`) Unix domain socket service profile
 with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery,
-re-pinned in Gate K7 (`E31-T1`, `Sorage EPIC-028`) and Gate K9 (`E33-T1`,
-`Sorage EPIC-027` Web UI retirement; Planned standalone `E36` / `E36-T1`,
-[Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md), targets re-pinning
-`SVC-007` to official `sorage v0.2.0` `070db9e4` — `openapi-v1.json`
+re-pinned in Gate K7 (`E31-T1`, `Sorage EPIC-028`), Gate K9 (`E33-T1`,
+`Sorage EPIC-027` Web UI retirement), and Current State standalone `E36` /
+`E36-T1` ([Sorage v0.2.0 Re-Pin](todo/GUL-SORAGE-V020-REPIN.md)), which re-pins
+`SVC-007` to official `sorage v0.2.0` (`070db9e4`) — `openapi-v1.json`
 `sha256:ffa79fec...` and 71-op / 74-error `aquarium-operations.json`
-`sha256:38292a68...` — ahead of official Gul `v0.1.1`).
+`sha256:38292a68...` — ahead of official Gul `v0.1.1`.
 
 - **Discovery, liveness, and binding (`D33`).** Sorage is registered by its
   explicit `<SORAGE_HOME>` root (`LocatorRoot`) and pinned OpenAPI 3.1
-  `PinDigest` (`contracts.SorageContractPin`, re-pinned in Gate K9 / `E33-T1`
-  to Sorage `EPIC-027`
-  `sha256:1ff2e45ea03e3cd4fd45b25ff4851ca971905fad74c7dc6d1bd56f8a7ff88b3a`,
+  `PinDigest` (`contracts.SorageContractPin`, re-pinned in `E36-T1` to official
+  `sorage v0.2.0`
+  `sha256:ffa79fec279c332984ed80ca3f408ecabccfe9f0bee5067725ec970b1c4a5a6a`,
   with `contracts.SorageManifestPin`
-  `sha256:5644910baa010837319ebb32a2a210182fa54da79a061eba766bc9e99dbe7d27`).
+  `sha256:38292a68da635cafb1afef1d2f94f41726ad598b9e4962012638ac7abc59dae4`).
   `SaveTool` (`internal/settings/tool_registry.go`) and
   `serviceclient.SorageSocketPath` resolve the physical root with `EvalSymlinks`
   and enforce `<physical>/run/daemon.sock <= 103` bytes (macOS `sun_path`
@@ -2264,9 +2264,10 @@ re-pinned in Gate K7 (`E31-T1`, `Sorage EPIC-028`) and Gate K9 (`E33-T1`,
   same-UID UDS `client` context with zero `Authorization` headers and zero
   reads of `<SORAGE_HOME>/state/api-token` (§11).
 - **Operation set, disjoint shapes, closed DTOs, and pagination (`R3-09`,
-  `R1-41`).** The embedded Gate K9 / `EPIC-027` `openapi-v1.json` and
+  `R1-41`).** The embedded `E36-T1` / `sorage v0.2.0` `openapi-v1.json` and
   `aquarium-operations.json`
-  declare 71 operations (39 `remote: true`, 76 static error codes; Sorage
+  declare 71 operations (39 `remote: true`, 74 static error codes with
+  `ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE` retired in `v0.2.0`; Sorage
   `EPIC-027` removed `session.exchange`, `handoff.upload`, and
   `handoff.revise.upload` under Sorage ADR-0043 / Item 14 Option A) validated
   against OpenAPI 3.1 mutual-exclusion constraints (`not.required` /

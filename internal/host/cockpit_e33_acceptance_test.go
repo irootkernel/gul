@@ -130,28 +130,29 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 
 	// Shared state surviving from Scenario 1 upgrades into Scenarios 2–5, §5.4, and §5.5.
 	var (
-		srSub           = filepath.Join(root, "sr")
-		sorageHome      = filepath.Join(srSub, "h")
-		sorageProxyRoot = filepath.Join(srSub, "p")
-		sorageProxyRun  = filepath.Join(sorageProxyRoot, "run")
-		sorageProxySock = filepath.Join(sorageProxyRun, "daemon.sock")
-		sorageEnv       []string
-		sorageProxy     *e32UDSAuditProxy
-		soragePort      int
-		srPID           int
-		srTCPProbed     bool
-		srAlphaID       string
-		srH1ID          string
-		srH2ID          string
-		srH3ID          string
-		srMemoID        string
-		srMemo2ID       string
-		srChannelName   = "ops-e33"
-		srChannel2Name  = "ops-e33-b"
-		srH1Title       = "E33 Upgraded Handoff One"
-		srMemoTitle     = "E33 Upgraded Memo"
-		srChannelTitle  = "E33 Upgraded Channel"
-		srHTMLBody      = "<!doctype html><html><body><script>alert('xss-must-be-attachment')</script><p>E33 HTML Attachment</p></body></html>"
+		srSub                    = filepath.Join(root, "sr")
+		sorageHome               = filepath.Join(srSub, "h")
+		sorageProxyRoot          = filepath.Join(srSub, "p")
+		sorageProxyRun           = filepath.Join(sorageProxyRoot, "run")
+		sorageProxySock          = filepath.Join(sorageProxyRun, "daemon.sock")
+		sorageEnv                []string
+		sorageProxy              *e32UDSAuditProxy
+		soragePort               int
+		srPID                    int
+		srTCPProbed              bool
+		shortCircuitedPreEPIC027 bool
+		srAlphaID                string
+		srH1ID                   string
+		srH2ID                   string
+		srH3ID                   string
+		srMemoID                 string
+		srMemo2ID                string
+		srChannelName            = "ops-e33"
+		srChannel2Name           = "ops-e33-b"
+		srH1Title                = "E33 Upgraded Handoff One"
+		srMemoTitle              = "E33 Upgraded Memo"
+		srChannelTitle           = "E33 Upgraded Channel"
+		srHTMLBody               = "<!doctype html><html><body><script>alert('xss-must-be-attachment')</script><p>E33 HTML Attachment</p></body></html>"
 
 		hrSub           = filepath.Join(root, "hr")
 		hrDataDir       = filepath.Join(hrSub, "d")
@@ -460,8 +461,8 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 		}
 		descRaw, _ := io.ReadAll(descResp.Body)
 		_ = descResp.Body.Close()
-		if !strings.Contains(string(descRaw), contracts.SorageContractPin) {
-			t.Fatalf("sorage-epic027 describe missing re-pinned digest %s: %s", contracts.SorageContractPin, descRaw)
+		if !strings.Contains(string(descRaw), e33SorageEPIC027OpenAPIDigest) {
+			t.Fatalf("sorage-epic027 describe missing historical EPIC-027 digest %s: %s", e33SorageEPIC027OpenAPIDigest, descRaw)
 		}
 		opsResp, err := udsCli.Get("http://localhost" + contracts.SorageManifestPath)
 		if err != nil {
@@ -469,16 +470,25 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 		}
 		opsRaw, _ := io.ReadAll(opsResp.Body)
 		_ = opsResp.Body.Close()
-		if contracts.RawDigest(opsRaw) != contracts.SorageManifestPin {
-			t.Fatalf("sorage-epic027 operations digest=%s want %s", contracts.RawDigest(opsRaw), contracts.SorageManifestPin)
+		if contracts.RawDigest(opsRaw) != e33SorageEPIC027ManifestDigest {
+			t.Fatalf("sorage-epic027 operations digest=%s want %s", contracts.RawDigest(opsRaw), e33SorageEPIC027ManifestDigest)
 		}
 
-		// Re-point Gul at the UDS audit proxy root and confirm Gul transitions Sorage -> ToolCompatible!
+		// Re-point Gul at the UDS audit proxy root. Once SorageContractPin advances past
+		// historical Gate K9 EPIC-027 (e.g. E36-T1 sorage v0.2.0), verify sorage-epic027
+		// fails closed (ToolIncompatible / HTTP 409) and short-circuit before Scenarios 2-7.
 		eh.saveTool(t, domain.ToolRegistration{
 			ID: domain.ToolSorage, Enabled: true, Remote: true,
 			Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: sorageProxyRoot},
 			Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.SorageContractPin},
 		})
+		if contracts.SorageContractPin != e33SorageEPIC027OpenAPIDigest {
+			platformRow(t, eh.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolIncompatible)
+			eh.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusConflict)
+			shortCircuitedPreEPIC027 = true
+			logLine("[scenario1] historical Gate K9 sorage-epic027 failed closed as expected (ToolIncompatible / HTTP 409) under contracts.SorageContractPin=%s", contracts.SorageContractPin)
+			return
+		}
 		platformRow(t, eh.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 
 		// Confirm ALL seeded pre-upgrade Sorage records survived intact!
@@ -826,8 +836,8 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 				"from_operation_count":     74,
 				"to_binary":                "sorage-epic027",
 				"to_binary_sha256":         e33SorageEPIC027Pin,
-				"to_openapi_sha256":        contracts.SorageContractPin,
-				"to_manifest_sha256":       contracts.SorageManifestPin,
+				"to_openapi_sha256":        e33SorageEPIC027OpenAPIDigest,
+				"to_manifest_sha256":       e33SorageEPIC027ManifestDigest,
 				"to_operation_count":       71,
 				"pre_upgrade_gul_health":   "incompatible",
 				"post_upgrade_gul_health":  "compatible",
@@ -857,6 +867,13 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 		scenariosDoc["scenario_1_upgrades"] = map[string]any{"status": "pass", "sorage_v017_to_v020": "pass", "haeryong_k10_rev31_to_epic015_rev36": "pass"}
 		logLine("[scenario1] Haeryong upgrade K10 (rev 31) -> EPIC-015 (rev 36) verified: Incompatible -> Compatible, all seeded records + shell_origins survived intact")
 	})
+	if shortCircuitedPreEPIC027 {
+		if sorageProxy != nil {
+			sorageProxy.stop()
+		}
+		t.Skipf("historical Gate K9 sorage-epic027 (%s) failed closed as expected under current SorageContractPin=%s; skipping Scenarios 2-7", e33SorageEPIC027OpenAPIDigest, contracts.SorageContractPin)
+		return
+	}
 	if t.Failed() {
 		return
 	}
@@ -2314,7 +2331,7 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 	e33StopSorageDaemon(t, bins.SorageEPIC027, root, sorageHome, sorageEnv)
 
 	// Measure real daemon PIDs (>1) and real sockets BEFORE os.RemoveAll so manual dir cleanup never masks leftover sockets!
-	if srPID <= 1 || hrPID <= 1 {
+	if !shortCircuitedPreEPIC027 && (srPID <= 1 || hrPID <= 1) {
 		t.Fatalf("expected real daemon PIDs > 1 for cleanup audit (srPID=%d hrPID=%d)", srPID, hrPID)
 	}
 	srPreClean := e32MeasureCleanup(srPID, []string{sorageProxySock, filepath.Join(sorageHome, "run", "daemon.sock")}, filepath.Join(root, "nonexistent-sentinel"))
@@ -2384,8 +2401,8 @@ func TestCockpitE33INIT08Acceptance(t *testing.T) {
 				"source_dirty":            candidateResult.PackageSourceDirty,
 			},
 			"contract_pins": map[string]any{
-				"sorage_epic027_openapi":       contracts.SorageContractPin,
-				"sorage_epic027_manifest":      contracts.SorageManifestPin,
+				"sorage_epic027_openapi":       e33SorageEPIC027OpenAPIDigest,
+				"sorage_epic027_manifest":      e33SorageEPIC027ManifestDigest,
 				"sorage_epic027_operations":    71,
 				"sorage_epic027_remote_ops":    39,
 				"sorage_epic027_errors":        76,

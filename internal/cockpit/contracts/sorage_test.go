@@ -34,8 +34,14 @@ func TestSorageK6ContractAndManifestPins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SorageManifest: %v", err)
 	}
-	if len(manifest.Operations) != 71 || len(manifest.Errors) != 76 {
-		t.Fatalf("operations=%d errors=%d, want 71 and 76", len(manifest.Operations), len(manifest.Errors))
+	if len(manifest.Operations) != 71 || len(manifest.Errors) != 74 {
+		t.Fatalf("operations=%d errors=%d, want 71 and 74", len(manifest.Operations), len(manifest.Errors))
+	}
+	// Verify sorage v0.2.0 retired size-cap error codes are absent from manifest.Errors.
+	for _, entry := range manifest.Errors {
+		if entry.Code == "ARTIFACT_TOO_LARGE" || entry.Code == "CHN_TOO_LARGE" {
+			t.Fatalf("retired sorage v0.2.0 error code %q unexpectedly present in manifest.Errors", entry.Code)
+		}
 	}
 	if _, err := ReadManifest(SorageManifestBytes(), contract); err != nil {
 		t.Fatalf("ReadManifest: %v", err)
@@ -206,9 +212,15 @@ func TestSorageErrorClassificationStripsNativeText(t *testing.T) {
 			t.Errorf("%s leaked native error fields: %s", tc.code, raw)
 		}
 	}
-	// Wrong status or unknown code fails closed to operator_repair.
+	// Wrong status, unknown code, or retired sorage v0.2.0 size-cap codes fail closed to operator_repair.
 	if got, ok := ClassifySorageError(http.StatusInternalServerError, []byte(`{"ok":false,"error":{"code":"ROW_VERSION_CONFLICT","message":"bad"}}`)); !ok || got.Class != ActionOperatorRepair || got.Code != "UNKNOWN_TOOL_ERROR" {
 		t.Fatalf("status mismatch = %+v ok=%t", got, ok)
+	}
+	for _, retired := range []string{"ARTIFACT_TOO_LARGE", "CHN_TOO_LARGE"} {
+		body := []byte(`{"ok":false,"error":{"code":"` + retired + `","message":"/Users/secret/path canary"}}`)
+		if got, ok := ClassifySorageError(http.StatusRequestEntityTooLarge, body); !ok || got.Class != ActionOperatorRepair || got.Code != "UNKNOWN_TOOL_ERROR" {
+			t.Fatalf("retired code %s = %+v ok=%t, want UNKNOWN_TOOL_ERROR/%s", retired, got, ok, ActionOperatorRepair)
+		}
 	}
 }
 

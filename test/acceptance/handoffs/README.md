@@ -3,7 +3,7 @@
 Status: **Non-normative Sorage Gate K6/K7/K9 UDS contract fixture** for
 Gul INIT-06/07/08 (`E29`..`E33`), matching the OpenAPI 3.1 contract and
 71-op manifest pinned in `internal/cockpit/contracts/sorage/` and described in
-[architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-gate-k6k7k9-uds-contract).
+[architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-gate-k6k7k9--e36-t1-sorage-v020-uds-contract).
 
 `handoffs.Serve(handoffs.Options{})` starts an in-process HTTP/1.1 Unix domain
 socket server at `<Root>/run/daemon.sock` (directory mode `0700`, socket mode
@@ -95,4 +95,4 @@ Prepared during Gul `E30-T2` (`Options{EnableEPIC028: true}`, `epic028.go`, `epi
 - Gul's `router.SoragePolicies()["memo.add"]` remains strictly 3-field (D56; Gul does not send `context_refs` on `memo.add` until Phase 2).
 - `aq:sorage:channel:<uuid>` resolves target-only via passive indexing without cold `channel.get` calls (`docs/architecture.md` §15.3).
 
-In `E31-T1`, live `Sorage EPIC-028` UDS verification (`TestCockpitE31SorageEPIC028`, `GUL_E31_SORAGE_BIN`) and the Gate K7 `SVC-007` OpenAPI re-pin (`sha256:5db6253e...`) were completed. In `E33-T1`, the Gate K9 `Sorage EPIC-027` 71-op contract re-pin (`openapi-v1.json` `sha256:1ff2e45e...`, `aquarium-operations.json` `sha256:5644910b...`; `session.exchange`, `handoff.upload`, and `handoff.revise.upload` removed under Sorage ADR-0043) and live `INIT-08` acceptance (`TestCockpitE33INIT08Acceptance`, `GUL_E33_INIT08_ACCEPTANCE=1`) were completed; these deterministic fixture tests remain for fast hermetic CI regression coverage.
+In `E31-T1`, live `Sorage EPIC-028` UDS verification (`TestCockpitE31SorageEPIC028`, `GUL_E31_SORAGE_BIN`) and the Gate K7 `SVC-007` OpenAPI re-pin (`sha256:5db6253e...`) were completed. In `E33-T1`, the Gate K9 `Sorage EPIC-027` 71-op contract re-pin (`openapi-v1.json` `sha256:1ff2e45e...`, `aquarium-operations.json` `sha256:5644910b...`; `session.exchange`, `handoff.upload`, and `handoff.revise.upload` removed under Sorage ADR-0043) and live `INIT-08` acceptance (`TestCockpitE33INIT08Acceptance`, `GUL_E33_INIT08_ACCEPTANCE=1`) were completed. In `E36-T1`, `internal/cockpit/contracts/sorage/` was re-pinned to official `sorage v0.2.0` (`070db9e4`: `openapi-v1.json` `sha256:ffa79fec...`, `aquarium-operations.json` `sha256:38292a68...`, `71` ops, `39` `remote: true`, `74` static error codes with `ARTIFACT_TOO_LARGE` and `CHN_TOO_LARGE` retired); this fixture serves `contracts.SorageContractPin` and `contracts.SorageManifestBytes()` dynamically for fast hermetic CI regression coverage alongside `TestCockpitE36SorageV020ContractAdmissionAndPreV020FailClosed` and opt-in `TestCockpitE36SorageV020LiveUDS` (`GUL_E36_SORAGE_BIN`).
