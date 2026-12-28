@@ -7468,4 +7468,12 @@ D45) re-pinned Gul's embedded `SVC-007` Sorage contract to official
   (`13.784s`), `bun run typecheck && bun test frontend/src/settings.test.tsx && make frontend-check`
   (`16 pass, 0 fail`, bundle reproducible), and
   `bash scripts/test-run-hermetic-go-test.sh && make test-sot && git --no-pager diff --check`
-  (all PASS). `make test-deploy` remains pending `E36` Whole-Epic Validation.
+  (all PASS).
+- **Whole-Epic Validation & Closeout (`2026-12-28`):** committed `E36-T1`
+  `f9d94cd` (`tree a32502475b82a9a699f7023dae2fb405cc10c5fd`) passed
+  `make test` (`511.1s`, `0` failures), `make test-deploy` (`192.3s`, `0`
+  failures), `TestCockpitE36SorageV020LiveUDS` (`3.90s`, `0/0/0` scratch
+  cleanup), `TestCockpitE36SorageV020ContractAdmissionAndPreV020FailClosed`
+  (`5/5`), and `make test-sot`; independent Whole-Epic static review approved
+  with `0` findings. Master accepted standalone `E36` as `Completed` (§8
+  `Release scope:` untouched ahead of separate `Gul v0.1.1` release prep).
